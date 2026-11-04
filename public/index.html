@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#14110d" />
+    <title>Table du Maître — Assistant de Donjon</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="sidebar" id="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">⚔</div>
+          <div class="brand-text">
+            <strong>Table du Maître</strong>
+            <span>Assistant de Donjon</span>
+          </div>
+        </div>
+
+        <div class="campaign-switcher">
+          <label for="campaign-select">Campagne</label>
+          <select id="campaign-select" aria-label="Choisir une campagne"></select>
+          <div class="campaign-switcher-actions">
+            <button class="btn btn-ghost btn-sm" id="edit-campaign" title="Modifier la campagne">✎ Modifier</button>
+            <button class="btn btn-ghost btn-sm" id="new-campaign" title="Nouvelle campagne">＋ Nouvelle</button>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Navigation principale">
+          <a href="#/dashboard" data-route="dashboard" class="nav-item">
+            <span class="nav-icon">⌂</span><span>Tableau de bord</span>
+          </a>
+          <a href="#/characters" data-route="characters" class="nav-item">
+            <span class="nav-icon">♟</span><span>Personnages</span>
+          </a>
+          <a href="#/abilities" data-route="abilities" class="nav-item">
+            <span class="nav-icon">✦</span><span>Capacités &amp; sorts</span>
+          </a>
+          <a href="#/adventure" data-route="adventure" class="nav-item">
+            <span class="nav-icon">🗺</span><span>Aventure</span>
+          </a>
+          <a href="#/tools" data-route="tools" class="nav-item">
+            <span class="nav-icon">⚄</span><span>Outils du MJ</span>
+          </a>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="party-mini" id="party-mini"></div>
+          <div class="hint">Données sauvegardées localement dans <code>data/gamemaster.db</code></div>
+        </div>
+      </aside>
+
+      <div class="scrim" id="scrim" hidden></div>
+
+      <main class="main" id="main">
+        <header class="topbar">
+          <button class="icon-btn menu-btn" id="menu-btn" aria-label="Ouvrir le menu">☰</button>
+          <div class="topbar-title">
+            <h1 id="view-title">Tableau de bord</h1>
+            <p id="view-subtitle"></p>
+          </div>
+          <div class="topbar-actions" id="view-actions"></div>
+        </header>
+        <div class="view" id="view" tabindex="-1"></div>
+      </main>
+    </div>
+
+    <div id="modal-root"></div>
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>
