@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Entity;
+
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Patch;
+use ApiPlatform\Metadata\Post;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\SerializedName;
+use Symfony\Component\Validator\Constraints as Assert;
+
+#[ORM\Entity(repositoryClass: \App\Repository\CampaignRepository::class)]
+#[ORM\Table(name: 'campaigns')]
+#[ApiResource(
+    operations: [
+        new GetCollection(),
+        new Post(),
+        new Get(),
+        new Patch(),
+        new Delete(),
+    ],
+    normalizationContext: ['groups' => ['read', 'campaign:read']],
+    denormalizationContext: ['groups' => ['campaign:write']],
+    order: ['title' => 'ASC']
+)]
+class Campaign extends BaseEntity
+{
+    #[ORM\Column(type: 'string', length: 180)]
+    #[Assert\NotBlank(message: 'Le titre de la campagne est obligatoire.')]
+    #[Groups(['campaign:read', 'campaign:write'])]
+    private string $title = '';
+
+    #[ORM\Column(type: 'text')]
+    #[Groups(['campaign:read', 'campaign:write'])]
+    private string $description = '';
+
+    #[ORM\Column(type: 'string', length: 180)]
+    #[Groups(['campaign:read', 'campaign:write'])]
+    private string $setting = '';
+
+    #[ORM\Column(type: 'string', length: 40)]
+    #[SerializedName('level_range')]
+    #[Groups(['campaign:read', 'campaign:write'])]
+    private string $levelRange = '';
+
+    #[ORM\Column(type: 'string', length: 20)]
+    #[Groups(['campaign:read', 'campaign:write'])]
+    private string $status = 'active';
+
+    /** @var Collection<int, Character> */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Character::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $characters;
+
+    /** @var Collection<int, Npc> */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Npc::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $npcs;
+
+    /** @var Collection<int, Scene> */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Scene::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $scenes;
+
+    /** @var Collection<int, Quest> */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Quest::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $quests;
+
+    /** @var Collection<int, Note> */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Note::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $notes;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->characters = new ArrayCollection();
+        $this->npcs = new ArrayCollection();
+        $this->scenes = new ArrayCollection();
+        $this->quests = new ArrayCollection();
+        $this->notes = new ArrayCollection();
+    }
+
+    public function getTitle(): string
+    {
+        return $this->title;
+    }
+
+    public function setTitle(string $title): self
+    {
+        $this->title = $title;
+
+        return $this;
+    }
+
+    public function getDescription(): string
+    {
+        return $this->description;
+    }
+
+    public function setDescription(?string $description): self
+    {
+        $this->description = $description ?? '';
+
+        return $this;
+    }
+
+    public function getSetting(): string
+    {
+        return $this->setting;
+    }
+
+    public function setSetting(?string $setting): self
+    {
+        $this->setting = $setting ?? '';
+
+        return $this;
+    }
+
+    public function getLevelRange(): string
+    {
+        return $this->levelRange;
+    }
+
+    public function setLevelRange(?string $levelRange): self
+    {
+        $this->levelRange = $levelRange ?? '';
+
+        return $this;
+    }
+
+    public function getStatus(): string
+    {
+        return $this->status;
+    }
+
+    public function setStatus(?string $status): self
+    {
+        $this->status = $status ?? 'active';
+
+        return $this;
+    }
+
+    /** @return Collection<int, Character> */
+    public function getCharacters(): Collection
+    {
+        return $this->characters;
+    }
+
+    /** @return Collection<int, Npc> */
+    public function getNpcs(): Collection
+    {
+        return $this->npcs;
+    }
+
+    /** @return Collection<int, Scene> */
+    public function getScenes(): Collection
+    {
+        return $this->scenes;
+    }
+
+    /** @return Collection<int, Quest> */
+    public function getQuests(): Collection
+    {
+        return $this->quests;
+    }
+
+    /** @return Collection<int, Note> */
+    public function getNotes(): Collection
+    {
+        return $this->notes;
+    }
+}

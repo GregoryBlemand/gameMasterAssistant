@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INI_FILE="$SCRIPT_DIR/../docker/php.ini"
+
+find_php85() {
+    if [ -n "${PHP85_BIN:-}" ]; then
+        if [ -x "$PHP85_BIN" ]; then
+            printf '%s\n' "$PHP85_BIN"
+            return 0
+        fi
+        echo "PHP85_BIN n'est pas exécutable : $PHP85_BIN" >&2
+        return 1
+    fi
+
+    if [ -x "$HOME/.local/php85/php" ]; then
+        printf '%s\n' "$HOME/.local/php85/php"
+        return 0
+    fi
+
+    if command -v php8.5 >/dev/null 2>&1; then
+        command -v php8.5
+        return 0
+    fi
+
+    if command -v php >/dev/null 2>&1 && php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' >/dev/null 2>&1; then
+        command -v php
+        return 0
+    fi
+
+    return 1
+}
+
+PHP_BIN="$(find_php85)" || {
+    echo "PHP 8.5 est requis. Installez PHP 8.5 ou définissez PHP85_BIN." >&2
+    exit 1
+}
+
+exec "$PHP_BIN" -c "$INI_FILE" "$@"

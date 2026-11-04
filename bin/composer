@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ -n "${COMPOSER_BIN:-}" ]; then
+    COMPOSER_PHAR="$COMPOSER_BIN"
+elif [ -x "$HOME/.local/bin/composer" ]; then
+    COMPOSER_PHAR="$HOME/.local/bin/composer"
+elif command -v composer >/dev/null 2>&1; then
+    COMPOSER_PHAR="$(command -v composer)"
+else
+    echo "Composer est introuvable. Installez Composer ou définissez COMPOSER_BIN." >&2
+    exit 1
+fi
+
+if [ ! -f "$COMPOSER_PHAR" ]; then
+    echo "Composer est introuvable : $COMPOSER_PHAR" >&2
+    exit 1
+fi
+
+exec "$SCRIPT_DIR/php" "$COMPOSER_PHAR" "$@"

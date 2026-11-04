@@ -1,0 +1,12 @@
+.git
+.gitignore
+.dockerignore
+vendor/
+var/
+node_modules/
+public/bundles/
+data/*.db
+data/*.db-shm
+data/*.db-wal
+*.log
+.DS_Store
