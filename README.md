@@ -13,20 +13,38 @@ Systèmes pris en charge :
 - **Donjons & Dragons 5e** (`dnd5e`) — fiches complètes D&D 5e ;
 - **Donjons & Chatons** (`cats`) — système 3D6, qualités, cœurs, amitié, talents et miagie.
 
-Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`) : aucune connexion internet ni compte n'est nécessaire. Deux campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e) et « Sur les toits de Ronceval » (Donjons & Chatons).
+Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Deux campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e) et « Sur les toits de Ronceval » (Donjons & Chatons), avec des comptes de démonstration.
 
 ![D&D 5e](https://img.shields.io/badge/D%26D-5e-c9a227) ![Donjons %26 Chatons](https://img.shields.io/badge/Donjons%20%26%20Chatons-3D6-e8a33d) ![Symfony](https://img.shields.io/badge/Symfony-7.4-000000) ![API Platform](https://img.shields.io/badge/API%20Platform-4.1-38a3d1) ![PHP](https://img.shields.io/badge/PHP-8.5-777bb4) ![React](https://img.shields.io/badge/React-19-61dafb) ![Vite](https://img.shields.io/badge/Vite-8-646cff) ![Node](https://img.shields.io/badge/Node-26-339933)
 
 ## Fonctionnalités
 
+### Comptes, rôles et invités
+- **Inscription libre** et connexion par email + mot de passe ; JWT Bearer de 8 h.
+- **Rôles calculés par campagne** : un même compte peut être MJ d'une campagne et PJ d'une autre.
+- Les **MJ** voient la liste de leurs campagnes et ouvrent le tableau de bord d'un clic.
+- Les **PJ** voient uniquement les campagnes rejointes ; un clic ouvre directement leur fiche (ou la liste de leurs fiches).
+- **Invitation par QR code** : le MJ génère un lien à usage unique ou réutilisable, expirant après 7 jours par défaut, avec aperçu public de la campagne et révocation.
+- Après acceptation, le PJ peut **créer sa fiche** ou accepter une fiche **proposée par le MJ**.
+- **Déconnexion** et redirection automatique vers la connexion en cas de session expirée.
+
 ### Systèmes de jeu et campagnes
-- Sélection du **système de jeu à la création d'une campagne** (D&D 5e ou Donjons & Chatons).
+- **Assistant de création en deux étapes** : choix du système de jeu, puis détails de la campagne.
+- Le créateur devient **MJ propriétaire** de la campagne.
 - Le système s'applique à toute la campagne : fiches, navigation, vocabulaire et outils s'adaptent automatiquement.
 - **Verrouillage du système** dès qu'un personnage existe dans la campagne (contrôlé par l'API et par l'interface).
+- **Suppression d'une campagne** par son MJ propriétaire, après confirmation, même si elle est en cours.
 - Catalogue exposé par l'API (`/api/game-systems`) : identité, types de capacités et schéma de fiche de chaque système.
 - Architecture **noyau commun + rulepacks** : ajouter un système consiste à implémenter `GameSystemInterface` et à enregistrer le service.
 
-### Tableau de bord
+### Espace joueur (PJ)
+- Liste des campagnes rejointes et de ses fiches par campagne.
+- **Plusieurs fiches** possibles par campagne : personnage principal, familier ou compagnon.
+- **Édition complète** de ses fiches : identité, historique, notes et données de jeu.
+- Acceptation ou refus d'une fiche proposée par le MJ.
+- Le PJ ne peut ni réassigner une fiche, ni la déplacer vers une autre campagne, ni la supprimer.
+
+### Tableau de bord (MJ)
 - Vue d'ensemble de la campagne (résumé, lieu, niveaux).
 - Rappel du système de jeu de la campagne.
 - Compteurs : personnages, PNJ, scènes jouées, quêtes actives.
@@ -52,11 +70,11 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - Création, modification, suppression et impression de la fiche.
 - Les capacités de D&C sont agrégées comme des **talents** et des **sorts de miagie** dans la vue commune.
 
-### Capacités & sorts
+### Capacités & sorts (MJ)
 - Vue agrégée de tout le groupe, filtrable par personnage, par type (capacité / sort ou talent / miagie) et par recherche.
 - Détail des sorts D&D (niveau, école, incantation, portée, concentration, rituel) et des sorts de miagie (voie, qualité, difficulté, disponibilité).
 
-### Aventure
+### Aventure (MJ)
 - **Trame** : scènes ordonnées, statuts (à venir / en cours / terminé), réordonnancement, contenu de préparation.
 - **PNJ** : rôle, attitude, description et **secrets du MJ**.
 - **Quêtes** : statuts (ouverte / en cours / terminée / échouée), récompenses, notes.
@@ -70,7 +88,9 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ## Stack technique
 
 - **Backend** : Symfony 7.4 LTS, API Platform 4.1, Doctrine ORM 3, SQLite.
+- **Authentification** : Symfony Security, LexikJWTAuthenticationBundle, JWT HS256 de 8 h.
 - **Frontend** : React 19, Vite 8, CSS existant, routage par hash sans dépendance de routage.
+- **QR code** : bibliothèque npm `qrcode`, génération locale sans service externe.
 - **Build frontend** : Vite produit `public/build/app.js` et `public/build/app.css`.
 - **Développement** : Docker Compose avec un service PHP 8.5 (`app`) et un service Node 26 (`frontend`).
 - **Documentation API** : OpenAPI 3.1 + Swagger UI.
@@ -131,6 +151,35 @@ Pour compiler le frontend et le servir depuis le port `8000` :
 docker compose run --rm frontend sh -c "npm install && npm run build"
 ```
 
+### Configuration JWT
+
+L'API signe les tokens en HS256. Configurez un secret dans `.env.local` (ou dans l'environnement du conteneur) :
+
+```dotenv
+JWT_SECRET=<chaîne aléatoire de 64 caractères>
+APP_URL=http://127.0.0.1:8000
+```
+
+```bash
+# générer un secret
+openssl rand -hex 32
+```
+
+- `JWT_SECRET` ne doit jamais être versionné ni partagé.
+- `APP_URL` sert à construire les liens d'invitation (`{APP_URL}/#/invite/{token}`).
+- Les tokens expirent après **8 h** ; il faut se reconnecter ensuite.
+
+### Première connexion
+
+Après `app:seed`, utilisez un compte de démonstration :
+
+| Compte | Mot de passe | Rôle |
+| --- | --- | --- |
+| `mj@exemple.test` | `motdepasse` | MJ propriétaire des deux campagnes |
+| `pj@exemple.test` | `motdepasse` | PJ membre des deux campagnes |
+
+Les autres personnages ne sont pas attribués : ils permettent de tester les propositions de fiches et les invitations.
+
 ### Commandes utiles
 
 ```bash
@@ -189,6 +238,8 @@ APP_ENV=dev
 APP_SECRET=...
 DATABASE_URL="sqlite:///%kernel.project_dir%/data/gamemaster.db"
 DEFAULT_URI=http://127.0.0.1:8000
+JWT_SECRET=...
+APP_URL=http://127.0.0.1:8000
 ```
 
 ### Initialiser la base et les données d'exemple
@@ -208,6 +259,8 @@ composer setup
 ```
 
 > SQLite ne supporte pas `doctrine:database:create` dans cette configuration : ne pas lancer cette commande. La migration crée le fichier de base si le dossier `data/` existe.
+
+Le seed crée les comptes `mj@exemple.test` et `pj@exemple.test` (mot de passe `motdepasse`). Connectez-vous via `#/login` après le démarrage.
 
 ## Lancement sans Docker
 
@@ -255,11 +308,23 @@ Les scripts Composer `setup:local` et `start:local` utilisent déjà ce wrapper.
 
 ## API
 
-Toutes les routes sont préfixées par `/api`. Les ressources API Platform utilisent **JSON-LD** : l'en-tête `Accept: application/ld+json` est obligatoire (une requête avec `Accept: application/json` renvoie `406`). Les endpoints personnalisés (`/api/health`, `/overview`, `/full`, `/abilities`, `/reorder`) renvoient du JSON standard.
+Toutes les routes sont préfixées par `/api`. Les ressources API Platform utilisent **JSON-LD** : l'en-tête `Accept: application/ld+json` est obligatoire (une requête avec `Accept: application/json` renvoie `406`). Les endpoints personnalisés (`/api/health`, `/api/auth/*`, `/api/me`, `/overview`, `/full`, `/abilities`, `/reorder`, invitations) renvoient du JSON standard.
+
+L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login` et `GET /api/invitations/{token}` sont publiques.
 
 ```bash
-curl -H 'Accept: application/ld+json' http://127.0.0.1:8000/api/campaigns
+# Connexion
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"mj@exemple.test","password":"motdepasse"}' | jq -r '.token')
+
+# Requête authentifiée
+curl -H 'Accept: application/ld+json' \
+  -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8000/api/campaigns
 ```
+
+Sans token valide, l'API renvoie `401` ; un accès interdit renvoie `403`.
 
 ### Documentation
 
@@ -273,37 +338,51 @@ curl -H 'Accept: application/vnd.openapi+json' http://127.0.0.1:8000/api/docs
 
 ### Ressources et opérations
 
-| Méthode | Route | Description |
-| --- | --- | --- |
-| GET / POST | `/api/campaigns` | Lister / créer une campagne |
-| GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer |
-| GET | `/api/game-systems` | Catalogue des systèmes de jeu |
-| GET | `/api/game-systems/{id}` | Détail d'un système (`dnd5e`, `cats`) |
-| GET | `/api/campaigns/{id}/overview` | Données du tableau de bord |
-| GET | `/api/campaigns/{id}/full` | Export complet (JSON) |
-| GET | `/api/campaigns/{id}/abilities` | Capacités et sorts agrégés |
-| GET / POST | `/api/characters?campaignId={id}` | Personnages de la campagne |
-| GET / PATCH / DELETE | `/api/characters/{id}` | Fiche d'un personnage |
-| GET / POST | `/api/npcs?campaignId={id}` | PNJ |
-| GET / PATCH / DELETE | `/api/npcs/{id}` | Fiche d'un PNJ |
-| GET / POST | `/api/scenes?campaignId={id}` | Scènes |
-| GET / PATCH / DELETE | `/api/scenes/{id}` | Fiche d'une scène |
-| POST | `/api/scenes/reorder` | Réordonner la trame |
-| GET / POST | `/api/quests?campaignId={id}` | Quêtes |
-| GET / PATCH / DELETE | `/api/quests/{id}` | Fiche d'une quête |
-| GET / POST | `/api/notes?campaignId={id}` | Notes de session |
-| GET / PATCH / DELETE | `/api/notes/{id}` | Fiche d'une note |
-| GET | `/api/health` | État du serveur |
+| Méthode | Route | Description | Accès |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | Créer un compte et obtenir un JWT | public |
+| POST | `/api/auth/login` | Se connecter et obtenir un JWT | public |
+| GET | `/api/me` | Identité et campagnes de l'utilisateur | authentifié |
+| GET / POST | `/api/campaigns` | Lister ses campagnes / créer une campagne | authentifié (le créateur devient MJ) |
+| GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer | MJ propriétaire (lecture aussi pour les PJ membres) |
+| GET | `/api/game-systems` | Catalogue des systèmes de jeu | authentifié |
+| GET | `/api/game-systems/{id}` | Détail d'un système (`dnd5e`, `cats`) | authentifié |
+| GET | `/api/campaigns/{id}/overview` | Données du tableau de bord | MJ propriétaire |
+| GET | `/api/campaigns/{id}/full` | Export complet (JSON) | MJ propriétaire |
+| GET | `/api/campaigns/{id}/abilities` | Capacités et sorts agrégés | MJ propriétaire |
+| GET / POST | `/api/characters?campaignId={id}` | Personnages de la campagne | MJ : tous ; PJ : ses fiches et propositions |
+| GET / PATCH / DELETE | `/api/characters/{id}` | Fiche d'un personnage | MJ, ou PJ propriétaire (suppression MJ) |
+| POST | `/api/characters/{id}/propose` | Proposer une fiche à un PJ | MJ propriétaire |
+| POST | `/api/characters/{id}/accept` | Accepter une fiche proposée | PJ destinataire |
+| POST | `/api/characters/{id}/refuse` | Refuser une fiche proposée | PJ destinataire |
+| GET / POST | `/api/npcs?campaignId={id}` | PNJ | MJ propriétaire |
+| GET / PATCH / DELETE | `/api/npcs/{id}` | Fiche d'un PNJ | MJ propriétaire |
+| GET / POST | `/api/scenes?campaignId={id}` | Scènes | MJ propriétaire |
+| GET / PATCH / DELETE | `/api/scenes/{id}` | Fiche d'une scène | MJ propriétaire |
+| POST | `/api/scenes/reorder` | Réordonner la trame | MJ propriétaire |
+| GET / POST | `/api/quests?campaignId={id}` | Quêtes | MJ propriétaire |
+| GET / PATCH / DELETE | `/api/quests/{id}` | Fiche d'une quête | MJ propriétaire |
+| GET / POST | `/api/notes?campaignId={id}` | Notes de session | MJ propriétaire |
+| GET / PATCH / DELETE | `/api/notes/{id}` | Fiche d'une note | MJ propriétaire |
+| POST | `/api/campaigns/{id}/invitations` | Créer une invitation (QR) | MJ propriétaire |
+| GET | `/api/campaigns/{id}/invitations` | Lister les invitations | MJ propriétaire |
+| DELETE | `/api/campaigns/{id}/invitations/{invitationId}` | Révoquer une invitation | MJ propriétaire |
+| GET | `/api/invitations/{token}` | Aperçu public d'une invitation | public |
+| POST | `/api/invitations/{token}/accept` | Rejoindre la campagne | authentifié |
+| GET | `/api/health` | État du serveur | public |
 
-La pagination est désactivée : les collections sont retournées intégralement dans `member`.
+La pagination est désactivée : les collections sont retournées intégralement dans `member`, déjà filtrées selon l'utilisateur connecté.
 
 ### Systèmes de jeu
 
 Chaque campagne porte un champ `system` (`dnd5e` par défaut, ou `cats`). Chaque personnage porte un champ `system_data` (JSON) pour les données propres au système ; les colonnes historiques D&D restent disponibles et sont utilisées par le système `dnd5e`.
 
 ```bash
-curl -H 'Accept: application/ld+json' http://127.0.0.1:8000/api/game-systems
-curl http://127.0.0.1:8000/api/game-systems/cats
+curl -H 'Accept: application/ld+json' \
+  -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8000/api/game-systems
+curl -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8000/api/game-systems/cats
 ```
 
 Le catalogue renvoie pour chaque système : `id`, `label`, `short_label`, `description`, `icon`, `ability_kinds`, `character_defaults`, `character_schema` et, pour D&C, des `meta` (qualités, talents, enfances, voies).
@@ -320,6 +399,7 @@ Règles de validation appliquées par l'API (réponse `422`) :
 curl -X POST http://127.0.0.1:8000/api/characters \
   -H 'Accept: application/ld+json' \
   -H 'Content-Type: application/ld+json' \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"campaign":"/api/campaigns/1","name":"Nouveau personnage","max_hp":12}'
 ```
 
@@ -327,6 +407,29 @@ curl -X POST http://127.0.0.1:8000/api/characters \
 - `PATCH` : `Content-Type: application/merge-patch+json`
 - La relation `campaign` s'envoie sous forme d'IRI : `/api/campaigns/{id}`.
 - Si `max_hp` est fourni sans `current_hp`, les PV courants sont initialisés à `max_hp`.
+- Un PJ ne peut créer une fiche que dans une campagne où il est membre, et pour lui-même.
+
+### Invitations QR
+
+```bash
+# Créer une invitation à usage unique, valable 7 jours
+curl -X POST http://127.0.0.1:8000/api/campaigns/2/invitations \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"max_uses":1,"expires_in_days":7}'
+
+# Aperçu public (sans token)
+curl http://127.0.0.1:8000/api/invitations/{token}
+
+# Accepter une invitation en tant que PJ
+curl -X POST http://127.0.0.1:8000/api/invitations/{token}/accept \
+  -H "Authorization: Bearer $PLAYER_TOKEN"
+```
+
+- `max_uses: 1` : usage unique ; `max_uses: null` : lien réutilisable.
+- `expires_in_days` vaut `7` par défaut.
+- L'URL encodée dans le QR code est `{APP_URL}/#/invite/{token}`.
+- L'acceptation crée une membership `player` et est idempotente.
 
 ## Structure du projet
 
@@ -341,7 +444,7 @@ gameMasterAssistant/
 ├── compose.yaml               # Stack Docker de développement (app + frontend)
 ├── Dockerfile
 ├── config/
-│   ├── packages/              # API Platform, Doctrine, Twig...
+│   ├── packages/              # API Platform, Doctrine, Security, JWT, Twig...
 │   └── routes.yaml
 ├── data/
 │   ├── seed.json              # Données d'exemple D&D 5e
@@ -354,13 +457,14 @@ gameMasterAssistant/
 │   ├── vite.config.js
 │   └── src/
 │       ├── main.jsx
-│       ├── App.jsx            # Routage, navigation, barre latérale
-│       ├── components/        # Modale, toasts, confirmations, formulaires
-│       ├── lib/               # Client API JSON-LD, labels, utilitaires, hash
+│       ├── App.jsx            # Session, routage, navigation, barre latérale
+│       ├── components/        # Modale, toasts, confirmations, QR, formulaires
+│       ├── lib/               # Client API authentifié, labels, utilitaires, hash
 │       ├── systems/           # Registre local, dnd5e.js, cats.js
 │       ├── styles.css         # CSS de l'application
-│       └── views/             # Dashboard, personnages, capacités, aventure, outils
-│           └── cats/          # Liste, fiche et formulaire Donjons & Chatons
+│       └── views/             # Auth, campagnes, dashboard, personnages, etc.
+│           ├── cats/          # Liste, fiche et formulaire Donjons & Chatons
+│           └── player/        # Espace PJ : fiches et propositions
 ├── migrations/                # Migrations Doctrine
 ├── public/
 │   ├── index.php              # Front controller Symfony
@@ -368,12 +472,13 @@ gameMasterAssistant/
 │   └── build/                 # app.js + app.css générés par Vite (non versionnés)
 ├── src/
 │   ├── Command/               # SeedCommand (app:seed, --dnd, --cats)
-│   ├── Controller/            # Accueil, santé, statistiques, réordonnancement, systèmes
-│   ├── Doctrine/              # Filtre campaignId
-│   ├── Entity/                # Campaign, Character, Npc, Scene, Quest, Note
+│   ├── Controller/            # Accueil, santé, auth, invitations, statistiques...
+│   ├── Doctrine/              # Filtre campaignId + portée utilisateur
+│   ├── Entity/                # Campaign, Character, Npc, Scene, Quest, Note, User...
 │   ├── EventSubscriber/       # Validation des systèmes et verrouillage
 │   ├── GameSystem/            # Interface, registre, Dnd5eSystem, CatsSystem
-│   └── Repository/
+│   ├── Repository/
+│   └── Security/              # Voters Campaign, Character, CampaignResource
 ├── templates/                 # Templates Twig (Swagger UI)
 └── var/                       # Cache et logs
 ```
@@ -402,9 +507,11 @@ docker compose exec app php bin/console app:seed --cats
 
 Par défaut, `app:seed` charge **les deux campagnes d'exemple** : « Les Ombres de Valmore » (D&D 5e) et « Sur les toits de Ronceval » (Donjons & Chatons). Les options `--dnd` et `--cats` limitent le chargement à un seul système et sont incompatibles entre elles. L'option `--force` supprime d'abord toutes les campagnes existantes, remet les identifiants SQLite à zéro, puis recharge la sélection. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà.
 
+Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemple.test` (mot de passe `motdepasse`) s'ils n'existent pas. `mj@exemple.test` est propriétaire des deux campagnes ; `pj@exemple.test` est membre et rattaché à un personnage de chaque campagne. `--force` recharge les campagnes mais **ne supprime pas les comptes**.
+
 ## Vérifications et tests
 
-Le harnais de tests d'interface utilisé pendant la migration (jsdom) se trouve hors du dépôt, dans `/tmp/gm-test`. Il cible `http://127.0.0.1:8000` : le serveur peut être local ou lancé avec Docker. Il couvre 94 scénarios :
+Le harnais de tests d'interface utilisé pendant la migration (jsdom) se trouve hors du dépôt, dans `/tmp/gm-test`. Il cible `http://127.0.0.1:8000` : le serveur peut être local ou lancé avec Docker. Les suites existantes couvrent 94 scénarios et s'authentifient avec le compte MJ de démonstration :
 
 ```bash
 cd /tmp/gm-test
@@ -412,6 +519,16 @@ node test.mjs      # D&D 5e : rendu, formulaires, navigation (31)
 node flows.mjs     # CRUD personnages, scènes, PNJ, campagnes (19)
 node detail.mjs    # fiche personnage, PV, emplacements de sorts (7)
 node cats.mjs      # parcours complet Donjons & Chatons (37)
+```
+
+Les suites d'authentification et de rôles complètent la couverture :
+
+```bash
+node auth.mjs      # inscription, connexion, /api/me, 401, déconnexion
+node roles.mjs     # espaces MJ/PJ, 403 PJ, filtrage des personnages
+node campaigns.mjs # assistant système, création, suppression d'une campagne active
+node invite.mjs    # QR usage unique/réutilisable, acceptation, propositions
+node player.mjs    # espace PJ, plusieurs fiches, édition complète
 ```
 
 > `test.mjs` attend une base ne contenant que la campagne D&D d'exemple. Avant de le rejouer sur une base multi-campagnes, rechargez l'exemple D&D avec `app:seed --dnd --force`, puis ajoutez éventuellement D&C avec `app:seed --cats` avant `cats.mjs`.
@@ -427,8 +544,17 @@ cp ../public/build/app.js /tmp/gm-test/app.bundle.js
 Vérification manuelle minimale :
 
 ```bash
-curl -H 'Accept: application/ld+json' http://127.0.0.1:8000/api/health
-curl -H 'Accept: application/ld+json' http://127.0.0.1:8000/api/campaigns
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"mj@exemple.test","password":"motdepasse"}' | jq -r '.token')
+
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/health
+curl -H 'Accept: application/ld+json' \
+  -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8000/api/campaigns
+
+# Doit renvoyer 401 sans token
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns
 ```
 
 ## Dépannage
@@ -441,6 +567,11 @@ curl -H 'Accept: application/ld+json' http://127.0.0.1:8000/api/campaigns
 - **Frontend non compilé sur le port 8000** : lancez `cd frontend && npm install && npm run build`, ou utilisez Vite sur le port 5173.
 - **Version de Node trop ancienne** : Vite 8 exige Node 20.19+ ou 22.12+ ; utilisez Node 26 ou le conteneur `frontend`.
 - **406 `Requested format "application/json" is not supported`** : utilisez `Accept: application/ld+json`.
+- **401 sur toutes les requêtes API** : le JWT est absent ou expiré (8 h). Reconnectez-vous ; le frontend purge automatiquement le token.
+- **403 sur une ressource** : le compte n'a pas le rôle requis sur cette campagne (par exemple un PJ sur le tableau de bord ou les PNJ).
+- **`JWT_SECRET` manquant ou invalide** : définissez un secret de 64 caractères dans `.env.local`, puis videz le cache.
+- **Invitation refusée** : le lien est expiré, révoqué ou a atteint son quota `max_uses`. Générez-en un nouveau.
+- **QR code non affiché** : vérifiez que la dépendance `qrcode` est installée (`cd frontend && npm install`) et que le frontend a été recompilé.
 - **Port 8000 déjà utilisé** : lancez `php -S 127.0.0.1:8001 -t public`.
 - **`doctrine:database:create` échoue** : normal avec SQLite, sautez cette étape.
 - **Les scripts Composer échouent sur `@php`** : utilisez `composer install --no-scripts`, puis `bin/php bin/console cache:clear`.
