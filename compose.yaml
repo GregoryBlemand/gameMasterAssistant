@@ -25,3 +25,22 @@ services:
       timeout: 5s
       retries: 5
       start_period: 180s
+
+  frontend:
+    image: node:26-alpine
+    working_dir: /app/frontend
+    environment:
+      VITE_API_PROXY: http://app:8000
+      NPM_CONFIG_CACHE: /tmp/.npm
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - frontend_node_modules:/app/frontend/node_modules
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    init: true
+    depends_on:
+      - app
+
+volumes:
+  frontend_node_modules:

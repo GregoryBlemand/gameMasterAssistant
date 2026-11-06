@@ -1,0 +1,362 @@
+import { useRef, useState } from 'react';
+import { Modal } from '../components/Modal.jsx';
+import { useConfirm } from '../components/DialogProvider.jsx';
+import { useToast } from '../components/ToastProvider.jsx';
+import { useApp } from '../lib/app-context.js';
+import { ATTITUDES, QUEST_STATUS, SCENE_STATUS } from '../lib/labels.js';
+import { readForm } from '../lib/utils.js';
+
+function Footer({ isEdit, saveLabel, onCancel, onSave, onDelete, saving }) {
+  return (
+    <>
+      {isEdit ? (
+        <button className="btn btn-danger" data-act="delete" type="button" onClick={onDelete}>
+          Supprimer
+        </button>
+      ) : null}
+      <div className="spacer" />
+      <button className="btn btn-ghost" data-act="cancel" type="button" onClick={onCancel}>
+        Annuler
+      </button>
+      <button className="btn btn-primary" data-act="save" type="button" onClick={onSave} disabled={saving}>
+        {saveLabel}
+      </button>
+    </>
+  );
+}
+
+function useEntityForm({ entity, create, update, remove, onClose, onSaved, buildPayload, deleteLabel, successCreate, successUpdate, successDelete }) {
+  const { api } = useApp();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const formRef = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const isEdit = Boolean(entity?.id);
+
+  const save = async () => {
+    const form = formRef.current;
+    if (!form?.reportValidity()) return;
+    setSaving(true);
+    try {
+      const payload = buildPayload(readForm(form));
+      if (isEdit) await update(entity.id, payload);
+      else await create(payload);
+      onClose();
+      toast(isEdit ? successUpdate : successCreate);
+      onSaved?.();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteEntity = async () => {
+    const ok = await confirm({
+      title: deleteLabel,
+      message: 'Cette action est définitive.',
+      confirmLabel: 'Supprimer',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await remove(entity.id);
+      onClose();
+      toast(successDelete);
+      onSaved?.();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  return { formRef, saving, isEdit, save, deleteEntity };
+}
+
+export function SceneForm({ scene = null, orderCount = 0, onClose, onSaved }) {
+  const { api, campaignId } = useApp();
+  const model = scene || { status: 'planned', order_index: orderCount, title: '', summary: '', content: '', location: '' };
+  const helper = useEntityForm({
+    entity: scene,
+    create: (payload) => api.createScene(campaignId, payload),
+    update: (id, payload) => api.updateScene(id, payload),
+    remove: (id) => api.deleteScene(id),
+    onClose,
+    onSaved,
+    buildPayload: (data) => ({
+      title: data.title.trim(),
+      status: data.status,
+      location: data.location,
+      order_index: Number(data.order_index || 0),
+      summary: data.summary,
+      content: data.content
+    }),
+    deleteLabel: 'Supprimer la scène',
+    successCreate: 'Scène créée.',
+    successUpdate: 'Scène mise à jour.',
+    successDelete: 'Scène supprimée.'
+  });
+  const { formRef, saving, isEdit, save, deleteEntity } = helper;
+
+  return (
+    <Modal
+      title={isEdit ? 'Modifier la scène' : 'Nouvelle scène'}
+      subtitle="Étape de la trame de votre aventure"
+      wide
+      onClose={onClose}
+      footer={
+        <Footer
+          isEdit={isEdit}
+          saveLabel={isEdit ? 'Enregistrer' : 'Créer la scène'}
+          onCancel={onClose}
+          onSave={save}
+          onDelete={deleteEntity}
+          saving={saving}
+        />
+      }
+    >
+      <form id="scene-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); save(); }}>
+        <div className="form-grid">
+          <div className="field span-2">
+            <label htmlFor="s-title">Titre *</label>
+            <input id="s-title" name="title" required autoFocus defaultValue={model.title || ''} placeholder="Ex. Les catacombes scellées" />
+          </div>
+          <div className="field">
+            <label htmlFor="s-status">Statut</label>
+            <select id="s-status" name="status" defaultValue={model.status || 'planned'}>
+              {Object.entries(SCENE_STATUS).map(([key, value]) => (
+                <option key={key} value={key}>{value.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="s-location">Lieu</label>
+            <input id="s-location" name="location" defaultValue={model.location || ''} placeholder="Ex. Catacombes" />
+          </div>
+          <div className="field">
+            <label htmlFor="s-order">Position dans la trame</label>
+            <input id="s-order" type="number" name="order_index" defaultValue={model.order_index ?? orderCount} min="0" />
+          </div>
+          <div className="field span-2">
+            <label htmlFor="s-summary">Résumé (visible dans la timeline)</label>
+            <textarea id="s-summary" name="summary" rows="2" defaultValue={model.summary || ''} placeholder="Ce qui se joue dans cette scène…" />
+          </div>
+          <div className="field span-2">
+            <label htmlFor="s-content">Contenu détaillé / notes de préparation</label>
+            <textarea id="s-content" name="content" rows="9" defaultValue={model.content || ''} placeholder="Description, rencontres, indices, choix des joueurs…" />
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function NpcForm({ npc = null, onClose, onSaved }) {
+  const { api, campaignId } = useApp();
+  const n = npc || { name: '', role: '', attitude: 'neutre', location: '', description: '', secret: '' };
+  const helper = useEntityForm({
+    entity: npc,
+    create: (payload) => api.createNpc(campaignId, payload),
+    update: (id, payload) => api.updateNpc(id, payload),
+    remove: (id) => api.deleteNpc(id),
+    onClose,
+    onSaved,
+    buildPayload: (data) => ({
+      name: data.name.trim(),
+      role: data.role,
+      attitude: data.attitude,
+      location: data.location,
+      description: data.description,
+      secret: data.secret
+    }),
+    deleteLabel: 'Supprimer le PNJ',
+    successCreate: 'PNJ créé.',
+    successUpdate: 'PNJ mis à jour.',
+    successDelete: 'PNJ supprimé.'
+  });
+  const { formRef, saving, isEdit, save, deleteEntity } = helper;
+
+  return (
+    <Modal
+      title={isEdit ? 'Modifier le PNJ' : 'Nouveau PNJ'}
+      subtitle="Personnage non-joueur et secrets du MJ"
+      wide
+      onClose={onClose}
+      footer={
+        <Footer
+          isEdit={isEdit}
+          saveLabel={isEdit ? 'Enregistrer' : 'Créer le PNJ'}
+          onCancel={onClose}
+          onSave={save}
+          onDelete={deleteEntity}
+          saving={saving}
+        />
+      }
+    >
+      <form id="npc-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); save(); }}>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="n-name">Nom *</label>
+            <input id="n-name" name="name" required autoFocus defaultValue={n.name || ''} placeholder="Ex. Aldric Vane" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-role">Rôle / fonction</label>
+            <input id="n-role" name="role" defaultValue={n.role || ''} placeholder="Bourgmestre" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-attitude">Attitude</label>
+            <select id="n-attitude" name="attitude" defaultValue={n.attitude || 'neutre'}>
+              {Object.entries(ATTITUDES).map(([key, value]) => (
+                <option key={key} value={key}>{value.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="n-location">Lieu</label>
+            <input id="n-location" name="location" defaultValue={n.location || ''} placeholder="Manoir du bourgmestre" />
+          </div>
+          <div className="field span-2">
+            <label htmlFor="n-description">Description</label>
+            <textarea id="n-description" name="description" rows="3" defaultValue={n.description || ''} placeholder="Apparence, personnalité, ce que voient les joueurs…" />
+          </div>
+          <div className="field span-2">
+            <label htmlFor="n-secret">Secret du MJ</label>
+            <textarea id="n-secret" name="secret" rows="3" defaultValue={n.secret || ''} placeholder="Ce que les joueurs ignorent…" />
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function QuestForm({ quest = null, onClose, onSaved }) {
+  const { api, campaignId } = useApp();
+  const q = quest || { title: '', status: 'open', description: '', reward: '', notes: '' };
+  const helper = useEntityForm({
+    entity: quest,
+    create: (payload) => api.createQuest(campaignId, payload),
+    update: (id, payload) => api.updateQuest(id, payload),
+    remove: (id) => api.deleteQuest(id),
+    onClose,
+    onSaved,
+    buildPayload: (data) => ({
+      title: data.title.trim(),
+      status: data.status,
+      reward: data.reward,
+      description: data.description,
+      notes: data.notes
+    }),
+    deleteLabel: 'Supprimer la quête',
+    successCreate: 'Quête créée.',
+    successUpdate: 'Quête mise à jour.',
+    successDelete: 'Quête supprimée.'
+  });
+  const { formRef, saving, isEdit, save, deleteEntity } = helper;
+
+  return (
+    <Modal
+      title={isEdit ? 'Modifier la quête' : 'Nouvelle quête'}
+      subtitle="Objectif et avancement"
+      wide
+      onClose={onClose}
+      footer={
+        <Footer
+          isEdit={isEdit}
+          saveLabel={isEdit ? 'Enregistrer' : 'Créer la quête'}
+          onCancel={onClose}
+          onSave={save}
+          onDelete={deleteEntity}
+          saving={saving}
+        />
+      }
+    >
+      <form id="quest-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); save(); }}>
+        <div className="form-grid">
+          <div className="field span-2">
+            <label htmlFor="q-title">Titre *</label>
+            <input id="q-title" name="title" required autoFocus defaultValue={q.title || ''} placeholder="Ex. Retrouver le bourgmestre" />
+          </div>
+          <div className="field">
+            <label htmlFor="q-status">Statut</label>
+            <select id="q-status" name="status" defaultValue={q.status || 'open'}>
+              {Object.entries(QUEST_STATUS).map(([key, value]) => (
+                <option key={key} value={key}>{value.label}</option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="q-reward">Récompense</label>
+            <input id="q-reward" name="reward" defaultValue={q.reward || ''} placeholder="200 po, faveur…" />
+          </div>
+          <div className="field span-2">
+            <label htmlFor="q-description">Description</label>
+            <textarea id="q-description" name="description" rows="3" defaultValue={q.description || ''} placeholder="Ce que les joueurs savent de la quête…" />
+          </div>
+          <div className="field span-2">
+            <label htmlFor="q-notes">Notes du MJ</label>
+            <textarea id="q-notes" name="notes" rows="3" defaultValue={q.notes || ''} placeholder="Pistes, complications, conséquences…" />
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export function NoteForm({ note = null, onClose, onSaved }) {
+  const { api, campaignId } = useApp();
+  const today = new Date().toISOString().slice(0, 10);
+  const n = note || { title: '', content: '', session_date: today };
+  const helper = useEntityForm({
+    entity: note,
+    create: (payload) => api.createNote(campaignId, payload),
+    update: (id, payload) => api.updateNote(id, payload),
+    remove: (id) => api.deleteNote(id),
+    onClose,
+    onSaved,
+    buildPayload: (data) => ({
+      title: data.title.trim(),
+      session_date: data.session_date,
+      content: data.content
+    }),
+    deleteLabel: 'Supprimer la note',
+    successCreate: 'Note créée.',
+    successUpdate: 'Note mise à jour.',
+    successDelete: 'Note supprimée.'
+  });
+  const { formRef, saving, isEdit, save, deleteEntity } = helper;
+
+  return (
+    <Modal
+      title={isEdit ? 'Modifier la note' : 'Nouvelle note de session'}
+      subtitle="Journal de campagne"
+      wide
+      onClose={onClose}
+      footer={
+        <Footer
+          isEdit={isEdit}
+          saveLabel={isEdit ? 'Enregistrer' : 'Créer la note'}
+          onCancel={onClose}
+          onSave={save}
+          onDelete={deleteEntity}
+          saving={saving}
+        />
+      }
+    >
+      <form id="note-form" ref={formRef} onSubmit={(event) => { event.preventDefault(); save(); }}>
+        <div className="form-grid">
+          <div className="field span-2">
+            <label htmlFor="no-title">Titre *</label>
+            <input id="no-title" name="title" required autoFocus defaultValue={n.title || ''} placeholder="Ex. Session 2 — Les portes closes" />
+          </div>
+          <div className="field">
+            <label htmlFor="no-date">Date de session</label>
+            <input id="no-date" type="date" name="session_date" defaultValue={n.session_date || ''} />
+          </div>
+          <div className="field span-2">
+            <label htmlFor="no-content">Compte rendu</label>
+            <textarea id="no-content" name="content" rows="12" defaultValue={n.content || ''} placeholder="Ce qui s'est passé, décisions, conséquences, prochaines étapes…" />
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}

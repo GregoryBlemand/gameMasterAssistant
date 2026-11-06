@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Campaign;
+use App\GameSystem\GameSystemRegistry;
 use App\Repository\CampaignRepository;
 use App\Repository\CharacterRepository;
 use App\Repository\NoteRepository;
@@ -35,6 +36,7 @@ final class CampaignStatsController extends AbstractController
         private readonly SceneRepository $scenes,
         private readonly QuestRepository $quests,
         private readonly NoteRepository $notes,
+        private readonly GameSystemRegistry $systems,
     ) {
     }
 
@@ -108,40 +110,17 @@ final class CampaignStatsController extends AbstractController
         $campaign = $this->findCampaign($id);
         $characters = $this->characters->findBy(['campaign' => $campaign], ['name' => 'ASC']);
         $abilities = [];
+        $system = $this->systems->get($campaign->getSystem());
 
         foreach ($characters as $character) {
-            foreach ($character->getFeatures() as $feature) {
-                $abilities[] = [
-                    'kind' => 'feature',
-                    'name' => $feature['name'] ?? '',
-                    'description' => $feature['description'] ?? '',
-                    'source' => $feature['source'] ?? '',
-                    'uses' => $feature['uses'] ?? '',
+            foreach ($system->collectAbilities($character) as $ability) {
+                $abilities[] = array_merge($ability, [
+                    'system' => $system->getId(),
                     'character_id' => $character->getId(),
                     'character_name' => $character->getName(),
                     'character_color' => $character->getColor(),
                     'level' => $character->getLevel(),
-                ];
-            }
-
-            foreach ($character->getSpells() as $spell) {
-                $abilities[] = [
-                    'kind' => 'spell',
-                    'name' => $spell['name'] ?? '',
-                    'description' => $spell['description'] ?? '',
-                    'school' => $spell['school'] ?? '',
-                    'spell_level' => $spell['level'] ?? 0,
-                    'casting_time' => $spell['casting_time'] ?? '',
-                    'range' => $spell['range'] ?? '',
-                    'duration' => $spell['duration'] ?? '',
-                    'concentration' => (bool) ($spell['concentration'] ?? false),
-                    'ritual' => (bool) ($spell['ritual'] ?? false),
-                    'prepared' => false !== ($spell['prepared'] ?? true),
-                    'character_id' => $character->getId(),
-                    'character_name' => $character->getName(),
-                    'character_color' => $character->getColor(),
-                    'level' => $character->getLevel(),
-                ];
+                ]);
             }
         }
 

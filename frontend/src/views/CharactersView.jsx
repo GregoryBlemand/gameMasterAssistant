@@ -1,0 +1,742 @@
+import { useEffect, useRef, useState } from 'react';
+import { useApp } from '../lib/app-context.js';
+import { HpBar } from '../components/HpBar.jsx';
+import { CharacterForm } from './CharacterForm.jsx';
+import { CatsCharactersView } from './cats/CatsCharactersView.jsx';
+import { ABILITIES, SKILLS, SPELL_LEVEL_LABEL } from '../lib/labels.js';
+import { abilityMod, fmtMod, initials, proficiencyBonus } from '../lib/utils.js';
+import { useToast } from '../components/ToastProvider.jsx';
+
+export function CharactersView({ params = [] }) {
+  const { system } = useApp();
+  if (system?.id === 'cats') return <CatsCharactersView params={params} />;
+  if (params[0]) return <CharacterDetail id={params[0]} />;
+  return <CharacterList />;
+}
+
+function CharacterList() {
+  const { api, campaignId, campaign, navigate, refreshKey, setHeader, refreshChrome } = useApp();
+  const [characters, setCharacters] = useState(null);
+  const [error, setError] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    (async () => {
+      try {
+        const list = await api.characters(campaignId);
+        if (cancelled) return;
+        setCharacters(list);
+        setHeader({
+          title: 'Personnages',
+          subtitle: `${list.length} fiche${list.length > 1 ? 's' : ''} · ${campaign?.title || ''}`,
+          actions: (
+            <button
+              className="btn btn-primary"
+              data-act="new"
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              ＋ Nouveau personnage
+            </button>
+          )
+        });
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, campaign?.title, campaignId, refreshKey, setHeader]);
+
+  const openForm = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+
+  if (error) {
+    return (
+      <div className="panel">
+        <div className="empty">
+          <div className="empty-icon">⚠</div>
+          <div className="empty-title">Impossible de charger cette page</div>
+          <p className="muted">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!characters) {
+    return (
+      <div className="empty">
+        <div className="empty-icon">⏳</div>
+        <div className="empty-title">Chargement…</div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {!characters.length ? (
+        <div className="panel">
+          <div className="empty">
+            <div className="empty-icon">♟</div>
+            <div className="empty-title">Aucun personnage pour l'instant</div>
+            <p className="muted">
+              Créez la fiche de votre premier joueur pour suivre ses capacités et ses points de vie.
+            </p>
+            <button className="btn btn-primary" data-act="new" type="button" onClick={openForm}>
+              Créer un personnage
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="char-grid">
+          {characters.map((character) => {
+            const dexMod = abilityMod(character.dex);
+            const initiative = dexMod + Number(character.initiative_bonus || 0);
+            const pb = proficiencyBonus(character.level);
+            return (
+              <article
+                key={character.id}
+                className="char-card"
+                data-char={character.id}
+                style={{ '--char-color': character.color || '#d9b25e' }}
+                onClick={() => navigate(`characters/${character.id}`)}
+              >
+                <div className="char-card-head">
+                  <div className="avatar" style={{ background: character.color || '#d9b25e' }}>
+                    {initials(character.name)}
+                  </div>
+                  <div>
+                    <h3>{character.name}</h3>
+                    <p>
+                      {character.race || '—'} · {character.class || '—'} {character.level}
+                      {character.subclass ? ` · ${character.subclass}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="char-badges">
+                  <span className="pill gold">Niv. {character.level}</span>
+                  <span className="pill">Maîtrise {fmtMod(pb)}</span>
+                  {character.player_name ? <span className="pill purple">{character.player_name}</span> : null}
+                </div>
+                <div className="char-stats">
+                  <div className="char-stat">
+                    <b>{character.armor_class}</b>
+                    <span>CA</span>
+                  </div>
+                  <div className="char-stat">
+                    <b>{character.current_hp}</b>
+                    <span>PV</span>
+                  </div>
+                  <div className="char-stat">
+                    <b>{fmtMod(initiative)}</b>
+                    <span>Init.</span>
+                  </div>
+                </div>
+                <div className="char-card-foot">
+                  <HpBar current={character.current_hp} max={character.max_hp} />
+                  <span className="small muted nowrap">
+                    {character.current_hp}/{character.max_hp} PV
+                  </span>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {formOpen ? (
+        <CharacterForm
+          character={editing}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => refreshChrome()}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function CharacterDetail({ id }) {
+  const { api, navigate, refreshKey, setHeader, refreshChrome } = useApp();
+  const toast = useToast();
+  const [character, setCharacter] = useState(null);
+  const [error, setError] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    (async () => {
+      try {
+        const data = await api.character(id);
+        if (cancelled) return;
+        setCharacter(data);
+        setHeader({
+          title: data.name,
+          subtitle: `${data.race || ''}${data.race && data.class ? ' · ' : ''}${data.class || ''} ${data.level}${data.subclass ? ` · ${data.subclass}` : ''}`,
+          actions: (
+            <>
+              <button className="btn btn-ghost" data-act="back" type="button" onClick={() => navigate('characters')}>
+                ← Retour
+              </button>
+              <button className="btn btn-ghost" data-act="print" type="button" onClick={() => window.print()}>
+                🖨 Imprimer
+              </button>
+              <button className="btn btn-primary" data-act="edit" type="button" onClick={() => setFormOpen(true)}>
+                ✎ Modifier
+              </button>
+            </>
+          )
+        });
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, id, navigate, refreshKey, setHeader]);
+
+  const patchHp = async (value) => {
+    if (!character) return;
+    const next = Math.max(0, Math.min(Number(character.max_hp), Number(value) || 0));
+    try {
+      await api.updateCharacter(character.id, { current_hp: next });
+      navigate(`characters/${character.id}`);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  const patchSlot = async (level, index) => {
+    if (!character) return;
+    const slots = character.spell_slots || {};
+    const current = Number(slots[level]?.used || 0);
+    const used = index < current ? index : index + 1;
+    const updated = { ...slots, [level]: { ...slots[level], used } };
+    try {
+      await api.updateCharacter(character.id, { spell_slots: updated });
+      navigate(`characters/${character.id}`);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
+  if (error) {
+    return (
+      <div className="panel">
+        <div className="empty">
+          <div className="empty-icon">⚠</div>
+          <div className="empty-title">Impossible de charger cette page</div>
+          <p className="muted">{error}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!character) {
+    return (
+      <div className="empty">
+        <div className="empty-icon">⏳</div>
+        <div className="empty-title">Chargement…</div>
+      </div>
+    );
+  }
+
+  const c = character;
+  const pb = proficiencyBonus(c.level);
+  const dexMod = abilityMod(c.dex);
+  const initiative = dexMod + Number(c.initiative_bonus || 0);
+  const perception = SKILLS.find((skill) => skill.key === 'perception');
+  const passivePerception = 10 + skillTotal(c, perception, pb);
+  const conditions = c.conditions || [];
+
+  return (
+    <>
+      <section className="sheet-head">
+        <div className="avatar" style={{ background: c.color || '#d9b25e' }}>
+          {initials(c.name)}
+        </div>
+        <div className="sheet-id">
+          <div className="row wrap gap-sm">
+            <h2>{c.name}</h2>
+            <span className="pill gold">Niveau {c.level}</span>
+          </div>
+          <div className="sub">
+            {[c.race, c.class, c.subclass, c.background, c.alignment].filter(Boolean).join(' · ') ||
+              'Fiche de personnage'}
+          </div>
+          <div className="sheet-badges">
+            {c.player_name ? <span className="pill purple">Joueur : {c.player_name}</span> : null}
+            <span className="pill">XP {c.xp}</span>
+            <span className="pill">Maîtrise {fmtMod(pb)}</span>
+            {conditions.map((condition) => (
+              <span className="pill red" key={condition}>
+                {condition}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="abilities-row">
+        {ABILITIES.map((ability) => (
+          <div className="ability-box" key={ability.key}>
+            <div className="name">{ability.short}</div>
+            <div className="score">{c[ability.key]}</div>
+            <div className="mod">{fmtMod(abilityMod(c[ability.key]))}</div>
+          </div>
+        ))}
+      </section>
+
+      <section className="combat-strip">
+        <div className="combat-box">
+          <div className="label">Classe d'armure</div>
+          <div className="val">{c.armor_class}</div>
+          <div className="sub">Défense</div>
+        </div>
+        <div className="combat-box">
+          <div className="label">Initiative</div>
+          <div className="val">{fmtMod(initiative)}</div>
+          <div className="sub">DEX {fmtMod(dexMod)}</div>
+        </div>
+        <div className="combat-box">
+          <div className="label">Vitesse</div>
+          <div className="val">{c.speed}</div>
+          <div className="sub">mètres</div>
+        </div>
+        <div className="combat-box">
+          <div className="label">Perception passive</div>
+          <div className="val">{passivePerception}</div>
+          <div className="sub">SAG {fmtMod(abilityMod(c.wis))}</div>
+        </div>
+      </section>
+
+      <section className="hp-panel mb-2">
+        <div className="row between wrap">
+          <div>
+            <div className="label tiny muted" style={{ textTransform: 'uppercase', letterSpacing: '.12em' }}>
+              Points de vie
+            </div>
+            <div className="hp-big">
+              <span className="cur">{c.current_hp}</span> <span className="max">/ {c.max_hp}</span>
+              {c.temp_hp ? <span className="pill blue">+{c.temp_hp} temp.</span> : null}
+            </div>
+          </div>
+          <div className="row wrap gap-sm">
+            <span className="pill">
+              Dés de vie {c.hit_dice_used}/{c.hit_dice_max || '—'}
+            </span>
+            <div className="death-saves">
+              <div className="death-track success">
+                <span className="tiny muted">Réussites</span>
+                {[0, 1, 2].map((index) => (
+                  <span className={`pip ${index < (c.death_saves?.successes || 0) ? 'filled' : ''}`} key={index} />
+                ))}
+              </div>
+              <div className="death-track fail">
+                <span className="tiny muted">Échecs</span>
+                {[0, 1, 2].map((index) => (
+                  <span className={`pip ${index < (c.death_saves?.failures || 0) ? 'filled' : ''}`} key={index} />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+        <HpBar current={c.current_hp} max={c.max_hp} large />
+        <HpControls current={c.current_hp} max={c.max_hp} onPatch={patchHp} />
+      </section>
+
+      <div className="sheet-columns">
+        <div>
+          <section className="panel sheet-section">
+            <div className="panel-head">
+              <div className="panel-title">
+                <span className="dot">◈</span> Jets de sauvegarde
+              </div>
+            </div>
+            <div className="panel-body tight">
+              {ABILITIES.map((ability) => {
+                const proficient = (c.saving_throw_profs || []).includes(ability.key);
+                const total = abilityMod(c[ability.key]) + (proficient ? pb : 0);
+                return (
+                  <div className="stat-line" key={ability.key}>
+                    <span className="skill-name">
+                      <span className={`prof ${proficient ? 'on' : ''}`} />
+                      {ability.name}
+                      <span className="skill-ability">{ability.short}</span>
+                    </span>
+                    <span className="v">{fmtMod(total)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="panel sheet-section">
+            <div className="panel-head">
+              <div className="panel-title">
+                <span className="dot">◈</span> Compétences
+              </div>
+            </div>
+            <div className="panel-body tight">
+              {SKILLS.map((skill) => {
+                const prof = c.skill_profs?.[skill.key];
+                const ability = ABILITIES.find((item) => item.key === skill.ability);
+                return (
+                  <div className="stat-line" key={skill.key}>
+                    <span className="skill-name">
+                      <span className={`prof ${prof === 'expertise' ? 'expertise' : prof === 'proficient' ? 'on' : ''}`} />
+                      {skill.name}
+                      <span className="skill-ability">{ability?.short || ''}</span>
+                    </span>
+                    <span className="v">{fmtMod(skillTotal(c, skill, pb))}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="panel sheet-section">
+            <div className="panel-head">
+              <div className="panel-title">
+                <span className="dot">⚔</span> Attaques
+              </div>
+            </div>
+            <div className="panel-body">
+              <Attacks character={c} pb={pb} />
+            </div>
+          </section>
+
+          <section className="panel sheet-section">
+            <div className="panel-head">
+              <div className="panel-title">
+                <span className="dot">🎒</span> Équipement
+              </div>
+            </div>
+            <div className="panel-body">
+              <Equipment character={c} />
+            </div>
+          </section>
+        </div>
+
+        <div>
+          <section className="panel sheet-section">
+            <div className="panel-head">
+              <div className="panel-title">
+                <span className="dot">✦</span> Capacités &amp; traits
+              </div>
+            </div>
+            <div className="panel-body">
+              <Features character={c} />
+            </div>
+          </section>
+
+          <SpellsPanel character={c} pb={pb} onSlot={patchSlot} />
+
+          <section className="panel sheet-section">
+            <div className="panel-head">
+              <div className="panel-title">
+                <span className="dot">❖</span> Personnalité
+              </div>
+            </div>
+            <div className="panel-body">
+              <Personality character={c} />
+            </div>
+          </section>
+
+          {c.notes ? (
+            <section className="panel sheet-section">
+              <div className="panel-head">
+                <div className="panel-title">
+                  <span className="dot">✎</span> Notes du MJ
+                </div>
+              </div>
+              <div className="panel-body">
+                <div className="prose">{c.notes}</div>
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </div>
+
+      {formOpen ? (
+        <CharacterForm
+          character={c}
+          onClose={() => setFormOpen(false)}
+          onSaved={() => refreshChrome()}
+          onDeleted={() => refreshChrome()}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function HpControls({ current, max, onPatch }) {
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (inputRef.current && document.activeElement !== inputRef.current) {
+      inputRef.current.value = String(current ?? '');
+    }
+  }, [current]);
+
+  const readValue = () => Number(inputRef.current?.value) || 0;
+
+  return (
+    <div className="hp-controls">
+      <button className="btn btn-ghost btn-sm" data-hp="-1" type="button" title="Retirer 1 PV" onClick={() => onPatch(Number(current) - 1)}>
+        −1
+      </button>
+      <input
+        ref={inputRef}
+        id="hp-set"
+        type="number"
+        defaultValue={current}
+        min="0"
+        max={max}
+        aria-label="PV actuels"
+      />
+      <button className="btn btn-ghost btn-sm" data-hp="1" type="button" title="Ajouter 1 PV" onClick={() => onPatch(Number(current) + 1)}>
+        +1
+      </button>
+      <button className="btn btn-sm" data-hp="set" type="button" onClick={() => onPatch(readValue())}>
+        Appliquer
+      </button>
+    </div>
+  );
+}
+
+function skillTotal(character, skill, pb) {
+  if (!skill) return 0;
+  const mod = abilityMod(character[skill.ability]);
+  const prof = character.skill_profs?.[skill.key];
+  return mod + (prof === 'proficient' ? pb : prof === 'expertise' ? pb * 2 : 0);
+}
+
+function Attacks({ character, pb }) {
+  const attacks = character.attacks || [];
+  if (!attacks.length) return <p className="muted small" style={{ margin: 0 }}>Aucune attaque enregistrée.</p>;
+
+  return attacks.map((attack, index) => {
+    const mod = abilityMod(character[attack.ability || 'str']);
+    const bonus = mod + (attack.proficient !== false ? pb : 0);
+    const ability = ABILITIES.find((item) => item.key === (attack.ability || 'str'));
+    return (
+      <div className="feature" key={index}>
+        <div className="feature-head">
+          <strong>{attack.name || 'Attaque'}</strong>
+          <span className="uses">
+            {fmtMod(bonus)} au toucher{ability ? ` · ${ability.short}` : ''}
+          </span>
+        </div>
+        <p>
+          {[attack.damage, attack.damage_type].filter(Boolean).join(' ')}
+          {attack.notes ? ` — ${attack.notes}` : ''}
+        </p>
+      </div>
+    );
+  });
+}
+
+function Features({ character }) {
+  const features = character.features || [];
+  if (!features.length) return <p className="muted small" style={{ margin: 0 }}>Aucune capacité enregistrée.</p>;
+
+  return features.map((feature, index) => (
+    <div className="feature" key={index}>
+      <div className="feature-head">
+        <strong>{feature.name || 'Capacité'}</strong>
+        {feature.uses ? <span className="uses">{feature.uses}</span> : null}
+      </div>
+      {feature.source ? <div className="src">{feature.source}</div> : null}
+      {feature.description ? <p>{feature.description}</p> : null}
+    </div>
+  ));
+}
+
+function SpellsPanel({ character, pb, onSlot }) {
+  const spells = character.spells || [];
+  const slots = character.spell_slots || {};
+  const slotLevels = Object.keys(slots)
+    .map(Number)
+    .filter((level) => level > 0 && Number(slots[level]?.max) > 0)
+    .sort((a, b) => a - b);
+
+  if (!spells.length && !slotLevels.length) return null;
+
+  const abilityKey = character.spellcasting_ability;
+  const ability = ABILITIES.find((item) => item.key === abilityKey);
+  const spellMod = abilityKey ? abilityMod(character[abilityKey]) : 0;
+  const dc = 8 + pb + spellMod;
+  const atk = pb + spellMod;
+
+  const groups = {};
+  for (const spell of spells) {
+    const level = Number(spell.level || 0);
+    (groups[level] = groups[level] || []).push(spell);
+  }
+  const levels = Object.keys(groups)
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  return (
+    <section className="panel sheet-section">
+      <div className="panel-head">
+        <div className="panel-title">
+          <span className="dot">✨</span> Sorts
+        </div>
+        {ability ? (
+          <span className="pill">
+            DD {dc} · Attaque {fmtMod(atk)} ({ability.short})
+          </span>
+        ) : null}
+      </div>
+      <div className="panel-body">
+        {slotLevels.length ? (
+          <div className="slot-row mb-2">
+            {slotLevels.map((level) => {
+              const slot = slots[level] || slots[String(level)];
+              const max = Number(slot.max || 0);
+              const used = Number(slot.used || 0);
+              return (
+                <div className="slot" key={level}>
+                  <b>Niv. {level}</b>
+                  <div className="boxes">
+                    {Array.from({ length: max }, (_, index) => (
+                      <span
+                        key={index}
+                        className={`box ${index < used ? 'filled' : ''}`}
+                        data-slot={level}
+                        data-index={index}
+                        title="Cliquer pour cocher / décocher"
+                        onClick={() => onSlot(level, index)}
+                      />
+                    ))}
+                  </div>
+                  <div className="nums">
+                    {used}/{max}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {levels.length ? (
+          levels.map((level) => (
+            <div className="spell-group" key={level}>
+              <div className="spell-group-head">
+                <span>{SPELL_LEVEL_LABEL[level] || `Niveau ${level}`}</span>
+                <span />
+              </div>
+              {groups[level].map((spell, index) => (
+                <div className="spell" key={index}>
+                  <div className="spell-head">
+                    <strong>{spell.name}</strong>
+                    <span className="meta">
+                      {[spell.school, spell.casting_time, spell.range].filter(Boolean).join(' · ')}
+                    </span>
+                  </div>
+                  {spell.description ? <p>{spell.description}</p> : null}
+                  <div className="spell-tags">
+                    {spell.prepared === false ? <span className="pill">Non préparé</span> : null}
+                    {spell.concentration ? <span className="pill blue">Concentration</span> : null}
+                    {spell.ritual ? <span className="pill purple">Rituel</span> : null}
+                    {spell.duration ? <span className="pill">{spell.duration}</span> : null}
+                    {spell.components ? <span className="pill">{spell.components}</span> : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))
+        ) : (
+          <p className="muted small" style={{ margin: 0 }}>Aucun sort enregistré.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Equipment({ character }) {
+  const equipment = character.equipment || [];
+  const totalWeight = equipment.reduce(
+    (sum, item) => sum + Number(item.weight || 0) * Number(item.qty || 1),
+    0
+  );
+  const currencies = { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0, ...(character.currencies || {}) };
+
+  return (
+    <>
+      {equipment.length ? (
+        <table className="inventory">
+          <thead>
+            <tr>
+              <th>Objet</th>
+              <th className="qty">Qté</th>
+              <th className="weight">Poids</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {equipment.map((item, index) => (
+              <tr key={index}>
+                <td>{item.name || '—'}</td>
+                <td className="qty">{Number(item.qty || 1)}</td>
+                <td className="weight">{Number(item.weight || 0) ? `${Number(item.weight)} kg` : '—'}</td>
+                <td className="muted small">{item.notes || ''}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan="2" className="small muted">Poids total</td>
+              <td className="weight strong">{totalWeight.toFixed(1)} kg</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      ) : (
+        <p className="muted small" style={{ margin: '0 0 10px' }}>Aucun objet enregistré.</p>
+      )}
+      <div className="divider" />
+      <div className="currency">
+        {['pp', 'gp', 'ep', 'sp', 'cp'].map((coin) => (
+          <span className="coin" key={coin}>
+            <span className={`c ${coin}`} />
+            <b>{currencies[coin] ?? 0}</b> {coin.toUpperCase()}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Personality({ character }) {
+  const blocks = [
+    ['Apparence', character.appearance],
+    ['Personnalité', character.personality],
+    ['Idéaux', character.ideals],
+    ['Liens', character.bonds],
+    ['Défauts', character.flaws],
+    ['Historique', character.backstory]
+  ].filter(([, value]) => value && String(value).trim());
+
+  if (!blocks.length) return <p className="muted small" style={{ margin: 0 }}>Aucune information de personnalité.</p>;
+
+  return blocks.map(([label, value]) => (
+    <div className="mb-2" key={label}>
+      <div className="tiny muted" style={{ textTransform: 'uppercase', letterSpacing: '.12em', marginBottom: 3 }}>
+        {label}
+      </div>
+      <div className="prose">{value}</div>
+    </div>
+  ));
+}

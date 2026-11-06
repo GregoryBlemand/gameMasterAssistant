@@ -1,10 +1,11 @@
-FROM php:8.2-cli-bookworm
+FROM php:8.5-cli-bookworm
 
 ENV COMPOSER_ALLOW_SUPERUSER=1 \
     COMPOSER_HOME=/app/var/composer
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+        curl \
         git \
         unzip \
     && apt-get clean \

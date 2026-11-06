@@ -55,6 +55,10 @@ class Campaign extends BaseEntity
     #[Groups(['campaign:read', 'campaign:write'])]
     private string $status = 'active';
 
+    #[ORM\Column(type: 'string', length: 50, options: ['default' => 'dnd5e'])]
+    #[Groups(['campaign:read', 'campaign:write'])]
+    private string $system = 'dnd5e';
+
     /** @var Collection<int, Character> */
     #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Character::class, cascade: ['remove'], orphanRemoval: true)]
     private Collection $characters;
@@ -141,6 +145,18 @@ class Campaign extends BaseEntity
     public function setStatus(?string $status): self
     {
         $this->status = $status ?? 'active';
+
+        return $this;
+    }
+
+    public function getSystem(): string
+    {
+        return $this->system;
+    }
+
+    public function setSystem(?string $system): self
+    {
+        $this->system = $system ?: 'dnd5e';
 
         return $this;
     }

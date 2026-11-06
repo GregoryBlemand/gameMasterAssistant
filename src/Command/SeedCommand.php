@@ -22,7 +22,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:seed',
-    description: 'Charge la campagne d’exemple « Les Ombres de Valmore » si la base est vide.'
+    description: 'Charge les campagnes d’exemple (D&D 5e et Donjons & Chatons).'
 )]
 final class SeedCommand extends Command
 {
@@ -35,20 +35,56 @@ final class SeedCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('force', null, InputOption::VALUE_NONE, 'Supprime les données existantes avant de recharger l’exemple.');
+        $this->addOption('force', null, InputOption::VALUE_NONE, 'Supprime les données existantes avant de recharger les exemples.');
+        $this->addOption('cats', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple Donjons & Chatons.');
+        $this->addOption('dnd', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple D&D 5e.');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
+        $isCats = (bool) $input->getOption('cats');
+        $isDnd = (bool) $input->getOption('dnd');
+        $force = (bool) $input->getOption('force');
 
-        if ($this->campaigns->count([]) > 0 && !$input->getOption('force')) {
-            $io->note('La base contient déjà des campagnes : aucun seed nécessaire.');
+        if ($isCats && $isDnd) {
+            $io->error('Les options --cats et --dnd sont incompatibles : choisissez un seul système ou aucune pour charger les deux.');
+
+            return Command::FAILURE;
+        }
+
+        $files = match (true) {
+            $isCats => ['seed-cats.json'],
+            $isDnd => ['seed.json'],
+            default => ['seed.json', 'seed-cats.json'],
+        };
+
+        $seeds = [];
+        $skipped = [];
+
+        foreach ($files as $file) {
+            $path = \dirname(__DIR__, 2) . '/data/' . $file;
+            $data = json_decode((string) file_get_contents($path), true, 512, \JSON_THROW_ON_ERROR);
+            $title = $data['campaign']['title'] ?? 'Campagne sans titre';
+
+            if (!$force && null !== $this->campaigns->findOneBy(['title' => $title])) {
+                $skipped[] = $title;
+                continue;
+            }
+
+            $seeds[] = ['title' => $title, 'data' => $data];
+        }
+
+        if ([] === $seeds) {
+            $io->note(sprintf(
+                'Les campagnes d’exemple sont déjà présentes : %s (utilisez --force pour recharger).',
+                implode(', ', $skipped)
+            ));
 
             return Command::SUCCESS;
         }
 
-        if ($input->getOption('force')) {
+        if ($force) {
             foreach ($this->campaigns->findAll() as $campaign) {
                 $this->entityManager->remove($campaign);
             }
@@ -60,73 +96,86 @@ final class SeedCommand extends Command
             }
         }
 
-        $path = \dirname(__DIR__, 2) . '/data/seed.json';
-        $data = json_decode((string) file_get_contents($path), true, 512, \JSON_THROW_ON_ERROR);
-
-        $this->entityManager->wrapInTransaction(function () use ($data): void {
-            $campaign = new Campaign();
-            $campaign->setTitle($data['campaign']['title'] ?? 'Campagne sans titre');
-            $campaign->setDescription($data['campaign']['description'] ?? '');
-            $campaign->setSetting($data['campaign']['setting'] ?? '');
-            $campaign->setLevelRange($data['campaign']['level_range'] ?? '');
-            $campaign->setStatus($data['campaign']['status'] ?? 'active');
-            $this->entityManager->persist($campaign);
-
-            foreach ($data['characters'] ?? [] as $row) {
-                $character = new Character();
-                $character->setCampaign($campaign);
-                $this->hydrateCharacter($character, $row);
-                $this->entityManager->persist($character);
-            }
-
-            foreach ($data['npcs'] ?? [] as $row) {
-                $npc = new Npc();
-                $npc->setCampaign($campaign);
-                $npc->setName($row['name'] ?? 'PNJ sans nom');
-                $npc->setRole($row['role'] ?? '');
-                $npc->setDescription($row['description'] ?? '');
-                $npc->setSecret($row['secret'] ?? '');
-                $npc->setAttitude($row['attitude'] ?? 'neutre');
-                $npc->setLocation($row['location'] ?? '');
-                $this->entityManager->persist($npc);
-            }
-
-            foreach ($data['scenes'] ?? [] as $row) {
-                $scene = new Scene();
-                $scene->setCampaign($campaign);
-                $scene->setTitle($row['title'] ?? 'Scène sans titre');
-                $scene->setSummary($row['summary'] ?? '');
-                $scene->setContent($row['content'] ?? '');
-                $scene->setStatus($row['status'] ?? 'planned');
-                $scene->setLocation($row['location'] ?? '');
-                $scene->setOrderIndex((int) ($row['order_index'] ?? 0));
-                $this->entityManager->persist($scene);
-            }
-
-            foreach ($data['quests'] ?? [] as $row) {
-                $quest = new Quest();
-                $quest->setCampaign($campaign);
-                $quest->setTitle($row['title'] ?? 'Quête sans titre');
-                $quest->setDescription($row['description'] ?? '');
-                $quest->setStatus($row['status'] ?? 'open');
-                $quest->setReward($row['reward'] ?? '');
-                $quest->setNotes($row['notes'] ?? '');
-                $this->entityManager->persist($quest);
-            }
-
-            foreach ($data['notes'] ?? [] as $row) {
-                $note = new Note();
-                $note->setCampaign($campaign);
-                $note->setTitle($row['title'] ?? 'Note sans titre');
-                $note->setContent($row['content'] ?? '');
-                $note->setSessionDate($row['session_date'] ?? '');
-                $this->entityManager->persist($note);
+        $this->entityManager->wrapInTransaction(function () use ($seeds): void {
+            foreach ($seeds as $seed) {
+                $this->createCampaign($seed['data']);
             }
         });
 
-        $io->success('Données d’exemple chargées : campagne, personnages, PNJ, scènes, quêtes et notes.');
+        if ([] !== $skipped) {
+            $io->note(sprintf('Campagnes déjà présentes et conservées : %s.', implode(', ', $skipped)));
+        }
+
+        $io->success(sprintf(
+            'Données d’exemple chargées : %s.',
+            implode(', ', array_column($seeds, 'title'))
+        ));
 
         return Command::SUCCESS;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function createCampaign(array $data): void
+    {
+        $campaign = new Campaign();
+        $campaign->setTitle($data['campaign']['title'] ?? 'Campagne sans titre');
+        $campaign->setDescription($data['campaign']['description'] ?? '');
+        $campaign->setSetting($data['campaign']['setting'] ?? '');
+        $campaign->setLevelRange($data['campaign']['level_range'] ?? '');
+        $campaign->setStatus($data['campaign']['status'] ?? 'active');
+        $campaign->setSystem($data['campaign']['system'] ?? 'dnd5e');
+        $this->entityManager->persist($campaign);
+
+        foreach ($data['characters'] ?? [] as $row) {
+            $character = new Character();
+            $character->setCampaign($campaign);
+            $this->hydrateCharacter($character, $row);
+            $this->entityManager->persist($character);
+        }
+
+        foreach ($data['npcs'] ?? [] as $row) {
+            $npc = new Npc();
+            $npc->setCampaign($campaign);
+            $npc->setName($row['name'] ?? 'PNJ sans nom');
+            $npc->setRole($row['role'] ?? '');
+            $npc->setDescription($row['description'] ?? '');
+            $npc->setSecret($row['secret'] ?? '');
+            $npc->setAttitude($row['attitude'] ?? 'neutre');
+            $npc->setLocation($row['location'] ?? '');
+            $this->entityManager->persist($npc);
+        }
+
+        foreach ($data['scenes'] ?? [] as $row) {
+            $scene = new Scene();
+            $scene->setCampaign($campaign);
+            $scene->setTitle($row['title'] ?? 'Scène sans titre');
+            $scene->setSummary($row['summary'] ?? '');
+            $scene->setContent($row['content'] ?? '');
+            $scene->setStatus($row['status'] ?? 'planned');
+            $scene->setLocation($row['location'] ?? '');
+            $scene->setOrderIndex((int) ($row['order_index'] ?? 0));
+            $this->entityManager->persist($scene);
+        }
+
+        foreach ($data['quests'] ?? [] as $row) {
+            $quest = new Quest();
+            $quest->setCampaign($campaign);
+            $quest->setTitle($row['title'] ?? 'Quête sans titre');
+            $quest->setDescription($row['description'] ?? '');
+            $quest->setStatus($row['status'] ?? 'open');
+            $quest->setReward($row['reward'] ?? '');
+            $quest->setNotes($row['notes'] ?? '');
+            $this->entityManager->persist($quest);
+        }
+
+        foreach ($data['notes'] ?? [] as $row) {
+            $note = new Note();
+            $note->setCampaign($campaign);
+            $note->setTitle($row['title'] ?? 'Note sans titre');
+            $note->setContent($row['content'] ?? '');
+            $note->setSessionDate($row['session_date'] ?? '');
+            $this->entityManager->persist($note);
+        }
     }
 
     /** @param array<string, mixed> $row */
@@ -174,5 +223,6 @@ final class SeedCommand extends Command
         $character->setBackstory($row['backstory'] ?? '');
         $character->setNotes($row['notes'] ?? '');
         $character->setColor($row['color'] ?? '#c9a227');
+        $character->setSystemData(is_array($row['system_data'] ?? null) ? $row['system_data'] : []);
     }
 }

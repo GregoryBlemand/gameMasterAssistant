@@ -72,6 +72,9 @@ export const api = {
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   del: (path) => request(path, { method: 'DELETE' }),
 
+  gameSystems: () => request('/game-systems', { collection: true }),
+  gameSystem: (id) => request(`/game-systems/${id}`),
+
   campaigns: () => request('/campaigns', { collection: true }),
   campaign: (id) => request(`/campaigns/${id}`),
   createCampaign: (body) => request('/campaigns', { method: 'POST', body }),

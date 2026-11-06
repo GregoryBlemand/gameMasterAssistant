@@ -1,6 +1,6 @@
 api_platform:
     title: 'Game Master Assistant API'
-    description: 'API REST de gestion de campagne JDR (D&D 5e).'
+    description: 'API REST multi-systèmes de gestion de campagne JDR.'
     version: 1.0.0
     enable_swagger_ui: true
     enable_re_doc: true

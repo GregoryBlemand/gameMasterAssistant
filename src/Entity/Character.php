@@ -235,6 +235,12 @@ class Character extends BaseEntity implements CampaignScopedInterface
     #[Groups(['character:read', 'character:write'])]
     private string $color = '#c9a227';
 
+    /** @var array<string, mixed> */
+    #[ORM\Column(name: 'system_data', type: 'json', options: ['default' => '[]'])]
+    #[SerializedName('system_data')]
+    #[Groups(['character:read', 'character:write'])]
+    private array $systemData = [];
+
     private bool $currentHpTouched = false;
 
     public function getCampaign(): ?Campaign
@@ -773,6 +779,26 @@ class Character extends BaseEntity implements CampaignScopedInterface
     public function setColor(?string $color): self
     {
         $this->color = $color ?: '#c9a227';
+
+        return $this;
+    }
+
+    #[Groups(['character:read'])]
+    public function getSystem(): string
+    {
+        return $this->campaign?->getSystem() ?: 'dnd5e';
+    }
+
+    /** @return array<string, mixed> */
+    public function getSystemData(): array
+    {
+        return $this->systemData;
+    }
+
+    /** @param array<string, mixed> $systemData */
+    public function setSystemData(?array $systemData): self
+    {
+        $this->systemData = $systemData ?? [];
 
         return $this;
     }

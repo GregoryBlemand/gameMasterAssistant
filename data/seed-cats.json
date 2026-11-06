@@ -1,0 +1,242 @@
+{
+  "campaign": {
+    "title": "Sur les toits de Ronceval",
+    "system": "cats",
+    "description": "La ville de Ronceval se prépare pour la Fête des Lanternes, mais les lanternes s’éteignent une à une et les chats de gouttière disparaissent. Une jeune bande de Chatons devra grimper sur les toits, déjouer les plans d’une guilde de voleurs et comprendre pourquoi la miagie elle-même semble malade.",
+    "setting": "Ronceval, cité des toits et des canaux",
+    "level_range": "Débutant à confirmé",
+    "status": "active"
+  },
+  "characters": [
+    {
+      "name": "Moustache de Ronceval",
+      "player_name": "Camille",
+      "race": "Chaton",
+      "class": "Voie des Toits",
+      "subclass": "",
+      "level": 1,
+      "background": "Chaton de la campagne",
+      "alignment": "",
+      "xp": 3,
+      "color": "#e8a33d",
+      "appearance": "Un chaton tigré aux pattes blanches, avec une longue cicatrice sur l’oreille gauche et une queue toujours en mouvement.",
+      "personality": "Curieux, fonceur et incapable de rester en place. Il promet plus qu’il ne peut tenir, mais tient toujours ses promesses.",
+      "backstory": "Moustache a grandi dans les champs avant de suivre une caravane jusqu’à Ronceval. Il rêve de devenir le plus grand aventurier de la ville.",
+      "notes": "Le joueur aime les acrobaties : lui proposer souvent des scènes de toits et de canaux.",
+      "system_data": {
+        "costaud": 4,
+        "malin": 3,
+        "mignon": 2,
+        "heart_current": 7,
+        "friendship_current": 2,
+        "childhood": "Chaton de la campagne",
+        "gift": "Retomber sur ses pattes : peut ignorer les dégâts d’une chute une fois par séance.",
+        "trait": "Curieux comme pas possible",
+        "talents": ["Bouger son popotin", "Se cacher dans les ombres", "Observer et fouiller"],
+        "spells": [
+          {
+            "name": "Patte légère",
+            "voie": "Tours",
+            "quality": "costaud",
+            "difficulty": 1,
+            "description": "Le Chaton devient silencieux et adroit pendant quelques instants.",
+            "used": false
+          }
+        ],
+        "equipment": [
+          { "name": "Vieille corde de chanvre", "qty": 1, "notes": "Sert aussi de jeu pour s’entraîner." },
+          { "name": "Plume de geai", "qty": 1, "notes": "Porte-bonheur offert par sa sœur." }
+        ],
+        "experience": 3
+      }
+    },
+    {
+      "name": "Ombreline",
+      "player_name": "Nora",
+      "race": "Chaton",
+      "class": "Voie des Ateliers",
+      "subclass": "",
+      "level": 1,
+      "background": "Chapprenti",
+      "alignment": "",
+      "xp": 4,
+      "color": "#6f7fd1",
+      "appearance": "Une chatte noire aux yeux dorés, souvent couverte de poussière de charbon et de fils de cuivre.",
+      "personality": "Méthodique, méfiante et fascinée par les mécanismes. Elle parle aux objets comme à des créatures vivantes.",
+      "backstory": "Ancienne apprentie d’un horloger du quartier des Ateliers, elle cherche à réparer une lanterne ancienne qui n’éclaire que les secrets.",
+      "notes": "Relier ses inventions à l’intrigue principale : la guilde cherche peut-être à voler ses plans.",
+      "system_data": {
+        "costaud": 2,
+        "malin": 5,
+        "mignon": 2,
+        "heart_current": 7,
+        "friendship_current": 2,
+        "childhood": "Chapprenti",
+        "gift": "Œil du mécanicien : comprend instantanément le fonctionnement d’un mécanisme simple.",
+        "trait": "Ne laisse jamais un problème sans solution",
+        "talents": ["Bricoler des trucs et des machins", "Lire, écrire et compter", "Observer et fouiller"],
+        "spells": [
+          {
+            "name": "Étincelle de cuivre",
+            "voie": "Ateliers",
+            "quality": "malin",
+            "difficulty": 2,
+            "description": "Fait briller ou chauffer un petit objet métallique.",
+            "used": false
+          },
+          {
+            "name": "Cartographie de poche",
+            "voie": "Ateliers",
+            "quality": "malin",
+            "difficulty": 3,
+            "description": "Fait apparaître sur une feuille le plan approximatif d’un lieu déjà visité.",
+            "used": true
+          }
+        ],
+        "equipment": [
+          { "name": "Boîte à outils", "qty": 1, "notes": "Tournevis, pinces, aiguille et bobine de fil." },
+          { "name": "Lanterne ancienne", "qty": 1, "notes": "Ne s’allume qu’en présence de miagie." },
+          { "name": "Carnet de croquis", "qty": 1, "notes": "Rempli de plans et d’observations." }
+        ],
+        "experience": 4
+      }
+    },
+    {
+      "name": "Biscuit",
+      "player_name": "Théo",
+      "race": "Chaton",
+      "class": "Voie des Villes",
+      "subclass": "",
+      "level": 1,
+      "background": "Chaton marchand",
+      "alignment": "",
+      "xp": 2,
+      "color": "#d16f8f",
+      "appearance": "Un chaton roux dodu au pelage ébouriffé, toujours à la recherche d’une échoppe à pain.",
+      "personality": "Bavard, généreux et redoutablement persuasif quand il s’agit de négocier un goûter.",
+      "backstory": "Biscuit connaît tous les marchés et tous les raccourcis de Ronceval. Il a promis à sa grand-mère de retrouver son collier disparu.",
+      "notes": "Utiliser son réseau de marchands pour donner des indices sur la guilde des lanternes.",
+      "system_data": {
+        "costaud": 2,
+        "malin": 3,
+        "mignon": 5,
+        "heart_current": 5,
+        "friendship_current": 4,
+        "childhood": "Chaton marchand",
+        "gift": "Le sourire du marché : obtient un petit service gratuit une fois par séance.",
+        "trait": "Toujours prêt à rendre service",
+        "talents": ["Convaincre et baratiner", "Cuisiner", "Trouver une information"],
+        "spells": [
+          {
+            "name": "Parfum de tarte",
+            "voie": "Villes",
+            "quality": "mignon",
+            "difficulty": 1,
+            "description": "Crée une odeur appétissante qui attire l’attention vers un endroit précis.",
+            "used": false
+          }
+        ],
+        "equipment": [
+          { "name": "Panier de provisions", "qty": 1, "notes": "Toujours quelques biscuits au fond." },
+          { "name": "Bourse de cuir", "qty": 1, "notes": "Contient trois piécettes et beaucoup de miettes." }
+        ],
+        "experience": 2
+      }
+    }
+  ],
+  "npcs": [
+    {
+      "name": "Dame Ronce",
+      "role": "Conteuse et gardienne des lanternes",
+      "description": "Une vieille chatte grise qui veille sur la Fête des Lanternes depuis plus de trente ans.",
+      "secret": "Elle sait que les lanternes puisent leur lumière dans la miagie de la ville et redoute leur extinction.",
+      "attitude": "amical",
+      "location": "Place des Lanternes"
+    },
+    {
+      "name": "Grimpe",
+      "role": "Chef de la guilde des toits",
+      "description": "Un matou noir élégant qui contrôle discrètement les passages entre les toits de Ronceval.",
+      "secret": "Il n’est pas responsable des vols : il cherche lui aussi à sauver les chats disparus.",
+      "attitude": "méfiant",
+      "location": "Toits du quartier des Ateliers"
+    },
+    {
+      "name": "Mademoiselle Pivoine",
+      "role": "Marchande d’objets étranges",
+      "description": "Une chatte blanche aux longs poils qui vend des curiosités et des souvenirs en bouteille.",
+      "secret": "Elle possède la lanterne jumelle de celle d’Ombreline et attend quelqu’un pour la réparer.",
+      "attitude": "intéressé",
+      "location": "Marché couvert"
+    }
+  ],
+  "scenes": [
+    {
+      "title": "La fête qui s’éteint",
+      "summary": "Les Chatons arrivent à Ronceval au moment où les premières lanternes s’éteignent.",
+      "content": "La place des Lanternes est bondée, mais les lumières vacillent. Dame Ronce demande de l’aide : trois lanternes ont disparu cette nuit, et deux chatons avec elles.\n\nUne piste mène vers les toits du quartier des Ateliers.",
+      "status": "active",
+      "location": "Place des Lanternes",
+      "order_index": 0
+    },
+    {
+      "title": "Le marché aux souvenirs",
+      "summary": "Enquête au marché couvert, où Mademoiselle Pivoine vend des objets venus d’ailleurs.",
+      "content": "Les marchands ont vu une silhouette encapuchonnée acheter de la poudre de lune. Pivoine accepte de parler si les Chatons l’aident à réparer sa lanterne.\n\nUn jet de Mignon ou de Malin permet d’obtenir des informations sans effrayer les clients.",
+      "status": "planned",
+      "location": "Marché couvert",
+      "order_index": 1
+    },
+    {
+      "title": "La piste des toits",
+      "summary": "Une course-poursuite sur les toits mène jusqu’à un atelier abandonné.",
+      "content": "Grimpe conduit les Chatons par les gouttières et les cheminées. La poursuite se joue en querelles de crocs et en acrobaties.\n\nL’atelier abandonné contient des cages vides et un mécanisme qui aspire la miagie des lanternes.",
+      "status": "planned",
+      "location": "Toits de Ronceval",
+      "order_index": 2
+    },
+    {
+      "title": "Rallumer la ville",
+      "summary": "Confrontation finale au sommet de la grande horloge pour rendre leur lumière aux lanternes.",
+      "content": "Le mécanisme doit être inversé avant minuit. Les Chatons doivent protéger Ombreline pendant qu’elle travaille, convaincre Grimpe de les aider et rassurer les chatons disparus.\n\nSelon leurs choix, la fête sera sauvée, transformée ou reportée d’un an.",
+      "status": "planned",
+      "location": "Grande horloge",
+      "order_index": 3
+    }
+  ],
+  "quests": [
+    {
+      "title": "Retrouver les chatons disparus",
+      "description": "Trois chatons et plusieurs lanternes ont disparu depuis le début de la semaine.",
+      "status": "active",
+      "reward": "La gratitude de Dame Ronce",
+      "notes": "Les disparitions ont toutes eu lieu près des toits du quartier des Ateliers."
+    },
+    {
+      "title": "Réparer la lanterne de Pivoine",
+      "description": "Mademoiselle Pivoine échangera des informations contre la réparation de sa lanterne ancienne.",
+      "status": "open",
+      "reward": "Un objet important et un indice",
+      "notes": "Ombreline doit comprendre le mécanisme avant d’y toucher."
+    },
+    {
+      "title": "Découvrir qui vole la miagie",
+      "description": "Le mécanisme de l’atelier aspire la lumière des lanternes et la miagie de la ville.",
+      "status": "open",
+      "reward": "Le secret des lanternes",
+      "notes": "La guilde des toits n’est peut-être pas la coupable."
+    }
+  ],
+  "notes": [
+    {
+      "title": "Session 0 — La bande des toits",
+      "content": "Création des Chatons et des liens.\n- Moustache et Biscuit se connaissent depuis la caravane.\n- Ombreline a réparé la lampe de Moustache et ils se font confiance.\n- Biscuit doit retrouver le collier de sa grand-mère.\n\nTon : aventure urbaine, humour tendre, mystère léger.",
+      "session_date": "2026-02-07"
+    },
+    {
+      "title": "Session 1 — Les lumières de Ronceval",
+      "content": "Les Chatons ont rencontré Dame Ronce et découvert la première lanterne éteinte.\nIls ont suivi une silhouette jusqu’au marché couvert et rencontré Pivoine.\nFin de session : Ombreline reconnaît le symbole gravé sur la lanterne de Pivoine.",
+      "session_date": "2026-02-21"
+    }
+  ]
+}
