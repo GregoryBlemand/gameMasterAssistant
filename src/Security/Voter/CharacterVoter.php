@@ -17,11 +17,12 @@ final class CharacterVoter extends Voter
     public const PROPOSE = 'CHARACTER_PROPOSE';
     public const ACCEPT = 'CHARACTER_ACCEPT';
     public const REFUSE = 'CHARACTER_REFUSE';
+    public const GM_NOTES = 'CHARACTER_GM_NOTES';
 
     protected function supports(string $attribute, mixed $subject): bool
     {
         return $subject instanceof Character
-            && \in_array($attribute, [self::VIEW, self::EDIT, self::DELETE, self::PROPOSE, self::ACCEPT, self::REFUSE], true);
+            && \in_array($attribute, [self::VIEW, self::EDIT, self::DELETE, self::PROPOSE, self::ACCEPT, self::REFUSE, self::GM_NOTES], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
@@ -40,6 +41,8 @@ final class CharacterVoter extends Voter
         return match ($attribute) {
             self::VIEW => $isOwner || $isPlayer || $isProposedTo,
             self::EDIT => $isOwner || $isPlayer,
+            // Les notes de campagne sont réservées au maître du jeu.
+            self::GM_NOTES => $isOwner,
             self::DELETE, self::PROPOSE => $isOwner,
             self::ACCEPT, self::REFUSE => $isProposedTo,
             default => false,

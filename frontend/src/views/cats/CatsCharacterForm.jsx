@@ -209,11 +209,12 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
       appearance: values.appearance || '',
       personality: values.personality || '',
       backstory: values.backstory || '',
-      notes: values.notes || '',
       level: 1,
       xp: systemData.experience,
       system_data: systemData
     };
+    // Les notes du MJ ne sont visibles et modifiables que par le maître du jeu.
+    if (form.querySelector('#cat-notes')) payload.notes = values.notes || '';
 
     setSaving(true);
     try {
@@ -419,7 +420,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
               ['cat-appearance', 'appearance', 'Apparence', 2, 'span-2'],
               ['cat-personality', 'personality', 'Personnalité', 2, 'span-2'],
               ['cat-backstory', 'backstory', 'Historique', 3, 'span-2'],
-              ['cat-notes', 'notes', 'Notes du MJ', 3, 'span-2']
+              ...(isGameMaster ? [['cat-notes', 'notes', 'Notes du MJ', 3, 'span-2']] : [])
             ].map(([id, name, label, rows, className]) => (
               <div className={`field ${className}`} key={id}>
                 <label htmlFor={id}>{label}</label>

@@ -473,7 +473,7 @@ function CharacterDetail({ id }) {
             </div>
           </section>
 
-          {c.notes ? (
+          {isGameMaster && c.notes ? (
             <section className="panel sheet-section">
               <div className="panel-head">
                 <div className="panel-title">

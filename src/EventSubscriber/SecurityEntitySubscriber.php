@@ -84,6 +84,10 @@ final class SecurityEntitySubscriber
                 throw new AccessDeniedException('Vous ne pouvez pas réassigner cette fiche.');
             }
         }
+
+        if (isset($changeSet['notes'])) {
+            throw new AccessDeniedException('Les notes du maître de jeu ne sont pas modifiables par les joueurs.');
+        }
     }
 
     private function guardCharacterCreation(Character $character, mixed $user): void
@@ -107,5 +111,7 @@ final class SecurityEntitySubscriber
 
         $character->setPlayer($user);
         $character->setProposedTo(null);
+        // Les notes du MJ ne doivent jamais être renseignées par un joueur.
+        $character->setNotes('');
     }
 }

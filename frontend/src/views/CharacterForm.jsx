@@ -111,9 +111,10 @@ function collectPayload(form) {
     ideals: data.ideals || '',
     bonds: data.bonds || '',
     flaws: data.flaws || '',
-    backstory: data.backstory || '',
-    notes: data.notes || ''
+    backstory: data.backstory || ''
   };
+  // Les notes du MJ ne sont visibles et modifiables que par le maître du jeu.
+  if (form.querySelector('#f-notes')) payload.notes = data.notes || '';
 
   for (const field of NUMERIC_FIELDS) payload[field] = Number(data[field] || 0);
 
@@ -638,7 +639,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
               ['f-bonds', 'bonds', 'Liens', 2, ''],
               ['f-flaws', 'flaws', 'Défauts', 2, 'span-2'],
               ['f-backstory', 'backstory', 'Historique', 3, 'span-2'],
-              ['f-notes', 'notes', 'Notes du MJ', 3, 'span-2']
+              ...(isGameMaster ? [['f-notes', 'notes', 'Notes du MJ', 3, 'span-2']] : [])
             ].map(([id, name, label, rows, className]) => (
               <div className={`field ${className}`} key={id}>
                 <label htmlFor={id}>{label}</label>

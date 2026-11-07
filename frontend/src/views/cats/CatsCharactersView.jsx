@@ -535,7 +535,7 @@ function CatsCharacterDetail({ id }) {
             </div>
           </section>
 
-          {character.notes ? (
+          {isGameMaster && character.notes ? (
             <section className="panel sheet-section">
               <div className="panel-head">
                 <div className="panel-title">

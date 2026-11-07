@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -229,6 +230,7 @@ class Character extends BaseEntity implements CampaignScopedInterface
 
     #[ORM\Column(type: 'text')]
     #[Groups(['character:read', 'character:write'])]
+    #[ApiProperty(security: "object == null or is_granted('CHARACTER_GM_NOTES', object)")]
     private string $notes = '';
 
     #[ORM\Column(type: 'string', length: 9)]

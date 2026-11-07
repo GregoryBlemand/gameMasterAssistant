@@ -58,7 +58,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - Jets de sauvegarde et 18 compétences avec maîtrise / expertise.
 - Attaques (bonus au toucher calculé), capacités et traits, sorts par niveau.
 - Emplacements de sorts interactifs (cliquer pour cocher/décocher).
-- Équipement, bourse, apparence, personnalité, historique et notes du MJ.
+- Équipement, bourse, apparence, personnalité, historique et notes du MJ (visibles par le MJ uniquement).
 - Création, modification, suppression et impression de la fiche.
 
 ### Fiches de personnages (Donjons & Chatons)
@@ -66,7 +66,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - **Qualités** Costaud, Malin et Mignon (1 à 5), utilisées comme seuil des jets 3D6.
 - **Points de cœur** (maximum = Costaud + Malin) et **points d'amitié** (maximum = Mignon), avec jauges et ajustement rapide.
 - **Talents** (24 talents du jeu) et **sorts de miagie** organisés par voie (Tours, Grand'salles, Ateliers, Champs, Villes, Caravanes), avec difficulté et état « utilisé ».
-- Objets importants, apparence, personnalité, historique et notes du MJ.
+- Objets importants, apparence, personnalité, historique et notes du MJ (visibles par le MJ uniquement).
 - Création, modification, suppression et impression de la fiche.
 - Les capacités de D&C sont agrégées comme des **talents** et des **sorts de miagie** dans la vue commune.
 
