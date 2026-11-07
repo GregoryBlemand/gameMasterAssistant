@@ -116,7 +116,7 @@ export function blankCatsCharacter() {
 }
 
 export function CatsCharacterForm({ character = null, onClose, onSaved, onDeleted }) {
-  const { api, campaignId, navigate, refreshChrome } = useApp();
+  const { api, campaignId, navigate, refreshChrome, isGameMaster } = useApp();
   const confirm = useConfirm();
   const toast = useToast();
   const formRef = useRef(null);
@@ -263,7 +263,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
       onClose={onClose}
       footer={
         <>
-          {isEdit ? (
+          {isEdit && isGameMaster ? (
             <button className="btn btn-danger" data-act="delete" type="button" onClick={remove}>
               Supprimer
             </button>

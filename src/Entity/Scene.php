@@ -19,11 +19,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: 'scenes')]
 #[ApiResource(
     operations: [
-        new GetCollection(),
-        new Post(),
-        new Get(),
-        new Patch(),
-        new Delete(),
+        new GetCollection(security: "is_granted('ROLE_USER')"),
+        new Post(securityPostDenormalize: "is_granted('CAMPAIGN_EDIT', object.getCampaign())"),
+        new Get(security: "is_granted('CAMPAIGN_EDIT', object.getCampaign())"),
+        new Patch(security: "is_granted('CAMPAIGN_EDIT', object.getCampaign())"),
+        new Delete(security: "is_granted('CAMPAIGN_EDIT', object.getCampaign())"),
     ],
     normalizationContext: ['groups' => ['read', 'scene:read']],
     denormalizationContext: ['groups' => ['scene:write']],

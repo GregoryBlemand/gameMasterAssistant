@@ -3,14 +3,20 @@ import { useApp } from '../lib/app-context.js';
 import { HpBar } from '../components/HpBar.jsx';
 import { CharacterForm } from './CharacterForm.jsx';
 import { CatsCharactersView } from './cats/CatsCharactersView.jsx';
+import { PlayerSpace } from './PlayerSpace.jsx';
+import { ProposeModal } from '../components/ProposeModal.jsx';
 import { ABILITIES, SKILLS, SPELL_LEVEL_LABEL } from '../lib/labels.js';
 import { abilityMod, fmtMod, initials, proficiencyBonus } from '../lib/utils.js';
 import { useToast } from '../components/ToastProvider.jsx';
 
 export function CharactersView({ params = [] }) {
-  const { system } = useApp();
-  if (system?.id === 'cats') return <CatsCharactersView params={params} />;
+  const { system, isGameMaster } = useApp();
+  if (system?.id === 'cats') {
+    if (!params[0] && !isGameMaster) return <PlayerSpace />;
+    return <CatsCharactersView params={params} />;
+  }
   if (params[0]) return <CharacterDetail id={params[0]} />;
+  if (!isGameMaster) return <PlayerSpace />;
   return <CharacterList />;
 }
 
@@ -125,6 +131,12 @@ function CharacterList() {
                 <div className="char-badges">
                   <span className="pill gold">Niv. {character.level}</span>
                   <span className="pill">Maîtrise {fmtMod(pb)}</span>
+                  {character.player_display_name ? (
+                    <span className="pill purple">👤 {character.player_display_name}</span>
+                  ) : (
+                    <span className="pill">À attribuer</span>
+                  )}
+                  {character.proposed_to_id ? <span className="pill blue">Annonce en attente</span> : null}
                   {character.player_name ? <span className="pill purple">{character.player_name}</span> : null}
                 </div>
                 <div className="char-stats">
@@ -164,11 +176,12 @@ function CharacterList() {
 }
 
 function CharacterDetail({ id }) {
-  const { api, navigate, refreshKey, setHeader, refreshChrome } = useApp();
+  const { api, navigate, refreshKey, setHeader, refreshChrome, isGameMaster, refresh } = useApp();
   const toast = useToast();
   const [character, setCharacter] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [proposeOpen, setProposeOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,6 +202,11 @@ function CharacterDetail({ id }) {
               <button className="btn btn-ghost" data-act="print" type="button" onClick={() => window.print()}>
                 🖨 Imprimer
               </button>
+              {isGameMaster && !data.player_id ? (
+                <button className="btn btn-ghost" data-act="propose" type="button" onClick={() => setProposeOpen(true)}>
+                  ✉ Proposer
+                </button>
+              ) : null}
               <button className="btn btn-primary" data-act="edit" type="button" onClick={() => setFormOpen(true)}>
                 ✎ Modifier
               </button>
@@ -202,7 +220,7 @@ function CharacterDetail({ id }) {
     return () => {
       cancelled = true;
     };
-  }, [api, id, navigate, refreshKey, setHeader]);
+  }, [api, id, isGameMaster, navigate, refreshKey, setHeader]);
 
   const patchHp = async (value) => {
     if (!character) return;
@@ -274,6 +292,9 @@ function CharacterDetail({ id }) {
               'Fiche de personnage'}
           </div>
           <div className="sheet-badges">
+            {c.player_display_name ? <span className="pill purple">👤 {c.player_display_name}</span> : null}
+            {c.proposed_to_id ? <span className="pill blue">✉ Proposition en attente</span> : null}
+            {!c.player_id && !c.proposed_to_id ? <span className="pill">Fiche libre</span> : null}
             {c.player_name ? <span className="pill purple">Joueur : {c.player_name}</span> : null}
             <span className="pill">XP {c.xp}</span>
             <span className="pill">Maîtrise {fmtMod(pb)}</span>
@@ -473,6 +494,14 @@ function CharacterDetail({ id }) {
           onClose={() => setFormOpen(false)}
           onSaved={() => refreshChrome()}
           onDeleted={() => refreshChrome()}
+        />
+      ) : null}
+
+      {proposeOpen ? (
+        <ProposeModal
+          character={c}
+          onClose={() => setProposeOpen(false)}
+          onProposed={refresh}
         />
       ) : null}
     </>

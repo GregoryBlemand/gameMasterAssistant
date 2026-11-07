@@ -19,11 +19,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: 'characters')]
 #[ApiResource(
     operations: [
-        new GetCollection(),
-        new Post(),
-        new Get(),
-        new Patch(),
-        new Delete(),
+        new GetCollection(security: "is_granted('ROLE_USER')"),
+        new Post(security: "is_granted('ROLE_USER')"),
+        new Get(security: "is_granted('CHARACTER_VIEW', object)"),
+        new Patch(security: "is_granted('CHARACTER_EDIT', object)"),
+        new Delete(security: "is_granted('CHARACTER_DELETE', object)"),
     ],
     normalizationContext: ['groups' => ['read', 'character:read']],
     denormalizationContext: ['groups' => ['character:write']],
@@ -241,7 +241,74 @@ class Character extends BaseEntity implements CampaignScopedInterface
     #[Groups(['character:read', 'character:write'])]
     private array $systemData = [];
 
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'player_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?User $player = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'proposed_to_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?User $proposedTo = null;
+
     private bool $currentHpTouched = false;
+
+    private bool $playerReassignmentAllowed = false;
+
+    #[Groups(['character:read'])]
+    #[SerializedName('player_id')]
+    public function getPlayerId(): ?int
+    {
+        return $this->player?->getId();
+    }
+
+    #[Groups(['character:read'])]
+    #[SerializedName('player_display_name')]
+    public function getPlayerDisplayName(): ?string
+    {
+        return $this->player?->getDisplayName();
+    }
+
+    #[Groups(['character:read'])]
+    #[SerializedName('proposed_to_id')]
+    public function getProposedToId(): ?int
+    {
+        return $this->proposedTo?->getId();
+    }
+
+    public function getPlayer(): ?User
+    {
+        return $this->player;
+    }
+
+    public function setPlayer(?User $player): self
+    {
+        $this->player = $player;
+
+        return $this;
+    }
+
+    public function getProposedTo(): ?User
+    {
+        return $this->proposedTo;
+    }
+
+    public function setProposedTo(?User $proposedTo): self
+    {
+        $this->proposedTo = $proposedTo;
+
+        return $this;
+    }
+
+    public function isPlayerReassignmentAllowed(): bool
+    {
+        return $this->playerReassignmentAllowed;
+    }
+
+    public function allowPlayerReassignment(bool $allowed = true): self
+    {
+        $this->playerReassignmentAllowed = $allowed;
+
+        return $this;
+    }
 
     public function getCampaign(): ?Campaign
     {

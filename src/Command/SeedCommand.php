@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Entity\Campaign;
+use App\Entity\CampaignInvitation;
+use App\Entity\CampaignMembership;
 use App\Entity\Character;
 use App\Entity\Note;
 use App\Entity\Npc;
 use App\Entity\Quest;
 use App\Entity\Scene;
+use App\Entity\User;
 use App\Repository\CampaignRepository;
+use App\Repository\UserRepository;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -19,6 +23,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 #[AsCommand(
     name: 'app:seed',
@@ -26,9 +31,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 )]
 final class SeedCommand extends Command
 {
+    private const DEMO_PASSWORD = 'motdepasse';
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly CampaignRepository $campaigns,
+        private readonly UserRepository $users,
+        private readonly UserPasswordHasherInterface $passwordHasher,
     ) {
         parent::__construct();
     }
@@ -52,6 +61,8 @@ final class SeedCommand extends Command
 
             return Command::FAILURE;
         }
+
+        $accounts = $this->ensureDemoAccounts();
 
         $files = match (true) {
             $isCats => ['seed-cats.json'],
@@ -80,11 +91,27 @@ final class SeedCommand extends Command
                 'Les campagnes d’exemple sont déjà présentes : %s (utilisez --force pour recharger).',
                 implode(', ', $skipped)
             ));
+            $io->writeln('Comptes de démonstration : mj@exemple.test et pj@exemple.test (mot de passe : motdepasse).');
 
             return Command::SUCCESS;
         }
 
         if ($force) {
+            // SQLite n'applique pas les clés étrangères par défaut : on purge
+            // explicitement les dépendances avant les campagnes pour éviter
+            // les lignes orphelines et les collisions de réinsertion.
+            foreach ([
+                CampaignInvitation::class,
+                CampaignMembership::class,
+                Character::class,
+                Npc::class,
+                Scene::class,
+                Quest::class,
+                Note::class,
+            ] as $entityClass) {
+                $this->entityManager->createQuery(sprintf('DELETE FROM %s', $entityClass))->execute();
+            }
+
             foreach ($this->campaigns->findAll() as $campaign) {
                 $this->entityManager->remove($campaign);
             }
@@ -96,9 +123,9 @@ final class SeedCommand extends Command
             }
         }
 
-        $this->entityManager->wrapInTransaction(function () use ($seeds): void {
+        $this->entityManager->wrapInTransaction(function () use ($seeds, $accounts): void {
             foreach ($seeds as $seed) {
-                $this->createCampaign($seed['data']);
+                $this->createCampaign($seed['data'], $accounts['mj'], $accounts['pj']);
             }
         });
 
@@ -110,12 +137,39 @@ final class SeedCommand extends Command
             'Données d’exemple chargées : %s.',
             implode(', ', array_column($seeds, 'title'))
         ));
+        $io->writeln('Comptes de démonstration : mj@exemple.test et pj@exemple.test (mot de passe : motdepasse).');
 
         return Command::SUCCESS;
     }
 
+    /** @return array{mj: User, pj: User} */
+    private function ensureDemoAccounts(): array
+    {
+        $mj = $this->users->findOneByEmail('mj@exemple.test');
+        if (null === $mj) {
+            $mj = new User();
+            $mj->setEmail('mj@exemple.test');
+            $mj->setDisplayName('Maître de jeu');
+            $mj->setPassword($this->passwordHasher->hashPassword($mj, self::DEMO_PASSWORD));
+            $this->entityManager->persist($mj);
+        }
+
+        $pj = $this->users->findOneByEmail('pj@exemple.test');
+        if (null === $pj) {
+            $pj = new User();
+            $pj->setEmail('pj@exemple.test');
+            $pj->setDisplayName('Joueuse de démonstration');
+            $pj->setPassword($this->passwordHasher->hashPassword($pj, self::DEMO_PASSWORD));
+            $this->entityManager->persist($pj);
+        }
+
+        $this->entityManager->flush();
+
+        return ['mj' => $mj, 'pj' => $pj];
+    }
+
     /** @param array<string, mixed> $data */
-    private function createCampaign(array $data): void
+    private function createCampaign(array $data, User $owner, User $player): void
     {
         $campaign = new Campaign();
         $campaign->setTitle($data['campaign']['title'] ?? 'Campagne sans titre');
@@ -124,12 +178,21 @@ final class SeedCommand extends Command
         $campaign->setLevelRange($data['campaign']['level_range'] ?? '');
         $campaign->setStatus($data['campaign']['status'] ?? 'active');
         $campaign->setSystem($data['campaign']['system'] ?? 'dnd5e');
+        $campaign->setOwner($owner);
         $this->entityManager->persist($campaign);
+
+        $playerMembership = new CampaignMembership($campaign, $player, CampaignMembership::ROLE_PLAYER);
+        $this->entityManager->persist($playerMembership);
+
+        $assignedName = 'cats' === $campaign->getSystem() ? 'Moustache de Ronceval' : 'Elara Vent-d\'Argent';
 
         foreach ($data['characters'] ?? [] as $row) {
             $character = new Character();
             $character->setCampaign($campaign);
             $this->hydrateCharacter($character, $row);
+            if (($row['name'] ?? '') === $assignedName) {
+                $character->setPlayer($player);
+            }
             $this->entityManager->persist($character);
         }
 

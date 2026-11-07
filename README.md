@@ -88,7 +88,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ## Stack technique
 
 - **Backend** : Symfony 7.4 LTS, API Platform 4.1, Doctrine ORM 3, SQLite.
-- **Authentification** : Symfony Security, LexikJWTAuthenticationBundle, JWT HS256 de 8 h.
+- **Authentification** : Symfony Security, service JWT HS256 maison (`src/Security/JwtService.php`), tokens de 8 h.
 - **Frontend** : React 19, Vite 8, CSS existant, routage par hash sans dépendance de routage.
 - **QR code** : bibliothèque npm `qrcode`, génération locale sans service externe.
 - **Build frontend** : Vite produit `public/build/app.js` et `public/build/app.css`.
@@ -444,7 +444,7 @@ gameMasterAssistant/
 ├── compose.yaml               # Stack Docker de développement (app + frontend)
 ├── Dockerfile
 ├── config/
-│   ├── packages/              # API Platform, Doctrine, Security, JWT, Twig...
+│   ├── packages/              # API Platform, Doctrine, Security, JWT maison, Twig...
 │   └── routes.yaml
 ├── data/
 │   ├── seed.json              # Données d'exemple D&D 5e

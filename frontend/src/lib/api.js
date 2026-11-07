@@ -1,4 +1,5 @@
 const BASE = '/api';
+const TOKEN_KEY = 'gamemaster.token';
 
 function normalizeItem(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
@@ -28,8 +29,30 @@ function errorMessage(data, status) {
   return data.detail || data.title || `Erreur ${status}`;
 }
 
-async function request(path, { method = 'GET', body, collection = false } = {}) {
+function makeError(data, status) {
+  const error = new Error(errorMessage(data, status));
+  error.status = status;
+  error.data = data;
+  return error;
+}
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY) || '';
+}
+
+export function setToken(token) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request(path, { method = 'GET', body, collection = false, auth = true } = {}) {
   const options = { method, headers: { Accept: 'application/ld+json' } };
+  const token = getToken();
+  if (auth && token) options.headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) {
     options.headers['Content-Type'] =
       method === 'PATCH' ? 'application/merge-patch+json' : 'application/ld+json';
@@ -40,7 +63,9 @@ async function request(path, { method = 'GET', body, collection = false } = {}) 
   try {
     response = await fetch(`${BASE}${path}`, options);
   } catch {
-    throw new Error('Impossible de joindre le serveur. Vérifiez qu’il est bien lancé.');
+    const error = new Error('Impossible de joindre le serveur. Vérifiez qu’il est bien lancé.');
+    error.status = 0;
+    throw error;
   }
 
   if (response.status === 204) return null;
@@ -56,7 +81,11 @@ async function request(path, { method = 'GET', body, collection = false } = {}) 
   }
 
   if (!response.ok) {
-    throw new Error(errorMessage(data, response.status));
+    if (response.status === 401 && auth && token) {
+      clearToken();
+      window.dispatchEvent(new Event('auth:expired'));
+    }
+    throw makeError(data, response.status);
   }
 
   return collection ? normalizeCollection(data) : normalizeItem(data);
@@ -72,9 +101,38 @@ export const api = {
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   del: (path) => request(path, { method: 'DELETE' }),
 
+  // Authentification
+  register: (body) => request('/auth/register', { method: 'POST', body, auth: false }),
+  login: (body) => request('/auth/login', { method: 'POST', body, auth: false }),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+  me: () => request('/me'),
+
+  // Invitations
+  createInvitation: (campaignId, body = {}) =>
+    request(`/campaigns/${campaignId}/invitations`, { method: 'POST', body }),
+  invitations: (campaignId) =>
+    request(`/campaigns/${campaignId}/invitations`, { collection: true }),
+  revokeInvitation: (campaignId, invitationId) =>
+    request(`/campaigns/${campaignId}/invitations/${invitationId}`, { method: 'DELETE' }),
+  invitation: (token) => request(`/invitations/${encodeURIComponent(token)}`, { auth: false }),
+  acceptInvitation: (token) =>
+    request(`/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', body: {} }),
+
+  // Membres et propositions de fiches
+  campaignMembers: (campaignId) =>
+    request(`/campaigns/${campaignId}/members`, { collection: true }),
+  proposeCharacter: (characterId, userId) =>
+    request(`/characters/${characterId}/propose`, { method: 'POST', body: { user_id: userId } }),
+  acceptCharacter: (characterId) =>
+    request(`/characters/${characterId}/accept`, { method: 'POST', body: {} }),
+  refuseCharacter: (characterId) =>
+    request(`/characters/${characterId}/refuse`, { method: 'POST', body: {} }),
+
+  // Référentiels
   gameSystems: () => request('/game-systems', { collection: true }),
   gameSystem: (id) => request(`/game-systems/${id}`),
 
+  // Campagnes
   campaigns: () => request('/campaigns', { collection: true }),
   campaign: (id) => request(`/campaigns/${id}`),
   createCampaign: (body) => request('/campaigns', { method: 'POST', body }),
@@ -85,6 +143,7 @@ export const api = {
   fullCampaign: (id) => request(`/campaigns/${id}/full`),
   abilities: (id) => request(`/campaigns/${id}/abilities`, { collection: true }),
 
+  // Fiches
   characters: (campaignId) =>
     request(`/characters?campaignId=${encodeURIComponent(campaignId)}`, { collection: true }),
   character: (id) => request(`/characters/${id}`),

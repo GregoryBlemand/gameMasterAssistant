@@ -134,6 +134,8 @@ final class CampaignStatsController extends AbstractController
             throw new NotFoundHttpException('Campagne introuvable');
         }
 
+        $this->denyAccessUnlessGranted('CAMPAIGN_EDIT', $campaign);
+
         return $campaign;
     }
 }

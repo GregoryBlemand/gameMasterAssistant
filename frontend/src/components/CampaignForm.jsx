@@ -6,7 +6,7 @@ import { useApp } from '../lib/app-context.js';
 import { readForm } from '../lib/utils.js';
 
 export function CampaignForm({ campaign = null, onClose, onSaved, onDeleted }) {
-  const { api, systems } = useApp();
+  const { api, systems, isGameMaster } = useApp();
   const confirm = useConfirm();
   const toast = useToast();
   const formRef = useRef(null);
@@ -77,7 +77,7 @@ export function CampaignForm({ campaign = null, onClose, onSaved, onDeleted }) {
       onClose={onClose}
       footer={
         <>
-          {isEdit ? (
+          {isEdit && isGameMaster ? (
             <button className="btn btn-danger" data-act="delete" type="button" onClick={remove}>
               Supprimer
             </button>
@@ -100,13 +100,29 @@ export function CampaignForm({ campaign = null, onClose, onSaved, onDeleted }) {
           save();
         }}
       >
+        {!isEdit ? (
+          <div className="field">
+            <label htmlFor="c-system">Système de jeu *</label>
+            <select id="c-system" name="system" defaultValue={campaign?.system || 'dnd5e'} autoFocus>
+              {systems.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.icon} {item.label}
+                </option>
+              ))}
+            </select>
+            <p className="muted tiny" style={{ marginTop: 6 }}>
+              Choisissez d’abord le système : il détermine les fiches, les capacités et les outils disponibles.
+            </p>
+          </div>
+        ) : null}
+
         <div className="field">
           <label htmlFor="c-title">Titre de la campagne *</label>
           <input
             id="c-title"
             name="title"
             required
-            autoFocus
+            autoFocus={isEdit}
             defaultValue={campaign?.title || ''}
             placeholder="Ex. Les Ombres de Valmore"
           />
@@ -140,6 +156,7 @@ export function CampaignForm({ campaign = null, onClose, onSaved, onDeleted }) {
             />
           </div>
         </div>
+        {isEdit ? (
         <div className="field">
           <label htmlFor="c-system">Système de jeu</label>
           {systemLocked ? (
@@ -165,6 +182,7 @@ export function CampaignForm({ campaign = null, onClose, onSaved, onDeleted }) {
             </select>
           )}
         </div>
+        ) : null}
         <div className="field">
           <label htmlFor="c-status">Statut</label>
           <select id="c-status" name="status" defaultValue={campaign?.status || 'active'}>

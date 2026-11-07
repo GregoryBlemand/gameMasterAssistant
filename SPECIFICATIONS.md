@@ -39,7 +39,7 @@ Contraintes :
 | Base | SQLite |
 | Frontend | React 19, Vite 8, CSS existant |
 | Node | Node 26 en Docker ; 20.19+ ou 22.12+ en local |
-| Authentification | Symfony Security + LexikJWTAuthenticationBundle |
+| Authentification | Symfony Security + service JWT HS256 maison (`src/Security/JwtService.php`) |
 | JWT | Bearer, HS256, durée 8 h, claim `sub` = identifiant utilisateur |
 | Hachage des mots de passe | `PasswordHasher` Symfony (Argon2id ou bcrypt) |
 | QR code | npm `qrcode`, génération locale sans service externe |
@@ -60,7 +60,7 @@ Navigateur
   └── production : public/index.html → public/build/app.js + app.css
         └── fetch JSON-LD + Authorization: Bearer <jwt> → /api
               └── Symfony 7.4 LTS
-                    ├── Security / JWT (Lexik)
+                    ├── Security / JWT HS256 maison (`JwtService`)
                     ├── Voters d'autorisation par campagne
                     ├── API Platform (CRUD des ressources)
                     ├── contrôleurs personnalisés (stats, réordonnancement, santé, auth, invitations)
@@ -115,7 +115,7 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 
 ### 3.2 Authentification et autorisations
 
-- `Symfony SecurityBundle` gère l'authentification ; `LexikJWTAuthenticationBundle` émet et vérifie les tokens.
+- `Symfony SecurityBundle` gère l'authentification ; `JwtService` (implémentation HS256 maison, sans dépendance JWT externe) émet et vérifie les tokens.
 - `POST /api/auth/register` crée un `User` avec mot de passe haché et retourne un JWT.
 - `POST /api/auth/login` vérifie les identifiants et retourne un JWT de 8 h.
 - Le token contient `sub` (identifiant utilisateur), `email`, `iat`, `exp` et un rôle technique `ROLE_USER`.
@@ -440,7 +440,7 @@ Corps :
 Crée un compte (`ROLE_USER`), hache le mot de passe et retourne un JWT de 8 h :
 
 ```json
-{ "token": "<jwt>", "expires_in": 28800, "user": { "id": 3, "email": "pj@exemple.test", "display_name": "Camille" } }
+{ "token": "<jwt>", "expires_in": 28800, "user": { "id": 3, "email": "pj@exemple.test", "display_name": "Camille", "campaigns": [] } }
 ```
 
 Un email déjà utilisé renvoie `409` (ou `422` avec violation sur `email`). Un mot de passe trop court renvoie `422`.
@@ -898,7 +898,7 @@ APP_URL=http://127.0.0.1:8000
 - `JWT_SECRET` signe les tokens HS256 ; il doit rester secret et être différent en production.
 - `APP_URL` construit les URL d'invitation (`{APP_URL}/#/invite/{token}`).
 - Générer un secret : `openssl rand -hex 32`.
-- Les tokens ont une durée de vie de 8 h (`token_ttl: 28800`).
+- Les tokens ont une durée de vie de 8 h (`JwtService` : TTL de 28800 s).
 
 ### 9.2 Avec Docker
 
@@ -926,7 +926,8 @@ Build servi par Symfony : générer `public/build` puis ouvrir `http://127.0.0.1
 ```bash
 # Dépendances (une fois)
 composer install
-composer require symfony/security-bundle lexik/jwt-authentication-bundle
+# Le JWT HS256 est fourni par src/Security/JwtService.php (symfony/security-bundle
+# et symfony/expression-language sont déjà déclarés dans composer.json).
 
 # Serveur de développement (après npm run build)
 composer start

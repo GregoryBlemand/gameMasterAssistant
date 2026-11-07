@@ -3,6 +3,7 @@ import { useApp } from '../../lib/app-context.js';
 import { initials } from '../../lib/utils.js';
 import { HpBar } from '../../components/HpBar.jsx';
 import { CatsCharacterForm } from './CatsCharacterForm.jsx';
+import { ProposeModal } from '../../components/ProposeModal.jsx';
 import {
   CATS_QUALITIES,
   CATS_VOIES,
@@ -124,6 +125,12 @@ function CatsCharacterList() {
                 </div>
                 <div className="char-badges">
                   <span className="pill gold">🐾 {data.experience || 0} XP</span>
+                  {character.player_display_name ? (
+                    <span className="pill purple">👤 {character.player_display_name}</span>
+                  ) : (
+                    <span className="pill">À attribuer</span>
+                  )}
+                  {character.proposed_to_id ? <span className="pill blue">Annonce en attente</span> : null}
                   {data.gift ? <span className="pill purple">Don</span> : null}
                   <span className="pill">{data.talents?.length || 0} talent{(data.talents?.length || 0) > 1 ? 's' : ''}</span>
                 </div>
@@ -172,10 +179,11 @@ function CatsCharacterList() {
 }
 
 function CatsCharacterDetail({ id }) {
-  const { api, navigate, refreshKey, setHeader, refreshChrome } = useApp();
+  const { api, navigate, refreshKey, setHeader, refreshChrome, isGameMaster, refresh } = useApp();
   const [character, setCharacter] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [proposeOpen, setProposeOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -198,6 +206,11 @@ function CatsCharacterDetail({ id }) {
               <button className="btn btn-ghost" data-act="print" type="button" onClick={() => window.print()}>
                 🖨 Imprimer
               </button>
+              {isGameMaster && !data.player_id ? (
+                <button className="btn btn-ghost" data-act="propose" type="button" onClick={() => setProposeOpen(true)}>
+                  ✉ Proposer
+                </button>
+              ) : null}
               <button className="btn btn-primary" data-act="edit" type="button" onClick={() => setFormOpen(true)}>
                 ✎ Modifier
               </button>
@@ -211,7 +224,7 @@ function CatsCharacterDetail({ id }) {
     return () => {
       cancelled = true;
     };
-  }, [api, id, navigate, refreshKey, setHeader]);
+  }, [api, id, isGameMaster, navigate, refreshKey, setHeader]);
 
   const patchSystemData = async (partial) => {
     if (!character || saving) return;
@@ -284,6 +297,11 @@ function CatsCharacterDetail({ id }) {
               'Fiche de chaton'}
           </div>
           <div className="sheet-badges">
+            {character.player_display_name ? (
+              <span className="pill purple">👤 {character.player_display_name}</span>
+            ) : null}
+            {character.proposed_to_id ? <span className="pill blue">✉ Proposition en attente</span> : null}
+            {!character.player_id && !character.proposed_to_id ? <span className="pill">Fiche libre</span> : null}
             {data.talent ? <span className="pill">{data.talent}</span> : null}
             {data.gift ? <span className="pill blue">Don : {data.gift}</span> : null}
             {talents.length ? <span className="pill">{talents.length} talents</span> : null}
@@ -538,6 +556,14 @@ function CatsCharacterDetail({ id }) {
           onClose={() => setFormOpen(false)}
           onSaved={() => refreshChrome()}
           onDeleted={() => refreshChrome()}
+        />
+      ) : null}
+
+      {proposeOpen ? (
+        <ProposeModal
+          character={character}
+          onClose={() => setProposeOpen(false)}
+          onProposed={refresh}
         />
       ) : null}
     </>

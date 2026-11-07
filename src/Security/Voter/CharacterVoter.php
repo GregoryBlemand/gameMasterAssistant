@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Security\Voter;
+
+use App\Entity\Character;
+use App\Entity\User;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
+use Symfony\Component\Security\Core\Authorization\Voter\Voter;
+
+final class CharacterVoter extends Voter
+{
+    public const VIEW = 'CHARACTER_VIEW';
+    public const EDIT = 'CHARACTER_EDIT';
+    public const DELETE = 'CHARACTER_DELETE';
+    public const PROPOSE = 'CHARACTER_PROPOSE';
+    public const ACCEPT = 'CHARACTER_ACCEPT';
+    public const REFUSE = 'CHARACTER_REFUSE';
+
+    protected function supports(string $attribute, mixed $subject): bool
+    {
+        return $subject instanceof Character
+            && \in_array($attribute, [self::VIEW, self::EDIT, self::DELETE, self::PROPOSE, self::ACCEPT, self::REFUSE], true);
+    }
+
+    protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
+    {
+        $user = $token->getUser();
+        if (!$user instanceof User) {
+            return false;
+        }
+
+        /** @var Character $character */
+        $character = $subject;
+        $isOwner = $character->getCampaign()?->getOwner()?->getId() === $user->getId();
+        $isPlayer = $character->getPlayer()?->getId() === $user->getId();
+        $isProposedTo = $character->getProposedTo()?->getId() === $user->getId();
+
+        return match ($attribute) {
+            self::VIEW => $isOwner || $isPlayer || $isProposedTo,
+            self::EDIT => $isOwner || $isPlayer,
+            self::DELETE, self::PROPOSE => $isOwner,
+            self::ACCEPT, self::REFUSE => $isProposedTo,
+            default => false,
+        };
+    }
+}

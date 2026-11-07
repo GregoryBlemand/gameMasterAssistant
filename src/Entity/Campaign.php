@@ -21,11 +21,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: 'campaigns')]
 #[ApiResource(
     operations: [
-        new GetCollection(),
-        new Post(),
-        new Get(),
-        new Patch(),
-        new Delete(),
+        new GetCollection(security: "is_granted('ROLE_USER')"),
+        new Post(security: "is_granted('ROLE_USER')"),
+        new Get(security: "is_granted('CAMPAIGN_VIEW', object)"),
+        new Patch(security: "is_granted('CAMPAIGN_EDIT', object)"),
+        new Delete(security: "is_granted('CAMPAIGN_DELETE', object)"),
     ],
     normalizationContext: ['groups' => ['read', 'campaign:read']],
     denormalizationContext: ['groups' => ['campaign:write']],
@@ -33,6 +33,10 @@ use Symfony\Component\Validator\Constraints as Assert;
 )]
 class Campaign extends BaseEntity
 {
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'owner_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?User $owner = null;
+
     #[ORM\Column(type: 'string', length: 180)]
     #[Assert\NotBlank(message: 'Le titre de la campagne est obligatoire.')]
     #[Groups(['campaign:read', 'campaign:write'])]
@@ -87,6 +91,18 @@ class Campaign extends BaseEntity
         $this->scenes = new ArrayCollection();
         $this->quests = new ArrayCollection();
         $this->notes = new ArrayCollection();
+    }
+
+    public function getOwner(): ?User
+    {
+        return $this->owner;
+    }
+
+    public function setOwner(?User $owner): self
+    {
+        $this->owner = $owner;
+
+        return $this;
     }
 
     public function getTitle(): string

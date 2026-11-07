@@ -6,13 +6,14 @@ namespace App\Controller;
 
 use App\Repository\SceneRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\AsController;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[AsController]
-final class SceneOrderController
+final class SceneOrderController extends AbstractController
 {
     public function __construct(
         private readonly SceneRepository $scenes,
@@ -37,10 +38,16 @@ final class SceneOrderController
                 continue;
             }
 
+            $campaign = $scene->getCampaign();
+            if (null === $campaign) {
+                continue;
+            }
+
+            $this->denyAccessUnlessGranted('CAMPAIGN_EDIT', $campaign);
+
             $scene->setOrderIndex($index);
 
-            $campaign = $scene->getCampaign();
-            if (null !== $campaign && !isset($touchedCampaigns[spl_object_id($campaign)])) {
+            if (!isset($touchedCampaigns[spl_object_id($campaign)])) {
                 $campaign->touch();
                 $touchedCampaigns[spl_object_id($campaign)] = true;
             }

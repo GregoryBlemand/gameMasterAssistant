@@ -1444,3 +1444,549 @@ details > summary::-webkit-details-marker { color: var(--gold); }
   .cats-points-mini { grid-template-columns: 1fr; }
   .cats-party-points { width: 96px; }
 }
+
+/* ------------------------------------------------ Authentification / comptes */
+
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 18px;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(800px 500px at 50% -10%, rgba(217, 178, 94, 0.12), transparent 62%),
+    radial-gradient(700px 500px at 100% 110%, rgba(181, 69, 47, 0.08), transparent 60%),
+    var(--bg);
+}
+
+.auth-decor {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: min(58vw, 620px);
+  line-height: 1;
+  color: rgba(217, 178, 94, 0.035);
+  pointer-events: none;
+  user-select: none;
+}
+
+.auth-card,
+.invite-card {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  padding: 30px 30px 26px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent 40%),
+    var(--panel);
+  box-shadow: 0 32px 70px -32px rgba(0, 0, 0, 0.95);
+  animation: fade-in 0.3s ease;
+}
+
+.invite-card {
+  max-width: 470px;
+  text-align: center;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+}
+
+.auth-brand > div:last-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.auth-brand strong {
+  font-family: var(--font-display);
+  font-size: 19px;
+  letter-spacing: 0.02em;
+}
+
+.auth-brand span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.auth-card h1,
+.invite-card h1 {
+  font-size: 27px;
+  margin-bottom: 6px;
+}
+
+.auth-card > p,
+.invite-card > p {
+  color: var(--muted);
+  font-size: 13.5px;
+  margin-bottom: 18px;
+}
+
+.auth-form .field { margin-bottom: 13px; }
+
+.auth-switch {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-soft);
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--gold);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover { color: var(--gold-strong); }
+
+.form-error {
+  margin: 4px 0 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(181, 69, 47, 0.45);
+  background: rgba(181, 69, 47, 0.12);
+  color: var(--crimson-soft);
+  font-size: 12.5px;
+}
+
+.demo-hint {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  background: rgba(255, 255, 255, 0.02);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.demo-hint code { color: var(--gold-strong); }
+
+.invite-context {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(217, 178, 94, 0.28);
+  background: rgba(217, 178, 94, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.invite-context strong {
+  font-family: var(--font-display);
+  font-size: 17px;
+  color: var(--gold-strong);
+}
+
+.invite-campaign { margin-bottom: 20px; }
+
+.invite-eyebrow {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.invite-campaign .hero-meta { margin-top: 10px; }
+
+.invite-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.invite-actions p { margin-bottom: 4px; }
+
+.invite-invalid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 0 4px;
+}
+
+.invite-invalid h1,
+.invite-invalid h2 { font-size: 22px; }
+
+.invite-invalid .btn { margin-top: 6px; }
+
+/* ------------------------------------------------------- Liste des campagnes */
+
+.campaigns-view { display: flex; flex-direction: column; gap: 22px; }
+
+.campaigns-hero { margin: 0; }
+
+.campaigns-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-soft);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.campaigns-link:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--border-soft);
+  color: var(--text);
+}
+
+.campaign-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 18px;
+}
+
+.campaign-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-soft);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 45%),
+    var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.campaign-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--campaign-color, var(--gold-dim));
+  box-shadow: 0 26px 48px -30px rgba(0, 0, 0, 1);
+}
+
+.campaign-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  padding: 20px 20px 16px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.campaign-card-top { display: flex; align-items: center; gap: 13px; }
+
+.campaign-card-top h3 {
+  font-size: 21px;
+  line-height: 1.15;
+}
+
+.campaign-icon {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.campaign-card.is-gm .campaign-icon {
+  background: rgba(217, 178, 94, 0.12);
+  border-color: rgba(217, 178, 94, 0.32);
+}
+
+.campaign-card.is-player .campaign-icon {
+  background: rgba(111, 158, 201, 0.1);
+  border-color: rgba(111, 158, 201, 0.3);
+}
+
+.campaign-desc {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.campaign-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.campaign-card-actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 20px 18px;
+  border-top: 1px solid var(--border-soft);
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.campaign-card-actions .btn { flex: 1; }
+
+/* ------------------------------------------------------- Compte / sidebar */
+
+.account-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.account-avatar {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #14110d;
+  background: linear-gradient(145deg, var(--gold-strong), #b58a3a);
+}
+
+.account-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.account-id strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-id span {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-box .icon-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  border: none;
+  background: transparent;
+}
+
+/* -------------------------------------------- Invitations / QR code */
+
+.invite-modal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  gap: 24px;
+  align-items: start;
+}
+
+.qr-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 13px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.qr-panel .form-section-title { align-self: stretch; margin-bottom: 2px; }
+
+.qr-frame {
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  border-radius: 14px;
+  background: #fffdf7;
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 30px -18px rgba(0, 0, 0, 0.9);
+}
+
+.qr-frame img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.qr-frame.empty {
+  background: rgba(255, 255, 255, 0.02);
+  border-style: dashed;
+  box-shadow: none;
+  text-align: center;
+  padding: 20px;
+}
+
+.qr-loading { font-size: 24px; color: var(--muted); }
+
+.qr-campaign { text-align: center; font-weight: 600; }
+
+.qr-url {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #17130e;
+  border: 1px solid var(--border-soft);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.4;
+  word-break: break-all;
+  text-align: center;
+}
+
+.invitation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.invitation-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+
+.invitation-row.selected {
+  border-color: rgba(217, 178, 94, 0.5);
+  background: rgba(217, 178, 94, 0.08);
+}
+
+.invitation-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 11px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.invitation-select .pill { margin-bottom: 2px; }
+
+.invitation-row .icon-btn {
+  width: 34px;
+  height: auto;
+  border: none;
+  border-left: 1px solid var(--border-soft);
+  border-radius: 0;
+  background: transparent;
+  font-size: 14px;
+}
+
+.invitation-row .icon-btn:hover {
+  background: rgba(181, 69, 47, 0.15);
+  color: var(--crimson-soft);
+}
+
+/* --------------------------------------------------- Espace joueur / propositions */
+
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 22px 0 12px;
+  flex-wrap: wrap;
+}
+
+.section-heading h2 { font-size: 22px; }
+
+.proposed-panel { margin-bottom: 22px; border-color: rgba(217, 178, 94, 0.32); }
+
+.proposal-list { display: flex; flex-direction: column; gap: 9px; }
+
+.proposal-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.02);
+  flex-wrap: wrap;
+}
+
+.proposal-row .avatar { width: 42px; height: 42px; font-size: 15px; }
+
+.proposal-info {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.proposal-info strong { font-size: 15px; }
+
+@media (max-width: 860px) {
+  .invite-modal-grid { grid-template-columns: 1fr; }
+  .qr-panel { order: -1; }
+  .campaign-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 520px) {
+  .auth-card,
+  .invite-card { padding: 22px 18px 20px; }
+  .auth-card h1,
+  .invite-card h1 { font-size: 23px; }
+  .campaign-card-top h3 { font-size: 18px; }
+  .section-heading h2 { font-size: 19px; }
+}
