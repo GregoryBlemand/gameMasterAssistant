@@ -13,7 +13,7 @@ Systèmes pris en charge :
 - **Donjons & Dragons 5e** (`dnd5e`) — fiches complètes D&D 5e ;
 - **Donjons & Chatons** (`cats`) — système 3D6, qualités, cœurs, amitié, talents et miagie.
 
-Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Deux campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e) et « Sur les toits de Ronceval » (Donjons & Chatons), avec des comptes de démonstration.
+Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Trois campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons) et « La Boîte de découverte » (Donjons & Chatons), avec des comptes de démonstration.
 
 ![D&D 5e](https://img.shields.io/badge/D%26D-5e-c9a227) ![Donjons %26 Chatons](https://img.shields.io/badge/Donjons%20%26%20Chatons-3D6-e8a33d) ![Symfony](https://img.shields.io/badge/Symfony-7.4-000000) ![API Platform](https://img.shields.io/badge/API%20Platform-4.1-38a3d1) ![PHP](https://img.shields.io/badge/PHP-8.5-777bb4) ![React](https://img.shields.io/badge/React-19-61dafb) ![Vite](https://img.shields.io/badge/Vite-8-646cff) ![Node](https://img.shields.io/badge/Node-26-339933)
 
@@ -176,8 +176,8 @@ Après `app:seed`, utilisez un compte de démonstration :
 
 | Compte | Mot de passe | Rôle |
 | --- | --- | --- |
-| `mj@exemple.test` | `motdepasse` | MJ propriétaire des deux campagnes |
-| `pj@exemple.test` | `motdepasse` | PJ membre des deux campagnes |
+| `mj@exemple.test` | `motdepasse` | MJ propriétaire des trois campagnes |
+| `pj@exemple.test` | `motdepasse` | PJ membre des trois campagnes |
 
 Les autres personnages ne sont pas attribués : ils permettent de tester les propositions de fiches et les invitations.
 
@@ -188,9 +188,10 @@ docker compose logs -f app                    # logs backend
 docker compose logs -f frontend               # logs Vite
 docker compose exec app sh                    # shell dans le conteneur PHP
 docker compose exec frontend sh               # shell dans le conteneur Node
-docker compose exec app php bin/console app:seed --force       # D&D 5e + D&C
-docker compose exec app php bin/console app:seed --dnd --force # D&D 5e seul
-docker compose exec app php bin/console app:seed --cats        # D&C seul (ajout)
+docker compose exec app php bin/console app:seed --force          # D&D 5e + D&C (dont la boîte)
+docker compose exec app php bin/console app:seed --dnd --force    # D&D 5e seul
+docker compose exec app php bin/console app:seed --cats           # les deux campagnes D&C (ajout)
+docker compose exec app php bin/console app:seed --cats-box       # boîte de découverte seule (ajout)
 docker compose exec app php bin/console doctrine:migrations:migrate -n
 docker compose exec app composer require ...  # si le conteneur tourne
 docker compose run --rm app composer install  # sans conteneur actif
@@ -248,9 +249,10 @@ APP_URL=http://127.0.0.1:8000
 ```bash
 mkdir -p data
 php bin/console doctrine:migrations:migrate --no-interaction
-php bin/console app:seed          # D&D 5e + Donjons & Chatons
-php bin/console app:seed --dnd    # D&D 5e uniquement
-php bin/console app:seed --cats   # Donjons & Chatons uniquement
+php bin/console app:seed           # D&D 5e + Donjons & Chatons (dont la boîte)
+php bin/console app:seed --dnd     # D&D 5e uniquement
+php bin/console app:seed --cats    # les deux campagnes Donjons & Chatons
+php bin/console app:seed --cats-box # boîte de découverte Donjons & Chatons uniquement
 ```
 
 Ou, en une commande :
@@ -450,6 +452,7 @@ gameMasterAssistant/
 ├── data/
 │   ├── seed.json              # Données d'exemple D&D 5e
 │   ├── seed-cats.json         # Données d'exemple Donjons & Chatons
+│   ├── seed-cats-box.json     # Boîte de découverte Donjons & Chatons
 │   ├── gamemaster.db          # Base SQLite (non versionnée)
 │   └── legacy-node.db         # Ancienne base Node (archive)
 ├── frontend/
@@ -472,7 +475,7 @@ gameMasterAssistant/
 │   ├── index.html             # Coquille HTML du build React
 │   └── build/                 # app.js + app.css générés par Vite (non versionnés)
 ├── src/
-│   ├── Command/               # SeedCommand (app:seed, --dnd, --cats)
+│   ├── Command/               # SeedCommand (app:seed, --dnd, --cats, --cats-box)
 │   ├── Controller/            # Accueil, santé, auth, invitations, statistiques...
 │   ├── Doctrine/              # Filtre campaignId + portée utilisateur
 │   ├── Entity/                # Campaign, Character, Npc, Scene, Quest, Note, User...
@@ -495,20 +498,26 @@ gameMasterAssistant/
 php bin/console app:seed --force
 # uniquement D&D 5e
 php bin/console app:seed --dnd --force
-# uniquement Donjons & Chatons
+# les deux campagnes Donjons & Chatons
 php bin/console app:seed --cats --force
-# ajouter Donjons & Chatons sans toucher aux autres campagnes
+# uniquement la boîte de découverte Donjons & Chatons
+php bin/console app:seed --cats-box --force
+# ajouter les campagnes Donjons & Chatons sans toucher aux autres
 php bin/console app:seed --cats
+# ajouter uniquement la boîte de découverte
+php bin/console app:seed --cats-box
 # ou, avec Docker :
 docker compose exec app php bin/console app:seed --force
 docker compose exec app php bin/console app:seed --dnd --force
 docker compose exec app php bin/console app:seed --cats --force
+docker compose exec app php bin/console app:seed --cats-box --force
 docker compose exec app php bin/console app:seed --cats
+docker compose exec app php bin/console app:seed --cats-box
 ```
 
-Par défaut, `app:seed` charge **les deux campagnes d'exemple** : « Les Ombres de Valmore » (D&D 5e) et « Sur les toits de Ronceval » (Donjons & Chatons). Les options `--dnd` et `--cats` limitent le chargement à un seul système et sont incompatibles entre elles. L'option `--force` supprime d'abord toutes les campagnes existantes, remet les identifiants SQLite à zéro, puis recharge la sélection. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà.
+Par défaut, `app:seed` charge **les trois campagnes d'exemple** : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons) et « La Boîte de découverte » (Donjons & Chatons). L'option `--dnd` limite le chargement à D&D 5e ; `--cats` charge les deux campagnes Donjons & Chatons ; `--cats-box` ne charge que la boîte de découverte. Ces options sont incompatibles entre elles. L'option `--force` supprime d'abord toutes les campagnes existantes, remet les identifiants SQLite à zéro, puis recharge la sélection. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà.
 
-Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemple.test` (mot de passe `motdepasse`) s'ils n'existent pas. `mj@exemple.test` est propriétaire des deux campagnes ; `pj@exemple.test` est membre et rattaché à un personnage de chaque campagne. `--force` recharge les campagnes mais **ne supprime pas les comptes**.
+Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemple.test` (mot de passe `motdepasse`) s'ils n'existent pas. `mj@exemple.test` est propriétaire des trois campagnes ; `pj@exemple.test` est membre et rattaché à un personnage de chaque campagne (Étincelle pour la boîte de découverte). `--force` recharge les campagnes mais **ne supprime pas les comptes**.
 
 ## Vérifications et tests
 
@@ -532,7 +541,7 @@ node invite.mjs    # QR usage unique/réutilisable, acceptation, propositions
 node player.mjs    # espace PJ, plusieurs fiches, édition complète
 ```
 
-> `test.mjs` attend une base ne contenant que la campagne D&D d'exemple. Avant de le rejouer sur une base multi-campagnes, rechargez l'exemple D&D avec `app:seed --dnd --force`, puis ajoutez éventuellement D&C avec `app:seed --cats` avant `cats.mjs`.
+> `test.mjs` attend une base ne contenant que la campagne D&D d'exemple. Avant de le rejouer sur une base multi-campagnes, rechargez l'exemple D&D avec `app:seed --dnd --force`, puis ajoutez éventuellement les campagnes D&C avec `app:seed --cats` avant `cats.mjs`. Les suites qui comptent exactement deux campagnes doivent être adaptées à la troisième campagne « La Boîte de découverte ».
 
 Après une modification du frontend, recompiler puis copier le bundle avant de relancer les tests :
 

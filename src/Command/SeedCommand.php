@@ -27,7 +27,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 #[AsCommand(
     name: 'app:seed',
-    description: 'Charge les campagnes d’exemple (D&D 5e et Donjons & Chatons).'
+    description: 'Charge les campagnes d’exemple (D&D 5e et Donjons & Chatons, boîte de découverte incluse).'
 )]
 final class SeedCommand extends Command
 {
@@ -45,7 +45,8 @@ final class SeedCommand extends Command
     protected function configure(): void
     {
         $this->addOption('force', null, InputOption::VALUE_NONE, 'Supprime les données existantes avant de recharger les exemples.');
-        $this->addOption('cats', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple Donjons & Chatons.');
+        $this->addOption('cats', null, InputOption::VALUE_NONE, 'Charge les exemples Donjons & Chatons (campagne libre et boîte de découverte).');
+        $this->addOption('cats-box', null, InputOption::VALUE_NONE, 'Charge uniquement la boîte de découverte Donjons & Chatons.');
         $this->addOption('dnd', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple D&D 5e.');
     }
 
@@ -53,11 +54,12 @@ final class SeedCommand extends Command
     {
         $io = new SymfonyStyle($input, $output);
         $isCats = (bool) $input->getOption('cats');
+        $isCatsBox = (bool) $input->getOption('cats-box');
         $isDnd = (bool) $input->getOption('dnd');
         $force = (bool) $input->getOption('force');
 
-        if ($isCats && $isDnd) {
-            $io->error('Les options --cats et --dnd sont incompatibles : choisissez un seul système ou aucune pour charger les deux.');
+        if ((int) $isCats + (int) $isCatsBox + (int) $isDnd > 1) {
+            $io->error('Les options --cats, --cats-box et --dnd sont incompatibles : choisissez un seul chargement ou aucune pour tout charger.');
 
             return Command::FAILURE;
         }
@@ -65,9 +67,10 @@ final class SeedCommand extends Command
         $accounts = $this->ensureDemoAccounts();
 
         $files = match (true) {
-            $isCats => ['seed-cats.json'],
+            $isCats => ['seed-cats.json', 'seed-cats-box.json'],
+            $isCatsBox => ['seed-cats-box.json'],
             $isDnd => ['seed.json'],
-            default => ['seed.json', 'seed-cats.json'],
+            default => ['seed.json', 'seed-cats.json', 'seed-cats-box.json'],
         };
 
         $seeds = [];
@@ -184,7 +187,8 @@ final class SeedCommand extends Command
         $playerMembership = new CampaignMembership($campaign, $player, CampaignMembership::ROLE_PLAYER);
         $this->entityManager->persist($playerMembership);
 
-        $assignedName = 'cats' === $campaign->getSystem() ? 'Moustache de Ronceval' : 'Elara Vent-d\'Argent';
+        $assignedName = $data['assigned_character']
+            ?? ('cats' === $campaign->getSystem() ? 'Moustache de Ronceval' : 'Elara Vent-d\'Argent');
 
         foreach ($data['characters'] ?? [] as $row) {
             $character = new Character();

@@ -606,34 +606,40 @@ Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incr
 
 ### 5.5 Données d'exemple et seed
 
-`app:seed` charge **par défaut les deux campagnes d'exemple**. Il lit `data/seed.json` et `data/seed-cats.json`, puis crée :
+`app:seed` charge **par défaut les trois campagnes d'exemple**. Il lit `data/seed.json`, `data/seed-cats.json` et `data/seed-cats-box.json`, puis crée :
 
 - une campagne D&D 5e : « Les Ombres de Valmore » (`system: "dnd5e"`) ;
 - 4 personnages : Elara, Thorin, Lyra, Kael ;
 - 5 PNJ, 6 scènes, 4 quêtes et 2 notes de session ;
 - une campagne Donjons & Chatons : « Sur les toits de Ronceval » (`system: "cats"`) ;
 - 3 chatons avec leurs qualités, cœurs, amitié, talents, sorts et objets ;
-- 3 PNJ, 4 scènes, 3 quêtes et 2 notes.
+- 3 PNJ, 4 scènes, 3 quêtes et 2 notes ;
+- une campagne Donjons & Chatons : « La Boîte de découverte » (`system: "cats"`), inspirée de la boîte d'initiation officielle ;
+- les 5 prétirés Étincelle, Bobine, Carmélia Bellefleur, Flèche et Fromage, avec leurs qualités, dons, grimoires et objets ;
+- 8 PNJ, 11 scènes, 7 quêtes et 2 notes.
 
 Comptes de démonstration :
 
 | Compte | Mot de passe | Rôle |
 | --- | --- | --- |
-| `mj@exemple.test` | `motdepasse` | propriétaire (`gm`) des deux campagnes |
-| `pj@exemple.test` | `motdepasse` | `player` dans les deux campagnes, rattaché à un personnage de chacune |
+| `mj@exemple.test` | `motdepasse` | propriétaire (`gm`) des trois campagnes |
+| `pj@exemple.test` | `motdepasse` | `player` dans les trois campagnes, rattaché à un personnage de chacune |
 
-- Les deux campagnes ont `owner = mj@exemple.test` et une membership `gm` correspondante.
-- `pj@exemple.test` reçoit une membership `player` dans chaque campagne et devient `player` d'un personnage de chaque campagne (Elara pour D&D 5e, Moustache de Ronceval pour D&C).
+- Les trois campagnes ont `owner = mj@exemple.test` et une membership `gm` correspondante.
+- `pj@exemple.test` reçoit une membership `player` dans chaque campagne et devient `player` d'un personnage de chaque campagne (Elara pour D&D 5e, Moustache de Ronceval pour la campagne D&C libre, Étincelle pour la boîte de découverte).
 - Les autres personnages restent sans `player`, pour tester les propositions de fiches et les invitations.
 - Les comptes sont créés uniquement s'ils n'existent pas déjà ; `--force` recharge les campagnes mais ne supprime pas les comptes.
 
 Options :
 
 - `--dnd` : charge uniquement l'exemple D&D 5e ;
-- `--cats` : charge uniquement l'exemple Donjons & Chatons ;
+- `--cats` : charge les deux campagnes Donjons & Chatons ;
+- `--cats-box` : charge uniquement la boîte de découverte Donjons & Chatons ;
 - `--force` : supprime d'abord toutes les campagnes (et, par cascade, leurs données), remet les séquences SQLite à zéro, puis recharge la sélection.
 
-`--dnd` et `--cats` sont incompatibles. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà ; les campagnes absentes de la sélection sont conservées.
+`--dnd`, `--cats` et `--cats-box` sont incompatibles entre elles. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà ; les campagnes absentes de la sélection sont conservées.
+
+Le fichier `seed-cats-box.json` peut définir `assigned_character` pour choisir le prétiré rattaché au compte PJ de démonstration ; à défaut, le seed utilise les noms historiques (`Elara Vent-d'Argent` pour D&D 5e, `Moustache de Ronceval` pour D&C).
 
 ## 6. Frontend
 
@@ -822,7 +828,8 @@ Le seed des tests doit être rejoué avant les suites qui attendent un état pr�
 
 ```bash
 php bin/console app:seed --dnd --force   # test.mjs, detail.mjs, flows.mjs
-php bin/console app:seed --cats          # cats.mjs
+php bin/console app:seed --cats          # cats.mjs (les deux campagnes D&C)
+php bin/console app:seed --cats-box      # boîte de découverte seule
 ```
 
 ### 8.3 Critères d'acceptation
@@ -877,7 +884,7 @@ php bin/console app:seed --cats          # cats.mjs
 31. Toutes les routes API sont protégées sauf `health`, `register`, `login` et l'aperçu d'invitation.
 32. Les secrets de PNJ et les notes MJ ne sont jamais sérialisés pour un PJ.
 33. Les tokens d'invitation sont aléatoires, non devinables, expirants et révocables.
-34. Les campagnes d'exemple (D&D 5e et Donjons & Chatons) et leurs données sont chargées par `app:seed`.
+34. Les campagnes d'exemple (D&D 5e, Donjons & Chatons et boîte de découverte D&C) et leurs données sont chargées par `app:seed`.
 35. Le tableau de bord affiche les compteurs et la scène en cours.
 36. Les CRUD personnages, PNJ, scènes, quêtes et notes fonctionnent via l'API JSON-LD.
 37. Les collections restent filtrées par `campaignId`, en plus du périmètre utilisateur.
@@ -918,6 +925,7 @@ docker compose exec app php bin/console doctrine:migrations:migrate -n
 docker compose exec app php bin/console app:seed --force
 docker compose exec app php bin/console app:seed --dnd --force
 docker compose exec app php bin/console app:seed --cats
+docker compose exec app php bin/console app:seed --cats-box
 docker compose run --rm app composer install
 docker compose run --rm frontend sh -c "npm install && npm run build"
 docker compose down
@@ -947,10 +955,11 @@ cd frontend && npm install && npm run build
 
 # Base
 php bin/console doctrine:migrations:migrate --no-interaction
-php bin/console app:seed           # D&D 5e + Donjons & Chatons + comptes de démo
-php bin/console app:seed --dnd     # D&D 5e seul
-php bin/console app:seed --cats    # Donjons & Chatons seul
-php bin/console app:seed --force   # recharge les deux campagnes
+php bin/console app:seed            # D&D 5e + Donjons & Chatons (dont la boîte) + comptes de démo
+php bin/console app:seed --dnd      # D&D 5e seul
+php bin/console app:seed --cats     # les deux campagnes Donjons & Chatons
+php bin/console app:seed --cats-box # boîte de découverte seule
+php bin/console app:seed --force    # recharge les trois campagnes
 
 # Cache
 php bin/console cache:clear

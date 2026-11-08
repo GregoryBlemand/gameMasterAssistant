@@ -1,0 +1,513 @@
+{
+  "campaign": {
+    "title": "La Boîte de découverte",
+    "system": "cats",
+    "description": "Campagne de démonstration inspirée de la Boîte de découverte de Donjons & Chatons : cinq Chatons exilés suivent la piste du souricier Mickus, de l’Arbrachat à Grand’Roue puis Tourne-Bouchon. Les scènes sont des résumés de préparation originaux pour tester l’application.",
+    "setting": "Le Royaume des Chats, Grand’Roue et Tourne-Bouchon",
+    "level_range": "Boîte de découverte — débutant",
+    "status": "active"
+  },
+  "assigned_character": "Étincelle",
+  "characters": [
+    {
+      "name": "Étincelle",
+      "player_name": "Joueuse de démonstration",
+      "race": "Chaton",
+      "class": "Miage",
+      "subclass": "",
+      "level": 1,
+      "background": "Miage",
+      "alignment": "",
+      "xp": 0,
+      "color": "#8e7cc3",
+      "appearance": "Une chatte au pelage clair tacheté de roux, toujours un grimoire ou une baguette à portée de patte.",
+      "personality": "Intelligente, courageuse et studieuse. Elle cache une grande fierté derrière sa politesse de bonne élève.",
+      "backstory": "Meilleure élève de l’académie de miagie de l’Arbrachat, elle est exilée avec ses amis. Le fantôme d’un ancien professeur l’accompagne et veille sur ses études.",
+      "notes": "Prétirée officielle de la boîte de découverte. Deux talents ont été ajoutés pour l’application, car la feuille de la boîte n’en liste pas. Le joueur de démonstration est rattaché à cette fiche.",
+      "system_data": {
+        "costaud": 1,
+        "malin": 5,
+        "mignon": 2,
+        "heart_current": 6,
+        "friendship_current": 2,
+        "childhood": "Miage",
+        "gift": "Mentor avisé : le fantôme d’un ancien professeur de l’académie de miagie l’accompagne et la conseille, sans pouvoir agir physiquement.",
+        "trait": "Courageuse",
+        "talents": ["Lire, écrire et compter", "Connaître les lois et les légendes"],
+        "spells": [
+          {
+            "name": "Soin des bêtes",
+            "voie": "Champs",
+            "quality": "malin",
+            "difficulty": 1,
+            "description": "Soigne complètement une bête malade ou blessée et lui rend un pelage, un plumage ou des écailles éclatants.",
+            "used": false
+          },
+          {
+            "name": "Voix enchanteresse",
+            "voie": "Caravanes",
+            "quality": "mignon",
+            "difficulty": 2,
+            "description": "Une voix douce et profonde qui calme, endort ou éveille de vives émotions pendant un récit.",
+            "used": false
+          },
+          {
+            "name": "Soins",
+            "voie": "Villes",
+            "quality": "mignon",
+            "difficulty": 3,
+            "description": "Pendant une pause, dépense un point d’amitié pour rendre un point de cœur à chaque camarade présent.",
+            "used": false
+          },
+          {
+            "name": "Parler aux arbres",
+            "voie": "Champs",
+            "quality": "malin",
+            "difficulty": 3,
+            "description": "En posant la patte sur son écorce, engager un dialogue avec un arbre ; plus il est vieux, plus il en sait.",
+            "used": false
+          }
+        ],
+        "equipment": [
+          { "name": "Petit grimoire de miagie", "qty": 1, "notes": "Les sorts de la jeune miage." },
+          { "name": "Jolie baguette miagique", "qty": 1, "notes": "Sert surtout à faire bonne impression." },
+          { "name": "Bâton de marche tordu", "qty": 1, "notes": "Un peu trop grand pour elle." },
+          { "name": "Grand chapeau couvert de symboles bizarres", "qty": 1, "notes": "Un cadeau de son professeur fantôme." },
+          { "name": "Trousse de soins en cuir", "qty": 1, "notes": "Remplie de remèdes et de bandages." }
+        ],
+        "experience": 0
+      }
+    },
+    {
+      "name": "Bobine",
+      "player_name": "",
+      "race": "Chaton",
+      "class": "Chaton de la campagne",
+      "subclass": "",
+      "level": 1,
+      "background": "Chaton de la campagne",
+      "alignment": "",
+      "xp": 0,
+      "color": "#7aa95c",
+      "appearance": "Un chaton robuste au pelage brun et aux pattes couvertes de terre, rarement sans son grand chapeau de paille.",
+      "personality": "Grognon et direct, mais il a le cœur sur la main et protège les plus petits.",
+      "backstory": "Fils d’éleveurs de moutons de la campagne proche de la capitale, il est exilé et emmène avec lui Arlequin, son gros lézard coloré.",
+      "notes": "Prétirée officielle de la boîte de découverte. Arlequin, son lézard, peut être joué comme un familier. Deux talents ajoutés pour l’application.",
+      "system_data": {
+        "costaud": 5,
+        "malin": 2,
+        "mignon": 1,
+        "heart_current": 7,
+        "friendship_current": 1,
+        "childhood": "Chaton de la campagne",
+        "gift": "Petit compagnon : Arlequin, un gros lézard coloré, l’accompagne. Il est loyal, un peu plus intelligent que les autres bêtes et peut prendre des initiatives.",
+        "trait": "Grognon",
+        "talents": ["Cueillir et chasser", "S’occuper des bêtes"],
+        "spells": [
+          {
+            "name": "Patrouille en chaussons",
+            "voie": "Tours",
+            "quality": "costaud",
+            "difficulty": 1,
+            "description": "Jusqu’au prochain crépuscule, le groupe marche et court sans douleur ni blessure aux pattes.",
+            "used": false
+          },
+          {
+            "name": "Longue nuit",
+            "voie": "Tours",
+            "quality": "costaud",
+            "difficulty": 3,
+            "description": "Veiller toute la nuit et être parfaitement reposé le lendemain.",
+            "used": false
+          }
+        ],
+        "equipment": [
+          { "name": "Barres de céréales", "qty": 1, "notes": "Provision de route, un peu émiettée." },
+          { "name": "Fourche", "qty": 1, "notes": "Un outil de ferme qui peut servir d’arme." },
+          { "name": "Grand chapeau de paille", "qty": 1, "notes": "Son préféré, même en ville." },
+          { "name": "Appeau qui imite le chant des oiseaux", "qty": 1, "notes": "Pour appeler Arlequin ou donner un signal." },
+          { "name": "Insectes séchés pour Arlequin", "qty": 1, "notes": "Sa friandise préférée." }
+        ],
+        "experience": 0
+      }
+    },
+    {
+      "name": "Carmélia Bellefleur",
+      "player_name": "",
+      "race": "Chaton",
+      "class": "Jeune noble",
+      "subclass": "",
+      "level": 1,
+      "background": "Jeune noble",
+      "alignment": "",
+      "xp": 0,
+      "color": "#d16f8f",
+      "appearance": "Une chatte blanche au pelage impeccable, avec un ruban de soie et une rose de cristal accrochée à son col.",
+      "personality": "Hautaine en apparence, têtue et généreuse au fond ; elle déteste qu’on décide à sa place.",
+      "backstory": "Issue d’une grande famille du royaume, elle subit le tirage truqué de Walter et découvre la vie hors du palais.",
+      "notes": "Prétirée officielle de la boîte de découverte. Le viatique familial est un objet important qui ne compte pas dans le sac. Deux talents ajoutés pour l’application.",
+      "system_data": {
+        "costaud": 1,
+        "malin": 2,
+        "mignon": 5,
+        "heart_current": 3,
+        "friendship_current": 5,
+        "childhood": "Jeune noble",
+        "gift": "Viatique familial : au début de chaque séance, un animal messager lui apporte une pièce d’or frappée à l’effigie de Walter, preuve que sa famille ne l’a pas oubliée.",
+        "trait": "Têtue",
+        "talents": ["Convaincre et baratiner", "Séduire et charmer"],
+        "spells": [
+          {
+            "name": "Son et lumière",
+            "voie": "Caravanes",
+            "quality": "mignon",
+            "difficulty": 1,
+            "description": "Crée des sons, de la musique et des lumières autour d’elle pour se mettre en scène et se donner en spectacle.",
+            "used": false
+          },
+          {
+            "name": "Voir au loin",
+            "voie": "Caravanes",
+            "quality": "mignon",
+            "difficulty": 2,
+            "description": "Jusqu’à la prochaine aube, voir parfaitement au loin comme avec une longue-vue.",
+            "used": false
+          }
+        ],
+        "equipment": [
+          { "name": "Vêtements chics", "qty": 1, "notes": "Peu adaptés à la route, mais elle y tient." },
+          { "name": "Parfum", "qty": 1, "notes": "Une odeur de rose et de poudre." },
+          { "name": "Beau peigne pour pelage", "qty": 1, "notes": "Objet de toilette indispensable." },
+          { "name": "Masque de bal et de carnaval", "qty": 1, "notes": "Pour passer incognito ou se donner en spectacle." },
+          { "name": "Rose de cristal ouvragée", "qty": 1, "notes": "Symbole de sa famille, précieux et fragile." }
+        ],
+        "experience": 0
+      }
+    },
+    {
+      "name": "Flèche",
+      "player_name": "",
+      "race": "Chaton",
+      "class": "Enfant de soldat",
+      "subclass": "",
+      "level": 1,
+      "background": "Enfant de soldat",
+      "alignment": "",
+      "xp": 0,
+      "color": "#6f9fd1",
+      "appearance": "Un chaton roux et fluet, une vieille écharpe autour du cou et un carquois presque aussi grand que lui.",
+      "personality": "Timide et rougit facilement, mais volontaire et courageux quand ses amis sont en danger.",
+      "backstory": "Enfant de deux patrouilleurs, élevé par sa grand-mère Mamie Chouchou, il rêve de devenir un héros du Royaume.",
+      "notes": "Prétirée officielle de la boîte de découverte. La fiche indique 2 points d’amitié, mais Mignon 1 plafonne l’amitié à 1 : la valeur a été ramenée à 1. Deux talents ajoutés pour l’application.",
+      "system_data": {
+        "costaud": 5,
+        "malin": 2,
+        "mignon": 1,
+        "heart_current": 6,
+        "friendship_current": 1,
+        "childhood": "Enfant de soldat",
+        "gift": "Graine de héros : les ennemis de ses parents le craignent, et leurs alliés lui doivent souvent la vie ou la fortune. Utile pour trouver des alliés ou intimider des adversaires.",
+        "trait": "Timide",
+        "talents": ["Bouger son popotin", "Rester calme et impassible"],
+        "spells": [
+          {
+            "name": "Hardiesse",
+            "voie": "Grand'salles",
+            "quality": "costaud",
+            "difficulty": 1,
+            "description": "Jusqu’à l’aube, n’avoir peur de rien ; dépenser un point d’amitié pour étendre l’effet aux alliés en vue.",
+            "used": false
+          },
+          {
+            "name": "Vif comme le vent",
+            "voie": "Champs",
+            "quality": "malin",
+            "difficulty": 2,
+            "description": "Courir deux fois plus vite et trois fois plus longtemps sans se fatiguer outre mesure.",
+            "used": false
+          }
+        ],
+        "equipment": [
+          { "name": "Armure légère", "qty": 1, "notes": "Un peu grande, comme tout le reste." },
+          { "name": "Manuel sur les champignons", "qty": 1, "notes": "Cadeau de sa grand-mère, utile en forêt." },
+          { "name": "Arc et carquois rempli de flèches", "qty": 1, "notes": "Son bien le plus précieux." },
+          { "name": "Besace pleine de bricoles brillantes", "qty": 1, "notes": "Cailloux, boutons et autres trésors." },
+          { "name": "Vieille épée rouillée", "qty": 1, "notes": "Trop lourde pour lui, mais symbolique." }
+        ],
+        "experience": 0
+      }
+    },
+    {
+      "name": "Fromage",
+      "player_name": "",
+      "race": "Chat-teigne",
+      "class": "Chat-teigne",
+      "subclass": "",
+      "level": 1,
+      "background": "Chat-teigne",
+      "alignment": "",
+      "xp": 0,
+      "color": "#e8a33d",
+      "appearance": "Un chat-teigne au pelage bariolé, couvert de chiffons, de rubans et d’une cape de feuilles.",
+      "personality": "Sauvage, drôle et collectionneur d’histoires ; il désamorce les tensions par une blague.",
+      "backstory": "Exilé très jeune à cause de son odeur de fromage de chèvre, il vit dans les bois près de la capitale et rejoint ses amis le jour de leur exil.",
+      "notes": "Prétirée officielle de la boîte de découverte. Son don de déguisement est très utile pour les scènes d’infiltration. Deux talents ajoutés pour l’application.",
+      "system_data": {
+        "costaud": 5,
+        "malin": 1,
+        "mignon": 2,
+        "heart_current": 6,
+        "friendship_current": 2,
+        "childhood": "Chat-teigne",
+        "gift": "Déguisement : grâce à des chiffons, de vieux vêtements et un peu de boue, il peut prendre presque n’importe quelle apparence.",
+        "trait": "Rigolo",
+        "talents": ["Se cacher dans les ombres", "Convaincre et baratiner"],
+        "spells": [
+          {
+            "name": "Talisman de cœur",
+            "voie": "Grand'salles",
+            "quality": "costaud",
+            "difficulty": 1,
+            "description": "Confectionner un talisman qui donne un point de cœur supplémentaire à son porteur jusqu’à la prochaine aube.",
+            "used": false
+          },
+          {
+            "name": "Pattenrond",
+            "voie": "Tours",
+            "quality": "costaud",
+            "difficulty": 2,
+            "description": "Trouver un endroit protégé, caché, confortable et chaud pour dormir sans être dérangé.",
+            "used": false
+          }
+        ],
+        "equipment": [
+          { "name": "Couteau à couper le fromage", "qty": 1, "notes": "Outil, arme de secours et souvenir de famille." },
+          { "name": "Énorme camembert", "qty": 1, "notes": "Il le transporte partout, à la grande joie de personne." },
+          { "name": "Livre d’histoires drôles", "qty": 1, "notes": "Pour les veillées et les moments tendus." },
+          { "name": "Tas de chiffons et de rubans", "qty": 1, "notes": "Matière première de ses déguisements." },
+          { "name": "Cape de feuilles", "qty": 1, "notes": "Parfaite pour se fondre dans la forêt." }
+        ],
+        "experience": 0
+      }
+    }
+  ],
+  "npcs": [
+    {
+      "name": "Mickus",
+      "role": "Souricier, antagoniste principal",
+      "description": "Une souris noire drapée dans une grande cape sombre en forme d’ailes de chauve-souris. Mauvais, rancunier et ambitieux, il veut devenir le roi absolu des animaux.",
+      "secret": "Il veut aspirer la miagie de la Forêt endormie pour alimenter sa machine et se proclamer roi. Il s’échappe toujours de justesse quand un plan échoue.",
+      "attitude": "hostile",
+      "location": "Tourne-Bouchon"
+    },
+    {
+      "name": "Roi Walter",
+      "role": "Souverain du Royaume des Chats",
+      "description": "Un gros matou paresseux, coléreux et injuste, qui gouverne par la peur depuis l’Arbrachat.",
+      "secret": "Il truque le tirage au sort de l’Exil des Chatons pour se débarrasser des gêneurs. Il redoute par-dessus tout une révolte populaire.",
+      "attitude": "hostile",
+      "location": "Arbrachat — appartements royaux"
+    },
+    {
+      "name": "Victorin",
+      "role": "Garde forestier de la Compagnie de Toutes les Forêts",
+      "description": "Un canard en uniforme vert frappé de l’écusson de la CTF. Autoritaire, mais profondément loyal à la forêt.",
+      "secret": "Sa patrouille a disparu dans la Forêt endormie il y a trois jours. Il cache sa culpabilité et n’ose pas prévenir sa hiérarchie.",
+      "attitude": "méfiant",
+      "location": "Route de la Forêt endormie"
+    },
+    {
+      "name": "Fremper",
+      "role": "Raton laveur, directeur de Grand’Roue",
+      "description": "Un raton laveur toujours joyeux, en costume de clown, qui a restauré un ancien parc d’attractions pour en faire un refuge consacré au rire.",
+      "secret": "Il sait que les accidents de la fête ne sont pas naturels, mais il refuse d’inquiéter ses artistes et de fermer Grand’Roue.",
+      "attitude": "amical",
+      "location": "Grand’Roue"
+    },
+    {
+      "name": "Baron Ereib",
+      "role": "Baron de Tourne-Bouchon, chef des Rince-Cochon",
+      "description": "Un cochon puissant et élégant, à la tête de la famille qui tient les tavernes et la milice de Tourne-Bouchon.",
+      "secret": "Il ferme les yeux sur les activités de Mickus en échange d’une part du butin, mais il craint que la brume ne finisse par révéler ses arrangements.",
+      "attitude": "intéressé",
+      "location": "Tourne-Bouchon — Palais du Baron"
+    },
+    {
+      "name": "Maxxie",
+      "role": "Lieutenante de Mickus",
+      "description": "Une souris grise vive et cruelle, toujours à l’affût d’un objet brillant ou d’un plan à saboter.",
+      "secret": "Elle obéit à Mickus par peur, mais cherche une occasion de s’affranchir de lui.",
+      "attitude": "hostile",
+      "location": "Grand’Roue puis Tourne-Bouchon"
+    },
+    {
+      "name": "Plutar",
+      "role": "Mercenaire au service de Mickus",
+      "description": "Un rat musclé et taciturne, équipé d’une vieille armure rafistolée et d’un filet de pêche renforcé.",
+      "secret": "Il travaille pour le plus offrant et pourrait changer de camp si on lui promet une meilleure paie ou une porte de sortie.",
+      "attitude": "méfiant",
+      "location": "Tourne-Bouchon"
+    },
+    {
+      "name": "Les Facteurs d’Arc-en-Ciel",
+      "role": "Troupe de saltimbanques de Grand’Roue",
+      "description": "Une troupe bigarrée d’artistes et de musiciens menée par le vieil ours Ernest, qui se produit sur la scène de Grand’Roue.",
+      "secret": "Leur cornemuse magique Chante-Rêve peut apaiser la Forêt endormie, mais ils ignorent que Mickus veut la voler.",
+      "attitude": "amical",
+      "location": "Grand’Roue"
+    }
+  ],
+  "scenes": [
+    {
+      "title": "Mis dehors ! — Le tirage truqué",
+      "summary": "À l’Arbrachat, le tirage au sort du roi Walter désigne les cinq amis. La garde royale leur laisse une nuit pour quitter la cité.",
+      "content": "Décor : la place de la Tour centrale, envahie de badauds et de gardes.\n\nObjectif : faire comprendre aux joueuses que l’exil est une injustice organisée, puis lancer la fuite.\n\nDéroulé :\n- Walter annonce les noms avec une joie mauvaise. Les familles protestent, les gardes matraquent.\n- Les Chatons peuvent plaider, ruser ou partir dignement. Un jet de Mignon calme la foule ; un jet de Malin révèle que le tirage est truqué.\n- La garde les escorte jusqu’à la porte. Un dernier garde zélé tente de leur prendre leurs affaires : course-poursuite dans les faubourgs.\n\nÀ semer : le nom de Mickus sur un avis de recherche, et l’idée que l’exil cache peut-être autre chose qu’une punition.",
+      "status": "active",
+      "location": "Arbrachat — Tour centrale",
+      "order_index": 0
+    },
+    {
+      "title": "Mis dehors ! — La première nuit",
+      "summary": "Sans toit ni argent, les Chatons doivent trouver de quoi manger et un abri avant la nuit.",
+      "content": "Décor : les champs et les fermes autour de l’Arbrachat.\n\nObjectif : apprendre à utiliser les qualités, les talents et les points d’amitié.\n\nDéroulé :\n- Trouver de l’eau et de la nourriture : Costaud pour grimper, Malin pour lire le terrain, Mignon pour demander de l’aide.\n- Un fermier méfiant accepte de les laisser dormir dans sa grange contre un petit service : réparer un enclos ou retrouver une chèvre.\n- La nuit, des bruits dans les bois : un animal blessé ou un espion de Mickus, au choix du MJ.\n\nÀ semer : une piste de pattes de souris géantes près de la grange.",
+      "status": "planned",
+      "location": "Campagne autour de l’Arbrachat",
+      "order_index": 1
+    },
+    {
+      "title": "Accident sur la route — Victorin",
+      "summary": "Sur la route, les Chatons rencontrent Victorin, un canard garde forestier blessé et dépouillé par des brigands.",
+      "content": "Décor : un chemin de terre, une charrette renversée, des plumes et des traces de lutte.\n\nObjectif : introduire la CTF et l’entraide.\n\nDéroulé :\n- Victorin est méfiant : il prend les Chatons pour des pillards. Un jet de Mignon ou un soin prodigué le rassure.\n- Il explique que des brigands ont volé son convoi et ses papiers d’inspection. Sans eux, il ne peut pas remplir sa mission dans la Forêt endormie.\n- Les traces mènent vers un petit bois. Les Chatons peuvent suivre les traces (Malin), intimider les brigands (Costaud) ou négocier (Mignon).\n\nÀ semer : les brigands travaillent pour un commanditaire qui paie en poudre de lune, un ingrédient de miagie.",
+      "status": "planned",
+      "location": "Route de la Forêt endormie",
+      "order_index": 2
+    },
+    {
+      "title": "Accident sur la route — Le repaire des brigands",
+      "summary": "Le repaire des brigands révèle un premier indice : quelqu’un achète des ingrédients de miagie en grande quantité.",
+      "content": "Décor : un ancien relais de poste transformé en repaire, des cages vides et un coffre verrouillé.\n\nObjectif : obtenir le nom de Mickus et un objet utile.\n\nDéroulé :\n- Les brigands sont trois figurants et un chef. Ils peuvent être affrontés, bernés ou soudoyés.\n- Dans le coffre : les papiers de Victorin, une bourse de pièces et un bon de commande signé d’une patte griffue.\n- Un brigand blessé peut révéler que le commanditaire veut « réveiller la forêt » et qu’il travaille depuis Tourne-Bouchon.\n\nÀ semer : une carte annotée de la Forêt endormie, avec un cercle autour du cœur de la forêt.",
+      "status": "planned",
+      "location": "Ancien relais de poste",
+      "order_index": 3
+    },
+    {
+      "title": "Au cœur de la forêt — La forêt malade",
+      "summary": "Victorin emmène les Chatons en inspection. La Forêt endormie est devenue hostile : souches fraîches, herbe écrasée, fourrés arrachés.",
+      "content": "Décor : la lisière de la Forêt endormie, puis un sentier qui s’enfonce sous les branches.\n\nObjectif : montrer que la forêt souffre et que la miagie est perturbée.\n\nDéroulé :\n- Les animaux fuient les Chatons. Un jet de Mignon ou de Malin permet de les approcher.\n- Des créatures de bois et de racines attaquent si on les provoque. Elles peuvent être apaisées par la musique, un talent ou un sort.\n- Victorin perd son sang-froid : il avoue que sa patrouille a disparu ici il y a trois jours.\n\nÀ semer : un râle de cuivre rauque, semblable à une cornemuse faussée, résonne dans les arbres.",
+      "status": "planned",
+      "location": "Forêt endormie — lisière",
+      "order_index": 4
+    },
+    {
+      "title": "Au cœur de la forêt — Le rêve de Sélénée",
+      "summary": "Au centre de la forêt, les Chatons découvrent Sélénée endormie et comprennent que son rêve est perturbé par un mécanisme de Mickus.",
+      "content": "Décor : une clairière circulaire, une chouette gigantesque aux plumes de feuilles, des racines qui pulsent comme un cœur.\n\nObjectif : révéler le fil rouge et donner aux joueuses une première victoire.\n\nDéroulé :\n- Sélénée ne se réveille pas. Il faut trouver ce qui trouble son sommeil : un éclat de cuivre planté dans une racine, qui amplifie un râle mécanique.\n- Retirer l’éclat demande de la délicatesse (Malin), de la force (Costaud) ou un chant apaisant (Mignon).\n- Une fois l’éclat retiré, la forêt respire mieux, mais Mickus apparaît en rêve et promet de revenir.\n\nÀ semer : l’éclat porte le symbole d’une roue dentée, comme celles de Grand’Roue.",
+      "status": "planned",
+      "location": "Forêt endormie — cœur",
+      "order_index": 5
+    },
+    {
+      "title": "Drôle de fête — Grand’Roue",
+      "summary": "Les Chatons arrivent à Grand’Roue en pleine fête. Fremper les accueille, mais les attractions tombent en panne les unes après les autres.",
+      "content": "Décor : un ancien parc d’attractions restauré, une grande roue, des chapiteaux, des artistes et des visiteurs.\n\nObjectif : offrir une respiration joyeuse avant le mystère.\n\nDéroulé :\n- Fremper propose aux Chatons de participer au spectacle du soir. Chaque talent peut trouver sa place.\n- Les pannes : un manège qui s’emballe, des lumières qui s’éteignent, un artiste qui disparaît. Les Chatons enquêtent.\n- Les indices mènent à une petite souris grise qui vole des objets brillants et à une trace de poudre de lune.\n\nÀ semer : Maxxie, une souris lieutenante de Mickus, observe les Chatons depuis les hauteurs.",
+      "status": "planned",
+      "location": "Grand’Roue",
+      "order_index": 6
+    },
+    {
+      "title": "Drôle de fête — Le vol de Chante-Rêve",
+      "summary": "Pendant le spectacle, Maxxie et les souris maléfiques volent la cornemuse Chante-Rêve. La poursuite se termine dans la grande roue.",
+      "content": "Décor : la scène principale, les coulisses, la grande roue et ses nacelles.\n\nObjectif : une scène d’action spectaculaire et une défaite partielle de Mickus.\n\nDéroulé :\n- Le spectacle tourne au chaos : lumières, fumée, cris. Les Chatons doivent protéger le public et poursuivre les voleurs.\n- La poursuite passe par les échelles, les passerelles et les nacelles. Costaud pour grimper, Malin pour couper les cordes, Mignon pour rassurer les artistes.\n- Maxxie s’échappe avec la cornemuse, mais laisse tomber un plan menant à Tourne-Bouchon.\n\nÀ semer : le plan indique un entrepôt du port et le nom de Plutar, un mercenaire.",
+      "status": "planned",
+      "location": "Grand’Roue — scène et grande roue",
+      "order_index": 7
+    },
+    {
+      "title": "Cochons dans la brume — Tourne-Bouchon",
+      "summary": "À Tourne-Bouchon, la saison des brumes bloque les navires. Les équipages font la fête pendant que les ruelles cachent les affaires de Mickus.",
+      "content": "Décor : une cité portuaire surpeuplée, des tavernes, des tonneaux, un brouillard épais.\n\nObjectif : enquête urbaine et négociation avec les Rince-Cochon.\n\nDéroulé :\n- Trouver l’entrepôt 13 sans se perdre dans le Dédale. Malin pour lire les enseignes, Mignon pour obtenir des informations, Costaud pour ouvrir les portes.\n- Le baron Ereib reçoit les Chatons dans son palais. Il nie tout, mais sa milice surveille un entrepôt.\n- Une créature de brume ou une patrouille de Groins de Fer peut servir de rencontre de rue.\n\nÀ semer : des cages vides, de la poudre de lune et un râle de cuivre qui sort d’une bouche d’égout.",
+      "status": "planned",
+      "location": "Tourne-Bouchon — L’Hameçon et le port",
+      "order_index": 8
+    },
+    {
+      "title": "Cochons dans la brume — Le laboratoire du souricier",
+      "summary": "Sous le port, les Chatons découvrent le laboratoire de Mickus, libèrent les animaux captifs et affrontent le souricier.",
+      "content": "Décor : un laboratoire souterrain, des alambics, des cages, des balais ensorcelés et une machine à aspirer la miagie.\n\nObjectif : confrontation finale du fil rouge et choix de fin.\n\nDéroulé :\n- Les balais ensorcelés et les souris maléfiques défendent l’entrée. Plutar peut changer de camp si on lui offre une meilleure paie.\n- Mickus utilise la cornemuse volée pour déstabiliser le groupe. Il faut la récupérer ou briser le mécanisme.\n- La machine menace d’aspirer la miagie de la forêt. Trois approches : la détruire (Costaud), la retourner (Malin) ou l’apaiser avec Chante-Rêve (Mignon).\n- Mickus s’échappe toujours de justesse, mais les Chatons sauvent les captifs et la forêt.\n\nÀ semer : une lettre de Walter, preuve que le roi savait et que l’exil des Chatons était un prétexte.",
+      "status": "planned",
+      "location": "Tourne-Bouchon — sous le port",
+      "order_index": 9
+    },
+    {
+      "title": "Épilogue — Le chemin du retour",
+      "summary": "Les Chatons rentrent à l’Arbrachat avec les preuves et les captifs. Ils doivent décider quoi faire du secret de Walter.",
+      "content": "Décor : la route du retour, puis la porte de l’Arbrachat.\n\nObjectif : conclure le fil rouge et laisser un choix politique aux joueuses.\n\nDéroulé :\n- Les familles accueillent les Chatons en héros, mais la garde royale veut récupérer les preuves.\n- Trois issues possibles : pardonner à Walter contre une réforme, révéler la vérité au peuple, ou partir fonder un nouveau foyer loin du roi.\n- Chaque issue peut donner lieu à une dernière scène de discours, de négociation ou de fuite.\n\nÀ semer : une nouvelle menace à Tourne-Bouchon ou dans la Forêt endormie pour une suite.",
+      "status": "planned",
+      "location": "Arbrachat",
+      "order_index": 10
+    }
+  ],
+  "quests": [
+    {
+      "title": "Échapper à l’exil",
+      "description": "Survivre au tirage truqué de Walter, quitter l’Arbrachat et trouver un premier refuge.",
+      "status": "active",
+      "reward": "La liberté et un abri pour la nuit",
+      "notes": "Première aventure du livret 1. Faire ressentir l’injustice sans enfermer les joueuses dans la passivité."
+    },
+    {
+      "title": "Aider Victorin",
+      "description": "Retrouver les papiers et le convoi du garde forestier, puis l’accompagner dans sa tournée.",
+      "status": "open",
+      "reward": "L’amitié de la Compagnie de Toutes les Forêts",
+      "notes": "Deuxième aventure du livret 1. Victorin peut devenir un allié récurrent."
+    },
+    {
+      "title": "Comprendre la maladie de la forêt",
+      "description": "Découvrir pourquoi la Forêt endormie est devenue hostile et apaiser le rêve de Sélénée.",
+      "status": "open",
+      "reward": "Un éclat de cuivre et la reconnaissance de la forêt",
+      "notes": "Troisième aventure du livret 1. Relier l’éclat à la roue dentée de Grand’Roue."
+    },
+    {
+      "title": "Démasquer le saboteur de Grand’Roue",
+      "description": "Identifier qui sabote la fête de Fremper et empêcher le vol de Chante-Rêve.",
+      "status": "open",
+      "reward": "L’amitié de Fremper et des artistes",
+      "notes": "Première aventure du livret 2. Maxxie doit rester une menace insaisissable."
+    },
+    {
+      "title": "Retrouver Chante-Rêve",
+      "description": "Poursuivre Maxxie et récupérer la cornemuse magique.",
+      "status": "open",
+      "reward": "La cornemuse et un plan de Tourne-Bouchon",
+      "notes": "Le vol peut être partiellement réussi pour préserver la tension."
+    },
+    {
+      "title": "Déjouer les plans de Mickus",
+      "description": "Infiltrer le laboratoire de Tourne-Bouchon, libérer les captifs et détruire la machine à miagie.",
+      "status": "open",
+      "reward": "La fin du fil rouge et la preuve des crimes de Walter",
+      "notes": "Deuxième aventure du livret 2. Prévoir plusieurs approches pour la machine."
+    },
+    {
+      "title": "Choisir l’avenir des Chatons",
+      "description": "Décider comment utiliser les preuves contre Walter et quel avenir choisir pour la bande.",
+      "status": "open",
+      "reward": "Une fin politique et personnelle",
+      "notes": "Épilogue. Laisser les joueuses trancher ; toutes les issues doivent être jouables."
+    }
+  ],
+  "notes": [
+    {
+      "title": "Session 0 — Les cinq amis de la mare",
+      "content": "Création des liens entre les cinq prétirés. Tous se connaissent depuis l’enfance : ils ont sauvé Fromage de la mare, près des remparts de l’Arbrachat. Le ton est tendre, aventureux et parfois triste quand l’exil sépare les familles.\n\nSécurité : convenir des thèmes à éviter (séparation, injustice, peur de l’abandon) et du signal de pause. La boîte est pensée dès 7 ans : privilégier les solutions non violentes et la coopération.\n\nRepères : 3 qualités, cœurs = Costaud + Malin, amitié = Mignon, difficulté de 1 à 4 succès, avantage 4d6, désavantage 2d6.",
+      "session_date": "2026-11-08"
+    },
+    {
+      "title": "Repères de la boîte de découverte",
+      "content": "Données de test inspirées de la Boîte de découverte de Donjons & Chatons (Studio Deadcrows). La campagne reprend les cinq aventures officielles — Mis dehors !, Accident sur la route, Au cœur de la forêt, Drôle de fête et Cochons dans la brume — sous forme de scènes de préparation originales.\n\nLes fiches des cinq prétirés reprennent les qualités, dons, grimoires et objets des feuilles officielles. Deux talents ont été ajoutés à chaque fiche pour tester la vue Capacités. Les descriptions et secrets des PNJ sont des propositions de MJ, pas des textes officiels.",
+      "session_date": "2026-11-08"
+    }
+  ]
+}
