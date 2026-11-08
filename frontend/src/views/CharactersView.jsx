@@ -247,6 +247,21 @@ function CharacterDetail({ id }) {
     }
   };
 
+  const setAbilityUsed = async (kind, index, used) => {
+    if (!character) return;
+    try {
+      const field = kind === 'feature' ? 'features' : 'spells';
+      const items = [...(character[field] || [])];
+      if (!items[index]) return;
+      items[index] = { ...items[index], used };
+      const saved = await api.updateCharacter(character.id, { [field]: items });
+      setCharacter(saved);
+      await refreshChrome();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+
   if (error) {
     return (
       <div className="panel">
@@ -456,11 +471,11 @@ function CharacterDetail({ id }) {
               </div>
             </div>
             <div className="panel-body">
-              <Features character={c} />
+              <Features character={c} isGameMaster={isGameMaster} onUse={setAbilityUsed} />
             </div>
           </section>
 
-          <SpellsPanel character={c} pb={pb} onSlot={patchSlot} />
+          <SpellsPanel character={c} pb={pb} onSlot={patchSlot} isGameMaster={isGameMaster} onUse={setAbilityUsed} />
 
           <section className="panel sheet-section">
             <div className="panel-head">
@@ -575,23 +590,65 @@ function Attacks({ character, pb }) {
   });
 }
 
-function Features({ character }) {
+function AbilityUsageButton({ kind, index, used, isGameMaster, onUse }) {
+  if (used) {
+    return (
+      <button
+        className="btn btn-ghost btn-sm"
+        type="button"
+        data-ability={kind}
+        data-index={index}
+        data-action="recharge"
+        disabled={!isGameMaster}
+        title={isGameMaster ? undefined : 'Seul le maître du jeu peut recharger cette capacité.'}
+        onClick={isGameMaster ? () => onUse(kind, index, false) : undefined}
+      >
+        ↺ Recharger
+      </button>
+    );
+  }
+
+  return (
+    <button
+      className="btn btn-ghost btn-sm"
+      type="button"
+      data-ability={kind}
+      data-index={index}
+      data-action="use"
+      onClick={() => onUse(kind, index, true)}
+    >
+      ✓ Utiliser
+    </button>
+  );
+}
+
+function Features({ character, isGameMaster, onUse }) {
   const features = character.features || [];
   if (!features.length) return <p className="muted small" style={{ margin: 0 }}>Aucune capacité enregistrée.</p>;
 
   return features.map((feature, index) => (
-    <div className="feature" key={index}>
+    <div className={`feature ${feature.used ? 'used' : ''}`} key={index}>
       <div className="feature-head">
         <strong>{feature.name || 'Capacité'}</strong>
-        {feature.uses ? <span className="uses">{feature.uses}</span> : null}
+        <span className="row gap-sm" style={{ alignItems: 'center' }}>
+          {feature.uses ? <span className="uses">{feature.uses}</span> : null}
+          <AbilityUsageButton
+            kind="feature"
+            index={index}
+            used={Boolean(feature.used)}
+            isGameMaster={isGameMaster}
+            onUse={onUse}
+          />
+        </span>
       </div>
       {feature.source ? <div className="src">{feature.source}</div> : null}
       {feature.description ? <p>{feature.description}</p> : null}
+      {feature.used ? <span className="pill red">Utilisé — repos nécessaire</span> : null}
     </div>
   ));
 }
 
-function SpellsPanel({ character, pb, onSlot }) {
+function SpellsPanel({ character, pb, onSlot, isGameMaster, onUse }) {
   const spells = character.spells || [];
   const slots = character.spell_slots || {};
   const slotLevels = Object.keys(slots)
@@ -608,10 +665,10 @@ function SpellsPanel({ character, pb, onSlot }) {
   const atk = pb + spellMod;
 
   const groups = {};
-  for (const spell of spells) {
+  spells.forEach((spell, index) => {
     const level = Number(spell.level || 0);
-    (groups[level] = groups[level] || []).push(spell);
-  }
+    (groups[level] = groups[level] || []).push({ spell, index });
+  });
   const levels = Object.keys(groups)
     .map(Number)
     .sort((a, b) => a - b);
@@ -666,16 +723,26 @@ function SpellsPanel({ character, pb, onSlot }) {
                 <span>{SPELL_LEVEL_LABEL[level] || `Niveau ${level}`}</span>
                 <span />
               </div>
-              {groups[level].map((spell, index) => (
-                <div className="spell" key={index}>
+              {groups[level].map(({ spell, index }) => (
+                <div className={`spell ${spell.used ? 'used' : ''}`} key={index}>
                   <div className="spell-head">
                     <strong>{spell.name}</strong>
-                    <span className="meta">
-                      {[spell.school, spell.casting_time, spell.range].filter(Boolean).join(' · ')}
+                    <span className="row gap-sm" style={{ alignItems: 'center' }}>
+                      <span className="meta">
+                        {[spell.school, spell.casting_time, spell.range].filter(Boolean).join(' · ')}
+                      </span>
+                      <AbilityUsageButton
+                        kind="spell"
+                        index={index}
+                        used={Boolean(spell.used)}
+                        isGameMaster={isGameMaster}
+                        onUse={onUse}
+                      />
                     </span>
                   </div>
                   {spell.description ? <p>{spell.description}</p> : null}
                   <div className="spell-tags">
+                    {spell.used ? <span className="pill red">Utilisé — repos nécessaire</span> : null}
                     {spell.prepared === false ? <span className="pill">Non préparé</span> : null}
                     {spell.concentration ? <span className="pill blue">Concentration</span> : null}
                     {spell.ritual ? <span className="pill purple">Rituel</span> : null}

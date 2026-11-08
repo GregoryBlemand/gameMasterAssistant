@@ -210,8 +210,8 @@ Champs JSON :
 | `savingThrowProfs` | `saving_throw_profs` | tableau de clés : `["str","dex",...]` |
 | `skillProfs` | `skill_profs` | objet `{ "athletics": "proficient", "stealth": "expertise" }` |
 | `attacks` | `attacks` | `{ name, ability, proficient, damage, damage_type, notes }` |
-| `features` | `features` | `{ name, source, uses, description }` |
-| `spells` | `spells` | `{ name, level, school, casting_time, range, components, duration, description, prepared, concentration, ritual }` |
+| `features` | `features` | `{ name, source, uses, description, used }` |
+| `spells` | `spells` | `{ name, level, school, casting_time, range, components, duration, description, prepared, concentration, ritual, used }` |
 | `spellSlots` | `spell_slots` | objet `{ "1": { "max": 4, "used": 0 }, "2": { "max": 3, "used": 0 } }` |
 | `equipment` | `equipment` | `{ name, qty, weight, notes }` |
 | `currencies` | `currencies` | `{ pp, gp, ep, sp, cp }` |
@@ -225,6 +225,7 @@ Règles métier :
 - Pour `dnd5e`, les colonnes historiques restent la source de vérité ; `system_data` reste vide.
 - Pour `cats`, les données de fiche vivent dans `system_data` ; les colonnes legacy ne sont pas utilisées (seuls `name`, `player_name`, `color`, `notes` et les textes de personnalité sont partagés).
 - Les données système sont validées à l'écriture par `GameSystemInterface::validateCharacterData()`.
+- Chaque sort ou capacité peut porter `used` (`true` = utilisé). Le joueur propriétaire de la fiche peut passer l'état à `true` (« Utiliser ») ; seul le MJ propriétaire de la campagne peut le repasser à `false` (« Recharger »). Une tentative de rechargement par un PJ renvoie `403`. Pour D&C, l'état vit dans `system_data.spells[].used`.
 - La initiative affichée est calculée à partir du modificateur de Dextérité ; `initiative_bonus` reste un bonus additionnel (0 par défaut dans les données d'exemple). Pour D&C, l'initiative est un d20 sans modificateur de caractéristique.
 - Les modificateurs de caractéristiques et le bonus d'attaque sont calculés côté client.
 - `setMaxHp()` initialise `current_hp` à la nouvelle valeur si les PV courants n'ont pas été explicitement modifiés lors de la création ou de la mise à jour.
@@ -531,7 +532,7 @@ Réservé au MJ propriétaire. Export complet :
 
 #### `GET /api/campaigns/{id}/abilities`
 
-Réservé au MJ propriétaire. Renvoie un tableau agrégé des capacités et sorts de tous les personnages de la campagne. Les types dépendent du système (`ability_kinds`) : `feature`/`spell` pour D&D 5e, `talent`/`spell` pour Donjons & Chatons. Chaque entrée contient les informations de la capacité ou du sort, plus `character_id`, `character_name`, `character_color` et `level`. Pour D&C, les entrées de type `talent` portent `source`, et les sorts portent `voie`, `quality`, `difficulty` et `used`.
+Réservé au MJ propriétaire. Renvoie un tableau agrégé des capacités et sorts de tous les personnages de la campagne. Les types dépendent du système (`ability_kinds`) : `feature`/`spell` pour D&D 5e, `talent`/`spell` pour Donjons & Chatons. Chaque entrée contient les informations de la capacité ou du sort, plus `character_id`, `character_name`, `character_color` et `level`. Les capacités et sorts D&D portent `used` ; pour D&C, les entrées de type `talent` portent `source`, et les sorts portent `voie`, `quality`, `difficulty` et `used`.
 
 #### `POST /api/scenes/reorder`
 
@@ -679,7 +680,8 @@ La campagne créée appartient à l'utilisateur (`owner`) et s'ouvre sur son tab
 - une fiche : ouverture directe ;
 - plusieurs fiches : liste « Mes personnages » (personnage principal, familier, compagnon) ;
 - fiche proposée : boutons « Accepter » et « Refuser » ;
-- édition complète de ses fiches (identité, historique, notes, données de jeu), sans pouvoir changer la campagne, réassigner la fiche ou la supprimer.
+- édition complète de ses fiches (identité, historique et données de jeu), sans pouvoir changer la campagne, réassigner la fiche, modifier les notes du MJ ou la supprimer ;
+- bouton « Utiliser » sur ses sorts et capacités (l'état « utilisé » est persisté) ; le bouton « Recharger » reste affiché une fois l'élément utilisé, mais il est désactivé et son clic ne déclenche aucune action ; seul le MJ peut recharger.
 
 La navigation masque les entrées MJ (tableau de bord, aventure, outils) pour un PJ et n'affiche jamais une campagne où l'utilisateur n'a pas de rôle.
 
@@ -851,11 +853,14 @@ php bin/console app:seed --cats          # cats.mjs
 
 17. Un PJ peut créer plusieurs fiches dans une campagne (personnage, familier, compagnon).
 18. Un PJ ne voit que les fiches dont il est `player` et celles qui lui sont `proposedTo`.
-19. Un PJ peut modifier intégralement ses fiches, y compris identité, historique et notes.
+19. Un PJ peut modifier intégralement ses fiches, y compris identité, historique et données de jeu, mais pas les notes du MJ.
 20. Un PJ ne peut ni changer la campagne d'une fiche, ni la réassigner à un autre utilisateur, ni changer `proposedTo`.
 21. La suppression d'une fiche reste réservée au MJ.
 22. Accepter une proposition assigne la fiche au PJ ; refuser la libère.
 23. Sans fiche, le PJ peut en créer une ; avec une proposition, il peut l'accepter ou la refuser.
+24. Un PJ peut marquer ses sorts et capacités comme utilisés (« Utiliser »), y compris les sorts de miagie ; il ne peut pas les recharger.
+25. Le MJ peut recharger les sorts et capacités utilisés depuis la fiche du personnage concerné ; un rechargement tenté par un PJ renvoie `403`.
+26. Côté PJ, le bouton « Recharger » reste visible mais désactivé : son clic ne déclenche aucune requête ni navigation, y compris pour les sorts de miagie.
 
 **Invitations QR**
 

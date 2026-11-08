@@ -273,9 +273,11 @@ function CatsCharacterDetail({ id }) {
     patchSystemData({ heart_current: Math.max(0, Math.min(heartMax, Number(value) || 0)) });
   const setFriendship = (value) =>
     patchSystemData({ friendship_current: Math.max(0, Math.min(friendshipMax, Number(value) || 0)) });
-  const toggleSpell = (index) => {
+  const toggleSpell = (index, used) => {
+    // Un joueur peut utiliser un sort, mais seul le maître du jeu peut le recharger.
+    if (!isGameMaster && !used) return;
     const next = spells.map((spell, spellIndex) =>
-      spellIndex === index ? { ...spell, used: !spell.used } : spell
+      spellIndex === index ? { ...spell, used } : spell
     );
     patchSystemData({ spells: next });
   };
@@ -425,7 +427,11 @@ function CatsCharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">✨</span> Sorts de miagie
               </div>
-              <span className="muted tiny">Cliquez pour marquer comme utilisé</span>
+              <span className="muted tiny">
+                {isGameMaster
+                  ? 'Cliquez sur Recharger pour rendre un sort disponible.'
+                  : 'Cliquez sur Utiliser pour marquer un sort comme utilisé.'}
+              </span>
             </div>
             <div className="panel-body">
               {spells.length ? (
@@ -433,14 +439,32 @@ function CatsCharacterDetail({ id }) {
                   <div className={`feature cats-spell ${spell.used ? 'used' : ''}`} key={`${spell.name}-${index}`}>
                     <div className="feature-head">
                       <strong>{spell.name}</strong>
-                      <button
-                        className="btn btn-ghost btn-sm"
-                        type="button"
-                        disabled={saving}
-                        onClick={() => toggleSpell(index)}
-                      >
-                        {spell.used ? '↺ Recharger' : '✓ Utiliser'}
-                      </button>
+                      {spell.used ? (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          type="button"
+                          data-ability="spell"
+                          data-index={index}
+                          data-action="recharge"
+                          disabled={saving || !isGameMaster}
+                          title={isGameMaster ? undefined : 'Seul le maître du jeu peut recharger ce sort.'}
+                          onClick={isGameMaster ? () => toggleSpell(index, false) : undefined}
+                        >
+                          ↺ Recharger
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          type="button"
+                          data-ability="spell"
+                          data-index={index}
+                          data-action="use"
+                          disabled={saving}
+                          onClick={() => toggleSpell(index, true)}
+                        >
+                          ✓ Utiliser
+                        </button>
+                      )}
                     </div>
                     <div className="src">
                       {[spell.voie, catsQualityLabel(data, spell.quality), `Difficulté ${spell.difficulty || 1}`]

@@ -88,6 +88,49 @@ final class SecurityEntitySubscriber
         if (isset($changeSet['notes'])) {
             throw new AccessDeniedException('Les notes du maître de jeu ne sont pas modifiables par les joueurs.');
         }
+
+        foreach (['spells', 'features'] as $field) {
+            if (isset($changeSet[$field])) {
+                [$before, $after] = $changeSet[$field];
+                $this->assertNoAbilityRecharge($before, $after);
+            }
+        }
+
+        if (isset($changeSet['systemData'])) {
+            [$before, $after] = $changeSet['systemData'];
+            $oldSpells = \is_array($before) ? ($before['spells'] ?? []) : [];
+            $newSpells = \is_array($after) ? ($after['spells'] ?? []) : [];
+            $this->assertNoAbilityRecharge($oldSpells, $newSpells);
+        }
+    }
+
+    /**
+     * Un joueur peut marquer un sort ou une capacité comme utilisé, mais seul
+     * le maître du jeu peut le recharger (passer l'état de utilisé à disponible).
+     */
+    private function assertNoAbilityRecharge(mixed $before, mixed $after): void
+    {
+        if (!\is_array($before) || !\is_array($after)) {
+            return;
+        }
+
+        $newByName = [];
+        foreach ($after as $item) {
+            if (\is_array($item)) {
+                $newByName[(string) ($item['name'] ?? '')] = $item;
+            }
+        }
+
+        foreach ($before as $item) {
+            if (!\is_array($item) || empty($item['used'])) {
+                continue;
+            }
+
+            $name = (string) ($item['name'] ?? '');
+            if (isset($newByName[$name]) && empty($newByName[$name]['used'])) {
+                throw new AccessDeniedException('Seul le maître du jeu peut recharger les sorts et capacités.');
+            }
+        }
     }
 
     private function guardCharacterCreation(Character $character, mixed $user): void

@@ -66,9 +66,7 @@ function SpellRow({ item, onRemove }) {
           <label>Description</label>
           <input data-field="description" defaultValue={spell.description || ''} placeholder="Effet du sort…" />
         </div>
-        <label className="checkbox" style={{ alignSelf: 'end', marginBottom: 9 }}>
-          <input type="checkbox" data-field="used" defaultChecked={Boolean(spell.used)} /> Utilisé
-        </label>
+        <input type="checkbox" data-field="used" defaultChecked={Boolean(spell.used)} hidden />
       </div>
       <button className="row-remove" type="button" data-remove title="Supprimer" onClick={onRemove}>
         ×

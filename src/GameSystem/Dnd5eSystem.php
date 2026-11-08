@@ -92,6 +92,7 @@ final class Dnd5eSystem extends AbstractGameSystem
                 'description' => $feature['description'] ?? '',
                 'source' => $feature['source'] ?? '',
                 'uses' => $feature['uses'] ?? '',
+                'used' => (bool) ($feature['used'] ?? false),
             ];
         }
 
@@ -108,6 +109,7 @@ final class Dnd5eSystem extends AbstractGameSystem
                 'concentration' => (bool) ($spell['concentration'] ?? false),
                 'ritual' => (bool) ($spell['ritual'] ?? false),
                 'prepared' => false !== ($spell['prepared'] ?? true),
+                'used' => (bool) ($spell['used'] ?? false),
             ];
         }
 

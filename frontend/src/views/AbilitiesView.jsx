@@ -208,9 +208,19 @@ function AbilityCard({ ability, isCats, onOpenCharacter }) {
     if (ability.concentration) tags.push(<span className="pill blue" key="conc">Concentration</span>);
     if (ability.ritual) tags.push(<span className="pill purple" key="ritual">Rituel</span>);
     if (ability.prepared === false) tags.push(<span className="pill" key="prepared">Non préparé</span>);
+    tags.push(
+      <span className={`pill ${ability.used ? 'red' : 'green'}`} key="used">
+        {ability.used ? 'Utilisé' : 'Disponible'}
+      </span>
+    );
   } else {
     if (ability.uses) tags.push(<span className="pill" key="uses">{ability.uses}</span>);
     if (ability.source) tags.push(<span className="pill" key="source">{ability.source}</span>);
+    tags.push(
+      <span className={`pill ${ability.used ? 'red' : 'green'}`} key="used">
+        {ability.used ? 'Utilisé' : 'Disponible'}
+      </span>
+    );
   }
 
   const kindLabel = singularKindLabel(ability.kind);

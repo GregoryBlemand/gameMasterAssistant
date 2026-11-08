@@ -58,6 +58,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - Jets de sauvegarde et 18 compétences avec maîtrise / expertise.
 - Attaques (bonus au toucher calculé), capacités et traits, sorts par niveau.
 - Emplacements de sorts interactifs (cliquer pour cocher/décocher).
+- Sorts et capacités marquables comme « utilisés » par le joueur ; le bouton « Recharger » reste visible mais désactivé pour lui, tandis que le MJ recharge depuis la fiche.
 - Équipement, bourse, apparence, personnalité, historique et notes du MJ (visibles par le MJ uniquement).
 - Création, modification, suppression et impression de la fiche.
 
@@ -65,14 +66,14 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - Identité : joueur, enfance, don, trait de caractère, expérience.
 - **Qualités** Costaud, Malin et Mignon (1 à 5), utilisées comme seuil des jets 3D6.
 - **Points de cœur** (maximum = Costaud + Malin) et **points d'amitié** (maximum = Mignon), avec jauges et ajustement rapide.
-- **Talents** (24 talents du jeu) et **sorts de miagie** organisés par voie (Tours, Grand'salles, Ateliers, Champs, Villes, Caravanes), avec difficulté et état « utilisé ».
+- **Talents** (24 talents du jeu) et **sorts de miagie** organisés par voie (Tours, Grand'salles, Ateliers, Champs, Villes, Caravanes), avec difficulté et état « utilisé » ; le joueur utilise un sort, le MJ le recharge.
 - Objets importants, apparence, personnalité, historique et notes du MJ (visibles par le MJ uniquement).
 - Création, modification, suppression et impression de la fiche.
 - Les capacités de D&C sont agrégées comme des **talents** et des **sorts de miagie** dans la vue commune.
 
 ### Capacités & sorts (MJ)
 - Vue agrégée de tout le groupe, filtrable par personnage, par type (capacité / sort ou talent / miagie) et par recherche.
-- Détail des sorts D&D (niveau, école, incantation, portée, concentration, rituel) et des sorts de miagie (voie, qualité, difficulté, disponibilité).
+- Détail des sorts D&D (niveau, école, incantation, portée, concentration, rituel) et des sorts de miagie (voie, qualité, difficulté, disponibilité). L'état « utilisé / disponible » est reflété pour les sorts et capacités D&D comme pour les sorts de miagie.
 
 ### Aventure (MJ)
 - **Trame** : scènes ordonnées, statuts (à venir / en cours / terminé), réordonnancement, contenu de préparation.

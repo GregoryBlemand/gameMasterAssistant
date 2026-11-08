@@ -209,6 +209,7 @@ function FeatureRow({ item, onRemove }) {
           <label>Description</label>
           <textarea data-field="description" rows="2" defaultValue={f.description || ''} placeholder="Effet de la capacité…" />
         </div>
+        <input type="checkbox" data-field="used" defaultChecked={Boolean(f.used)} hidden />
       </div>
       <button className="row-remove" type="button" data-remove title="Supprimer" onClick={onRemove}>
         ×
@@ -269,6 +270,7 @@ function SpellRow({ item, onRemove }) {
         <label className="checkbox">
           <input type="checkbox" data-field="prepared" defaultChecked={s.prepared !== false} /> Préparé
         </label>
+        <input type="checkbox" data-field="used" defaultChecked={Boolean(s.used)} hidden />
       </div>
       <button className="row-remove" type="button" data-remove title="Supprimer" onClick={onRemove}>
         ×
