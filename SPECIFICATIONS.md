@@ -691,6 +691,8 @@ La campagne créée appartient à l'utilisateur (`owner`) et s'ouvre sur son tab
 
 **Édition d'une fiche** : un bouton d'édition en icône (crayon) dans le bandeau de la fiche ouvre le formulaire complet. Les cartes de la liste des personnages (MJ) exposent le même raccourci. Sur la fiche, chaque section éditable (Attaques, Capacités & traits, Sorts, Équipement et Personnalité pour D&D 5e ; Talents, Sorts de miagie, Objets importants, Identité et Personnalité pour D&C) possède un bouton crayon qui ouvre le formulaire directement positionné et mis en évidence sur la section concernée. Le formulaire permet de modifier l'inventaire, les talents, les capacités, les sorts et les autres données de jeu, dans la limite des droits de l'utilisateur.
 
+**Notes du MJ** : le MJ peut modifier ses notes directement depuis la fiche, sans ouvrir le formulaire complet. La section reste affichée même lorsque les notes sont vides, avec un bouton crayon pour les créer. L'édition se fait dans un champ multiligne avec les boutons « Annuler » et « Enregistrer » (raccourcis : `Échap` pour annuler, `Ctrl/⌘ + Entrée` pour enregistrer). Les notes restent invisibles et non modifiables pour les joueurs.
+
 La navigation masque les entrées MJ (tableau de bord, aventure, outils) pour un PJ et n'affiche jamais une campagne où l'utilisateur n'a pas de rôle.
 
 Le rendu dépend du système de la campagne :
@@ -753,6 +755,7 @@ Identifiants utilisés par les tests et les formulaires :
 - espace PJ : `#player-campaigns`, `#player-characters`, `[data-character-id]`, `[data-act="new-player-character"]`, `[data-act="propose-character"]`, `#proposal-actions` ;
 - personnages : `#f-name`, `#f-player`, `#f-hpmax`, `#f-hpcur`, `#f-level`, `#f-dex`, `#f-spell-ability`, `[data-rep]`, `[data-add]` ;
 - édition de fiche : `[data-act="edit"]` (bandeau), `[data-act="edit-character"]` (carte de liste), `[data-act="edit-section"][data-section="..."]` (raccourci de section), `[data-form-section]` (ancre ciblée dans le formulaire) ;
+- notes du MJ : `[data-act="edit-notes"]` (ouvrir l'éditeur), `#gm-notes-editor` (champ multiligne), `[data-act="save-notes"]`, `[data-act="cancel-notes"]` ;
 - chatons (D&C) : `#cats-character-form`, `#cat-name`, `#cat-childhood`, `#cat-costaud`, `#cat-malin`, `#cat-mignon`, `#cat-heart`, `#cat-friendship`, `[data-talents]`, `[data-rep="spells"]`, `[data-rep="equipment"]`, `#cat-roll`, `#cat-roll-quality`, `#cat-roll-difficulty` ;
 - aventure : `[data-tab]`, `[data-act="new-scene"]`, `[data-act="new-npc"]`, `[data-act="new-quest"]`, `[data-act="new-note"]`, `[data-scene-*]`, `[data-npc-*]`, `[data-quest-*]`, `[data-note-*]` ;
 - outils : `#dice-count`, `#dice-mod`, `[data-die]`, `.dice-total`, `#cat-roll`, `.cats-die`, `#init-party`, `#init-next`, `.init-row`, `.init-row.turn` ;

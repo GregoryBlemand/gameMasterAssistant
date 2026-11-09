@@ -3,6 +3,7 @@ import { useApp } from '../../lib/app-context.js';
 import { initials } from '../../lib/utils.js';
 import { HpBar } from '../../components/HpBar.jsx';
 import { EditButton } from '../../components/EditButton.jsx';
+import { GmNotesPanel } from '../../components/GmNotesPanel.jsx';
 import { CatsCharacterForm } from './CatsCharacterForm.jsx';
 import { ProposeModal } from '../../components/ProposeModal.jsx';
 import {
@@ -629,18 +630,7 @@ function CatsCharacterDetail({ id }) {
             </div>
           </section>
 
-          {isGameMaster && character.notes ? (
-            <section className="panel sheet-section">
-              <div className="panel-head">
-                <div className="panel-title">
-                  <span className="dot">✎</span> Notes du MJ
-                </div>
-              </div>
-              <div className="panel-body">
-                <div className="prose">{character.notes}</div>
-              </div>
-            </section>
-          ) : null}
+          <GmNotesPanel character={character} onSaved={setCharacter} />
         </div>
       </div>
 

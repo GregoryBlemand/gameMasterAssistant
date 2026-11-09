@@ -845,6 +845,16 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 
 .prose { white-space: pre-line; color: var(--text-soft); font-size: 13.5px; line-height: 1.65; }
 .prose strong { color: var(--text); }
+.gm-notes-editor { display: flex; flex-direction: column; gap: 10px; }
+.gm-notes-editor textarea { min-height: 140px; }
+.gm-notes-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.gm-notes-empty { margin: 0; font-size: 13.5px; line-height: 1.65; }
 
 .death-saves { display: flex; gap: 16px; }
 .death-track { display: flex; align-items: center; gap: 5px; }
@@ -1336,7 +1346,8 @@ details > summary::-webkit-details-marker { color: var(--gold); }
 }
 
 @media print {
-  .sidebar, .topbar, .scrim, .toast-root, .modal-backdrop, .edit-btn { display: none !important; }
+  .sidebar, .topbar, .scrim, .toast-root, .modal-backdrop, .edit-btn,
+  .gm-notes-editor, .gm-notes-actions { display: none !important; }
   .app { display: block; }
   .view { padding: 0; max-width: none; }
   body { background: #fff; color: #111; }

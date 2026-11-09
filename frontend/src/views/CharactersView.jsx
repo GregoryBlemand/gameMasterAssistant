@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/app-context.js';
 import { HpBar } from '../components/HpBar.jsx';
 import { EditButton } from '../components/EditButton.jsx';
+import { GmNotesPanel } from '../components/GmNotesPanel.jsx';
 import { CharacterForm } from './CharacterForm.jsx';
 import { CatsCharactersView } from './cats/CatsCharactersView.jsx';
 import { PlayerSpace } from './PlayerSpace.jsx';
@@ -555,18 +556,7 @@ function CharacterDetail({ id }) {
             </div>
           </section>
 
-          {isGameMaster && c.notes ? (
-            <section className="panel sheet-section">
-              <div className="panel-head">
-                <div className="panel-title">
-                  <span className="dot">✎</span> Notes du MJ
-                </div>
-              </div>
-              <div className="panel-body">
-                <div className="prose">{c.notes}</div>
-              </div>
-            </section>
-          ) : null}
+          <GmNotesPanel character={c} onSaved={setCharacter} />
         </div>
       </div>
 
