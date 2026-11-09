@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../../lib/app-context.js';
 import { initials } from '../../lib/utils.js';
 import { HpBar } from '../../components/HpBar.jsx';
+import { EditButton } from '../../components/EditButton.jsx';
 import { CatsCharacterForm } from './CatsCharacterForm.jsx';
 import { ProposeModal } from '../../components/ProposeModal.jsx';
 import {
@@ -19,7 +20,7 @@ export function CatsCharactersView({ params = [] }) {
 }
 
 function CatsCharacterList() {
-  const { api, campaign, campaignId, navigate, refreshKey, setHeader, refreshChrome } = useApp();
+  const { api, campaign, campaignId, navigate, refreshKey, setHeader, refreshChrome, refresh } = useApp();
   const [characters, setCharacters] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -62,6 +63,17 @@ function CatsCharacterList() {
   const openForm = () => {
     setEditing(null);
     setFormOpen(true);
+  };
+
+  const openEdit = (character, event) => {
+    event?.stopPropagation();
+    setEditing(character);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditing(null);
   };
 
   if (error) {
@@ -109,11 +121,17 @@ function CatsCharacterList() {
             return (
               <article
                 key={character.id}
-                className="char-card cats-card"
+                className="char-card cats-card has-edit"
                 data-char={character.id}
                 style={{ '--char-color': character.color || '#e8a33d' }}
                 onClick={() => navigate(`characters/${character.id}`)}
               >
+                <EditButton
+                  className="char-card-edit"
+                  data-act="edit-character"
+                  label={`Modifier la fiche de ${character.name}`}
+                  onClick={(event) => openEdit(character, event)}
+                />
                 <div className="char-card-head">
                   <div className="avatar" style={{ background: character.color || '#e8a33d' }}>
                     {initials(character.name)}
@@ -170,8 +188,11 @@ function CatsCharacterList() {
       {formOpen ? (
         <CatsCharacterForm
           character={editing}
-          onClose={() => setFormOpen(false)}
-          onSaved={() => refreshChrome()}
+          onClose={closeForm}
+          onSaved={() => {
+            refreshChrome();
+            refresh();
+          }}
         />
       ) : null}
     </>
@@ -183,8 +204,19 @@ function CatsCharacterDetail({ id }) {
   const [character, setCharacter] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [editSection, setEditSection] = useState(null);
   const [proposeOpen, setProposeOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const openForm = (section = null) => {
+    setEditSection(section);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditSection(null);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -211,9 +243,13 @@ function CatsCharacterDetail({ id }) {
                   ✉ Proposer
                 </button>
               ) : null}
-              <button className="btn btn-primary" data-act="edit" type="button" onClick={() => setFormOpen(true)}>
-                ✎ Modifier
-              </button>
+              <EditButton
+                size="md"
+                className="edit-btn-primary"
+                data-act="edit"
+                label="Modifier la fiche"
+                onClick={() => openForm()}
+              />
             </>
           )
         });
@@ -403,7 +439,15 @@ function CatsCharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">✦</span> Talents
               </div>
-              <span className="pill">{talents.length}</span>
+              <div className="row gap-sm">
+                <span className="pill">{talents.length}</span>
+                <EditButton
+                  data-act="edit-section"
+                  data-section="talents"
+                  label="Modifier les talents"
+                  onClick={() => openForm('talents')}
+                />
+              </div>
             </div>
             <div className="panel-body">
               {talents.length ? (
@@ -427,11 +471,19 @@ function CatsCharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">✨</span> Sorts de miagie
               </div>
-              <span className="muted tiny">
-                {isGameMaster
-                  ? 'Cliquez sur Recharger pour rendre un sort disponible.'
-                  : 'Cliquez sur Utiliser pour marquer un sort comme utilisé.'}
-              </span>
+              <div className="row gap-sm wrap">
+                <span className="muted tiny">
+                  {isGameMaster
+                    ? 'Cliquez sur Recharger pour rendre un sort disponible.'
+                    : 'Cliquez sur Utiliser pour marquer un sort comme utilisé.'}
+                </span>
+                <EditButton
+                  data-act="edit-section"
+                  data-section="spells"
+                  label="Modifier les sorts de miagie"
+                  onClick={() => openForm('spells')}
+                />
+              </div>
             </div>
             <div className="panel-body">
               {spells.length ? (
@@ -488,6 +540,12 @@ function CatsCharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">🎒</span> Objets importants
               </div>
+              <EditButton
+                data-act="edit-section"
+                data-section="equipment"
+                label="Modifier les objets importants"
+                onClick={() => openForm('equipment')}
+              />
             </div>
             <div className="panel-body">
               {equipment.length ? (
@@ -524,6 +582,12 @@ function CatsCharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">❖</span> Identité
               </div>
+              <EditButton
+                data-act="edit-section"
+                data-section="identity"
+                label="Modifier l'identité"
+                onClick={() => openForm('identity')}
+              />
             </div>
             <div className="panel-body">
               <div className="cats-identity">
@@ -553,6 +617,12 @@ function CatsCharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">❖</span> Personnalité
               </div>
+              <EditButton
+                data-act="edit-section"
+                data-section="personality"
+                label="Modifier la personnalité"
+                onClick={() => openForm('personality')}
+              />
             </div>
             <div className="panel-body">
               <CatsPersonality character={character} />
@@ -577,7 +647,8 @@ function CatsCharacterDetail({ id }) {
       {formOpen ? (
         <CatsCharacterForm
           character={character}
-          onClose={() => setFormOpen(false)}
+          focusSection={editSection}
+          onClose={closeForm}
           onSaved={() => refreshChrome()}
           onDeleted={() => refreshChrome()}
         />

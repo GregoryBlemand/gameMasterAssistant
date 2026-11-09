@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Modal } from '../components/Modal.jsx';
 import { useConfirm } from '../components/DialogProvider.jsx';
@@ -315,7 +315,7 @@ const REPEATERS = {
   equipment: { label: 'Équipement', row: EquipmentRow, items: (character) => character.equipment }
 };
 
-export function CharacterForm({ character = null, onClose, onSaved, onDeleted }) {
+export function CharacterForm({ character = null, focusSection = null, onClose, onSaved, onDeleted }) {
   const { api, campaignId, navigate, refreshChrome, isGameMaster } = useApp();
   const confirm = useConfirm();
   const toast = useToast();
@@ -326,6 +326,29 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
   const [repeaters, setRepeaters] = useState(() =>
     Object.fromEntries(Object.entries(REPEATERS).map(([name, def]) => [name, withKeys(def.items(model))]))
   );
+
+  useEffect(() => {
+    if (!focusSection) return undefined;
+    const section = formRef.current?.querySelector(`[data-form-section="${focusSection}"]`);
+    if (!section) return undefined;
+
+    // Laisse la modale s'ouvrir et se positionner avant de défiler vers la section demandée.
+    const scrollTimer = window.setTimeout(() => {
+      section.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      section.classList.add('form-section-focus');
+      const target = section.querySelector(
+        'input:not([type="hidden"]):not([type="checkbox"]), select, textarea, button'
+      );
+      target?.focus({ preventScroll: true });
+    }, 80);
+    const highlightTimer = window.setTimeout(() => section.classList.remove('form-section-focus'), 1800);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(highlightTimer);
+      section.classList.remove('form-section-focus');
+    };
+  }, [focusSection]);
 
   const addRow = (name) => {
     flushSync(() => {
@@ -420,7 +443,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           save();
         }}
       >
-        <div className="form-section">
+        <div className="form-section" data-form-section="identity">
           <div className="form-section-title">Identité</div>
           <div className="form-grid">
             <div className="field span-2">
@@ -477,7 +500,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="abilities">
           <div className="form-section-title">Caractéristiques</div>
           <div className="form-grid cols-3">
             {ABILITIES.map((ability) => (
@@ -496,7 +519,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="combat">
           <div className="form-section-title">Combat &amp; vitalité</div>
           <div className="form-grid cols-3">
             {[
@@ -524,7 +547,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="saves">
           <div className="form-section-title">Jets de sauvegarde maîtrisés</div>
           <div className="save-grid">
             {ABILITIES.map((ability) => (
@@ -536,7 +559,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="skills">
           <div className="form-section-title">Compétences</div>
           <div className="skill-form-grid">
             {SKILLS.map((skill) => {
@@ -561,7 +584,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
         {Object.entries(REPEATERS).map(([name, def]) => {
           const Row = def.row;
           return (
-            <div className="form-section" key={name}>
+            <div className="form-section" data-form-section={name} key={name}>
               <div className="form-section-title">
                 {def.label}{' '}
                 <button className="btn btn-ghost btn-sm" type="button" data-add={name} onClick={() => addRow(name)}>
@@ -577,7 +600,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           );
         })}
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="slots">
           <div className="form-section-title">Emplacements de sorts</div>
           <div className="slot-form-grid">
             {Array.from({ length: 9 }, (_, index) => index + 1).map((level) => {
@@ -610,7 +633,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           </p>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="currency">
           <div className="form-section-title">Bourse</div>
           <div className="form-grid cols-3" style={{ gridTemplateColumns: 'repeat(5,1fr)' }}>
             {COINS.map((coin) => (
@@ -622,7 +645,7 @@ export function CharacterForm({ character = null, onClose, onSaved, onDeleted })
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="personality">
           <div className="form-section-title">État &amp; personnalité</div>
           <div className="field">
             <label htmlFor="f-conditions">Conditions / états (séparés par des virgules)</label>

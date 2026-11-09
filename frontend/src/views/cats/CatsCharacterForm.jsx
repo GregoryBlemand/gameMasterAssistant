@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Modal } from '../../components/Modal.jsx';
 import { useConfirm } from '../../components/DialogProvider.jsx';
@@ -113,7 +113,7 @@ export function blankCatsCharacter() {
   };
 }
 
-export function CatsCharacterForm({ character = null, onClose, onSaved, onDeleted }) {
+export function CatsCharacterForm({ character = null, focusSection = null, onClose, onSaved, onDeleted }) {
   const { api, campaignId, navigate, refreshChrome, isGameMaster } = useApp();
   const confirm = useConfirm();
   const toast = useToast();
@@ -125,6 +125,29 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
   const [spells, setSpells] = useState(() => withKeys(data.spells));
   const [equipment, setEquipment] = useState(() => withKeys(data.equipment));
   const selectedTalents = new Set(Array.isArray(data.talents) ? data.talents : []);
+
+  useEffect(() => {
+    if (!focusSection) return undefined;
+    const section = formRef.current?.querySelector(`[data-form-section="${focusSection}"]`);
+    if (!section) return undefined;
+
+    // Laisse la modale s'ouvrir et se positionner avant de défiler vers la section demandée.
+    const scrollTimer = window.setTimeout(() => {
+      section.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      section.classList.add('form-section-focus');
+      const target = section.querySelector(
+        'input:not([type="hidden"]):not([type="checkbox"]), select, textarea, button'
+      );
+      target?.focus({ preventScroll: true });
+    }, 80);
+    const highlightTimer = window.setTimeout(() => section.classList.remove('form-section-focus'), 1800);
+
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(highlightTimer);
+      section.classList.remove('form-section-focus');
+    };
+  }, [focusSection]);
 
   const addRow = (name) => {
     flushSync(() => {
@@ -285,7 +308,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
           save();
         }}
       >
-        <div className="form-section">
+        <div className="form-section" data-form-section="identity">
           <div className="form-section-title">Identité</div>
           <div className="form-grid">
             <div className="field span-2">
@@ -326,7 +349,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="qualities">
           <div className="form-section-title">Qualités</div>
           <div className="form-grid cols-3">
             {CATS_QUALITIES.map((quality) => (
@@ -346,7 +369,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="points">
           <div className="form-section-title">Cœurs &amp; amitié</div>
           <div className="form-grid">
             <div className="field">
@@ -369,7 +392,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="talents">
           <div className="form-section-title">Talents</div>
           <div className="talent-picker" data-talents>
             {CATS_TALENTS.map((talent) => (
@@ -381,7 +404,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
           </div>
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="spells">
           <div className="form-section-title">
             Sorts de miagie
             <button className="btn btn-ghost btn-sm" type="button" data-add="spells" onClick={() => addRow('spells')}>
@@ -396,7 +419,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
           {!spells.length ? <p className="muted tiny">Aucun sort. La miagie s’apprend au fil des aventures.</p> : null}
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="equipment">
           <div className="form-section-title">
             Objets importants
             <button className="btn btn-ghost btn-sm" type="button" data-add="equipment" onClick={() => addRow('equipment')}>
@@ -411,7 +434,7 @@ export function CatsCharacterForm({ character = null, onClose, onSaved, onDelete
           {!equipment.length ? <p className="muted tiny">Aucun objet important pour l’instant.</p> : null}
         </div>
 
-        <div className="form-section">
+        <div className="form-section" data-form-section="personality">
           <div className="form-section-title">Personnalité &amp; notes</div>
           <div className="form-grid">
             {[

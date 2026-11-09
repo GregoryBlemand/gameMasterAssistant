@@ -282,6 +282,18 @@ code {
   cursor: pointer;
 }
 .icon-btn:hover { background: var(--panel-3); }
+.icon-btn-sm { width: 30px; height: 30px; font-size: 14px; border-radius: 8px; }
+.edit-btn { flex: none; }
+.edit-btn-primary {
+  width: 38px;
+  height: 38px;
+  color: #1a140b;
+  border-color: transparent;
+  background: linear-gradient(145deg, var(--gold-strong), #c99a3f);
+  box-shadow: 0 8px 20px -12px rgba(240, 201, 106, 0.8);
+}
+.edit-btn-primary:hover { background: linear-gradient(145deg, #ffd97e, #d5a646); border-color: transparent; }
+.panel-head .icon-btn-sm { flex: none; }
 
 /* ------------------------------------------------------------------- Forms */
 
@@ -326,6 +338,21 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .form-grid .span-2 { grid-column: span 2; }
 .form-section { margin: 22px 0 10px; padding-top: 16px; border-top: 1px solid var(--border-soft); }
 .form-section:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+.form-section-focus {
+  border-radius: 10px;
+  animation: form-section-focus 1.6s ease-out;
+}
+@keyframes form-section-focus {
+  0%,
+  40% {
+    background: rgba(217, 178, 94, 0.14);
+    box-shadow: 0 0 0 1px rgba(217, 178, 94, 0.55);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
 .form-section-title {
   font-family: var(--font-display);
   font-size: 16px;
@@ -590,6 +617,15 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   box-shadow: 0 20px 40px -24px rgba(0, 0, 0, 1);
 }
 .char-card-head { display: flex; align-items: center; gap: 13px; }
+.char-card.has-edit .char-card-head { padding-right: 36px; }
+.char-card-edit {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  background: rgba(20, 17, 13, 0.88);
+}
+.char-card-edit:hover { background: var(--panel-3); }
 .char-card-head .avatar { width: 48px; height: 48px; font-size: 18px; }
 .char-card-head h3 { font-size: 19px; }
 .char-card-head p { margin: 1px 0 0; font-size: 12.5px; color: var(--muted); }
@@ -1300,7 +1336,7 @@ details > summary::-webkit-details-marker { color: var(--gold); }
 }
 
 @media print {
-  .sidebar, .topbar, .scrim, .toast-root, .modal-backdrop { display: none !important; }
+  .sidebar, .topbar, .scrim, .toast-root, .modal-backdrop, .edit-btn { display: none !important; }
   .app { display: block; }
   .view { padding: 0; max-width: none; }
   body { background: #fff; color: #111; }

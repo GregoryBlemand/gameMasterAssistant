@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/app-context.js';
 import { HpBar } from '../components/HpBar.jsx';
+import { EditButton } from '../components/EditButton.jsx';
 import { CharacterForm } from './CharacterForm.jsx';
 import { CatsCharactersView } from './cats/CatsCharactersView.jsx';
 import { PlayerSpace } from './PlayerSpace.jsx';
@@ -21,7 +22,7 @@ export function CharactersView({ params = [] }) {
 }
 
 function CharacterList() {
-  const { api, campaignId, campaign, navigate, refreshKey, setHeader, refreshChrome } = useApp();
+  const { api, campaignId, campaign, navigate, refreshKey, setHeader, refreshChrome, refresh } = useApp();
   const [characters, setCharacters] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -64,6 +65,17 @@ function CharacterList() {
   const openForm = () => {
     setEditing(null);
     setFormOpen(true);
+  };
+
+  const openEdit = (character, event) => {
+    event?.stopPropagation();
+    setEditing(character);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditing(null);
   };
 
   if (error) {
@@ -111,11 +123,17 @@ function CharacterList() {
             return (
               <article
                 key={character.id}
-                className="char-card"
+                className="char-card has-edit"
                 data-char={character.id}
                 style={{ '--char-color': character.color || '#d9b25e' }}
                 onClick={() => navigate(`characters/${character.id}`)}
               >
+                <EditButton
+                  className="char-card-edit"
+                  data-act="edit-character"
+                  label={`Modifier la fiche de ${character.name}`}
+                  onClick={(event) => openEdit(character, event)}
+                />
                 <div className="char-card-head">
                   <div className="avatar" style={{ background: character.color || '#d9b25e' }}>
                     {initials(character.name)}
@@ -167,8 +185,11 @@ function CharacterList() {
       {formOpen ? (
         <CharacterForm
           character={editing}
-          onClose={() => setFormOpen(false)}
-          onSaved={() => refreshChrome()}
+          onClose={closeForm}
+          onSaved={() => {
+            refreshChrome();
+            refresh();
+          }}
         />
       ) : null}
     </>
@@ -181,7 +202,18 @@ function CharacterDetail({ id }) {
   const [character, setCharacter] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [editSection, setEditSection] = useState(null);
   const [proposeOpen, setProposeOpen] = useState(false);
+
+  const openForm = (section = null) => {
+    setEditSection(section);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setEditSection(null);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -207,9 +239,13 @@ function CharacterDetail({ id }) {
                   ✉ Proposer
                 </button>
               ) : null}
-              <button className="btn btn-primary" data-act="edit" type="button" onClick={() => setFormOpen(true)}>
-                ✎ Modifier
-              </button>
+              <EditButton
+                size="md"
+                className="edit-btn-primary"
+                data-act="edit"
+                label="Modifier la fiche"
+                onClick={() => openForm()}
+              />
             </>
           )
         });
@@ -445,6 +481,12 @@ function CharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">⚔</span> Attaques
               </div>
+              <EditButton
+                data-act="edit-section"
+                data-section="attacks"
+                label="Modifier les attaques"
+                onClick={() => openForm('attacks')}
+              />
             </div>
             <div className="panel-body">
               <Attacks character={c} pb={pb} />
@@ -456,6 +498,12 @@ function CharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">🎒</span> Équipement
               </div>
+              <EditButton
+                data-act="edit-section"
+                data-section="equipment"
+                label="Modifier l'équipement"
+                onClick={() => openForm('equipment')}
+              />
             </div>
             <div className="panel-body">
               <Equipment character={c} />
@@ -469,19 +517,38 @@ function CharacterDetail({ id }) {
               <div className="panel-title">
                 <span className="dot">✦</span> Capacités &amp; traits
               </div>
+              <EditButton
+                data-act="edit-section"
+                data-section="features"
+                label="Modifier les capacités et traits"
+                onClick={() => openForm('features')}
+              />
             </div>
             <div className="panel-body">
               <Features character={c} isGameMaster={isGameMaster} onUse={setAbilityUsed} />
             </div>
           </section>
 
-          <SpellsPanel character={c} pb={pb} onSlot={patchSlot} isGameMaster={isGameMaster} onUse={setAbilityUsed} />
+          <SpellsPanel
+            character={c}
+            pb={pb}
+            onSlot={patchSlot}
+            isGameMaster={isGameMaster}
+            onUse={setAbilityUsed}
+            onEdit={() => openForm('spells')}
+          />
 
           <section className="panel sheet-section">
             <div className="panel-head">
               <div className="panel-title">
                 <span className="dot">❖</span> Personnalité
               </div>
+              <EditButton
+                data-act="edit-section"
+                data-section="personality"
+                label="Modifier la personnalité"
+                onClick={() => openForm('personality')}
+              />
             </div>
             <div className="panel-body">
               <Personality character={c} />
@@ -506,7 +573,8 @@ function CharacterDetail({ id }) {
       {formOpen ? (
         <CharacterForm
           character={c}
-          onClose={() => setFormOpen(false)}
+          focusSection={editSection}
+          onClose={closeForm}
           onSaved={() => refreshChrome()}
           onDeleted={() => refreshChrome()}
         />
@@ -648,7 +716,7 @@ function Features({ character, isGameMaster, onUse }) {
   ));
 }
 
-function SpellsPanel({ character, pb, onSlot, isGameMaster, onUse }) {
+function SpellsPanel({ character, pb, onSlot, isGameMaster, onUse, onEdit }) {
   const spells = character.spells || [];
   const slots = character.spell_slots || {};
   const slotLevels = Object.keys(slots)
@@ -679,11 +747,19 @@ function SpellsPanel({ character, pb, onSlot, isGameMaster, onUse }) {
         <div className="panel-title">
           <span className="dot">✨</span> Sorts
         </div>
-        {ability ? (
-          <span className="pill">
-            DD {dc} · Attaque {fmtMod(atk)} ({ability.short})
-          </span>
-        ) : null}
+        <div className="row gap-sm wrap">
+          {ability ? (
+            <span className="pill">
+              DD {dc} · Attaque {fmtMod(atk)} ({ability.short})
+            </span>
+          ) : null}
+          <EditButton
+            data-act="edit-section"
+            data-section="spells"
+            label="Modifier les sorts"
+            onClick={onEdit}
+          />
+        </div>
       </div>
       <div className="panel-body">
         {slotLevels.length ? (
