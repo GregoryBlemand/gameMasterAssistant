@@ -3,7 +3,20 @@ import { useApp } from '../../lib/app-context.js';
 import { initials } from '../../lib/utils.js';
 import { HpBar } from '../../components/HpBar.jsx';
 import { EditButton } from '../../components/EditButton.jsx';
+import { InlinePanel } from '../../components/InlinePanel.jsx';
 import { GmNotesPanel } from '../../components/GmNotesPanel.jsx';
+import { PlayerNotesPanel } from '../../components/PlayerNotesPanel.jsx';
+import { useConfirm } from '../../components/DialogProvider.jsx';
+import { useToast } from '../../components/ToastProvider.jsx';
+import {
+  CatsEquipmentEditor,
+  CatsIdentityEditor,
+  CatsPersonalityEditor,
+  CatsPointsEditor,
+  CatsQualitiesEditor,
+  CatsSpellsEditor,
+  CatsTalentsEditor
+} from './CatsSectionEditors.jsx';
 import { CatsCharacterForm } from './CatsCharacterForm.jsx';
 import { ProposeModal } from '../../components/ProposeModal.jsx';
 import {
@@ -16,7 +29,7 @@ import {
 } from '../../systems/cats.js';
 
 export function CatsCharactersView({ params = [] }) {
-  if (params[0]) return <CatsCharacterDetail id={params[0]} />;
+  if (params[0]) return <CatsCharacterDetail id={params[0]} initialSection={params[1]} />;
   return <CatsCharacterList />;
 }
 
@@ -25,7 +38,6 @@ function CatsCharacterList() {
   const [characters, setCharacters] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,10 +55,7 @@ function CatsCharacterList() {
               className="btn btn-primary"
               data-act="new"
               type="button"
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
+              onClick={() => setFormOpen(true)}
             >
               ＋ Nouveau chaton
             </button>
@@ -62,19 +71,12 @@ function CatsCharacterList() {
   }, [api, campaign?.title, campaignId, refreshKey, setHeader]);
 
   const openForm = () => {
-    setEditing(null);
     setFormOpen(true);
   };
 
   const openEdit = (character, event) => {
     event?.stopPropagation();
-    setEditing(character);
-    setFormOpen(true);
-  };
-
-  const closeForm = () => {
-    setFormOpen(false);
-    setEditing(null);
+    navigate(`characters/${character.id}/identity`);
   };
 
   if (error) {
@@ -188,8 +190,8 @@ function CatsCharacterList() {
       )}
       {formOpen ? (
         <CatsCharacterForm
-          character={editing}
-          onClose={closeForm}
+          character={null}
+          onClose={() => setFormOpen(false)}
           onSaved={() => {
             refreshChrome();
             refresh();
@@ -200,23 +202,64 @@ function CatsCharacterList() {
   );
 }
 
-function CatsCharacterDetail({ id }) {
+function CatsCharacterDetail({ id, initialSection = null }) {
   const { api, navigate, refreshKey, setHeader, refreshChrome, isGameMaster, refresh } = useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
   const [character, setCharacter] = useState(null);
   const [error, setError] = useState(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editSection, setEditSection] = useState(null);
+  const [editingSection, setEditingSection] = useState(isGameMaster ? initialSection || null : null);
+  const [savingSection, setSavingSection] = useState(false);
   const [proposeOpen, setProposeOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const openForm = (section = null) => {
-    setEditSection(section);
-    setFormOpen(true);
+  useEffect(() => {
+    if (!isGameMaster) setEditingSection(null);
+  }, [isGameMaster]);
+
+  const startEdit = (section) => {
+    if (!isGameMaster) return;
+    setEditingSection(section);
   };
 
-  const closeForm = () => {
-    setFormOpen(false);
-    setEditSection(null);
+  const cancelEdit = () => {
+    if (savingSection) return;
+    setEditingSection(null);
+  };
+
+  const saveSection = async (payload) => {
+    if (!isGameMaster || !character || savingSection) return;
+    setSavingSection(true);
+    try {
+      const saved = await api.updateCharacter(character.id, payload);
+      setCharacter(saved);
+      setEditingSection(null);
+      await refreshChrome();
+      refresh();
+      toast('Fiche mise à jour.');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setSavingSection(false);
+    }
+  };
+
+  const removeCharacter = async (characterId, name) => {
+    const ok = await confirm({
+      title: 'Supprimer le chaton',
+      message: `Supprimer définitivement « ${name} » ?`,
+      confirmLabel: 'Supprimer',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.deleteCharacter(characterId);
+      await refreshChrome();
+      toast('Chaton supprimé.');
+      navigate('characters');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
 
   useEffect(() => {
@@ -244,13 +287,16 @@ function CatsCharacterDetail({ id }) {
                   ✉ Proposer
                 </button>
               ) : null}
-              <EditButton
-                size="md"
-                className="edit-btn-primary"
-                data-act="edit"
-                label="Modifier la fiche"
-                onClick={() => openForm()}
-              />
+              {isGameMaster ? (
+                <button
+                  className="btn btn-ghost"
+                  data-act="delete-character"
+                  type="button"
+                  onClick={() => removeCharacter(data.id, data.name)}
+                >
+                  🗑 Supprimer
+                </button>
+              ) : null}
             </>
           )
         });
@@ -330,6 +376,14 @@ function CatsCharacterDetail({ id }) {
             <h2>{character.name}</h2>
             <span className="pill gold">🐾 Chaton</span>
             <span className="pill purple">{data.experience || 0} XP</span>
+            {isGameMaster && editingSection !== 'identity' ? (
+              <EditButton
+                data-act="edit-section"
+                data-section="identity"
+                label="Modifier l'identité"
+                onClick={() => startEdit('identity')}
+              />
+            ) : null}
           </div>
           <div className="sub">
             {[data.childhood, character.player_name ? `Joueur : ${character.player_name}` : ''].filter(Boolean).join(' · ') ||
@@ -349,15 +403,41 @@ function CatsCharacterDetail({ id }) {
         </div>
       </section>
 
-      <section className="abilities-row">
-        {CATS_QUALITIES.map((quality) => (
-          <div className="ability-box cats-quality-box" key={quality.key}>
-            <div className="name">{quality.label}</div>
-            <div className="score">{data[quality.key]}</div>
-            <div className="mod">3d6 ≤ {data[quality.key]}</div>
-          </div>
-        ))}
-      </section>
+      {isGameMaster && editingSection === 'qualities' ? (
+        <InlinePanel
+          section="qualities"
+          title="Qualités"
+          icon="◈"
+          editing
+          edit={
+            <CatsQualitiesEditor
+              character={character}
+              onSave={saveSection}
+              onCancel={cancelEdit}
+              saving={savingSection}
+            />
+          }
+        />
+      ) : (
+        <section className="abilities-row sheet-strip">
+          {CATS_QUALITIES.map((quality) => (
+            <div className="ability-box cats-quality-box" key={quality.key}>
+              <div className="name">{quality.label}</div>
+              <div className="score">{data[quality.key]}</div>
+              <div className="mod">3d6 ≤ {data[quality.key]}</div>
+            </div>
+          ))}
+          {isGameMaster ? (
+            <EditButton
+              className="strip-edit"
+              data-act="edit-section"
+              data-section="qualities"
+              label="Modifier les qualités"
+              onClick={() => startEdit('qualities')}
+            />
+          ) : null}
+        </section>
+      )}
 
       <section className="combat-strip">
         <div className="combat-box">
@@ -386,72 +466,90 @@ function CatsCharacterDetail({ id }) {
         </div>
       </section>
 
-      <section className="hp-panel mb-2 cats-points-panel">
-        <div className="cats-point-row">
-          <div className="cats-point-block">
-            <div className="cats-point-head">
-              <span>❤ Points de cœur</span>
-              <b>
-                {data.heart_current} / {heartMax}
-              </b>
+      {isGameMaster && editingSection === 'points' ? (
+        <InlinePanel
+          section="points"
+          title="Cœurs & amitié"
+          icon="❤"
+          editing
+          edit={
+            <CatsPointsEditor
+              character={character}
+              onSave={saveSection}
+              onCancel={cancelEdit}
+              saving={savingSection}
+            />
+          }
+        />
+      ) : (
+        <section className="hp-panel mb-2 cats-points-panel sheet-strip">
+          {isGameMaster ? (
+            <EditButton
+              className="strip-edit"
+              data-act="edit-section"
+              data-section="points"
+              label="Modifier les cœurs et l’amitié"
+              onClick={() => startEdit('points')}
+            />
+          ) : null}
+          <div className="cats-point-row">
+            <div className="cats-point-block">
+              <div className="cats-point-head">
+                <span>❤ Points de cœur</span>
+                <b>
+                  {data.heart_current} / {heartMax}
+                </b>
+              </div>
+              <HpBar current={data.heart_current} max={heartMax} large />
+              <div className="cats-point-controls">
+                <button className="btn btn-ghost btn-sm" type="button" onClick={() => setHeart(data.heart_current - 1)}>
+                  −1
+                </button>
+                <button className="btn btn-ghost btn-sm" type="button" onClick={() => setHeart(data.heart_current + 1)}>
+                  +1
+                </button>
+              </div>
             </div>
-            <HpBar current={data.heart_current} max={heartMax} large />
-            <div className="cats-point-controls">
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => setHeart(data.heart_current - 1)}>
-                −1
-              </button>
-              <button className="btn btn-ghost btn-sm" type="button" onClick={() => setHeart(data.heart_current + 1)}>
-                +1
-              </button>
+            <div className="cats-point-block">
+              <div className="cats-point-head">
+                <span>🤝 Points d’amitié</span>
+                <b>
+                  {data.friendship_current} / {friendshipMax}
+                </b>
+              </div>
+              <HpBar current={data.friendship_current} max={friendshipMax} large />
+              <div className="cats-point-controls">
+                <button
+                  className="btn btn-ghost btn-sm"
+                  type="button"
+                  onClick={() => setFriendship(data.friendship_current - 1)}
+                >
+                  −1
+                </button>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  type="button"
+                  onClick={() => setFriendship(data.friendship_current + 1)}
+                >
+                  +1
+                </button>
+              </div>
             </div>
           </div>
-          <div className="cats-point-block">
-            <div className="cats-point-head">
-              <span>🤝 Points d’amitié</span>
-              <b>
-                {data.friendship_current} / {friendshipMax}
-              </b>
-            </div>
-            <HpBar current={data.friendship_current} max={friendshipMax} large />
-            <div className="cats-point-controls">
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                onClick={() => setFriendship(data.friendship_current - 1)}
-              >
-                −1
-              </button>
-              <button
-                className="btn btn-ghost btn-sm"
-                type="button"
-                onClick={() => setFriendship(data.friendship_current + 1)}
-              >
-                +1
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <div className="sheet-columns">
         <div>
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">✦</span> Talents
-              </div>
-              <div className="row gap-sm">
-                <span className="pill">{talents.length}</span>
-                <EditButton
-                  data-act="edit-section"
-                  data-section="talents"
-                  label="Modifier les talents"
-                  onClick={() => openForm('talents')}
-                />
-              </div>
-            </div>
-            <div className="panel-body">
-              {talents.length ? (
+          <InlinePanel
+            section="talents"
+            title="Talents"
+            icon="✦"
+            editing={isGameMaster && editingSection === 'talents'}
+            onEdit={isGameMaster ? () => startEdit('talents') : undefined}
+            aside={<span className="pill">{talents.length}</span>}
+            view={
+              talents.length ? (
                 <div className="cats-talent-list">
                   {talents.map((talent) => (
                     <span className="pill cats-talent" key={talent}>
@@ -463,31 +561,33 @@ function CatsCharacterDetail({ id }) {
                 <p className="muted small" style={{ margin: 0 }}>
                   Aucun talent enregistré.
                 </p>
-              )}
-            </div>
-          </section>
+              )
+            }
+            edit={
+              <CatsTalentsEditor
+                character={character}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
+              />
+            }
+          />
 
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">✨</span> Sorts de miagie
-              </div>
-              <div className="row gap-sm wrap">
-                <span className="muted tiny">
-                  {isGameMaster
-                    ? 'Cliquez sur Recharger pour rendre un sort disponible.'
-                    : 'Cliquez sur Utiliser pour marquer un sort comme utilisé.'}
-                </span>
-                <EditButton
-                  data-act="edit-section"
-                  data-section="spells"
-                  label="Modifier les sorts de miagie"
-                  onClick={() => openForm('spells')}
-                />
-              </div>
-            </div>
-            <div className="panel-body">
-              {spells.length ? (
+          <InlinePanel
+            section="spells"
+            title="Sorts de miagie"
+            icon="✨"
+            editing={isGameMaster && editingSection === 'spells'}
+            onEdit={isGameMaster ? () => startEdit('spells') : undefined}
+            aside={
+              <span className="muted tiny">
+                {isGameMaster
+                  ? 'Cliquez sur Recharger pour rendre un sort disponible.'
+                  : 'Cliquez sur Utiliser pour marquer un sort comme utilisé.'}
+              </span>
+            }
+            view={
+              spells.length ? (
                 spells.map((spell, index) => (
                   <div className={`feature cats-spell ${spell.used ? 'used' : ''}`} key={`${spell.name}-${index}`}>
                     <div className="feature-head">
@@ -532,24 +632,26 @@ function CatsCharacterDetail({ id }) {
                 <p className="muted small" style={{ margin: 0 }}>
                   Aucun sort de miagie enregistré.
                 </p>
-              )}
-            </div>
-          </section>
-
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">🎒</span> Objets importants
-              </div>
-              <EditButton
-                data-act="edit-section"
-                data-section="equipment"
-                label="Modifier les objets importants"
-                onClick={() => openForm('equipment')}
+              )
+            }
+            edit={
+              <CatsSpellsEditor
+                character={character}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
               />
-            </div>
-            <div className="panel-body">
-              {equipment.length ? (
+            }
+          />
+
+          <InlinePanel
+            section="equipment"
+            title="Objets importants"
+            icon="🎒"
+            editing={isGameMaster && editingSection === 'equipment'}
+            onEdit={isGameMaster ? () => startEdit('equipment') : undefined}
+            view={
+              equipment.length ? (
                 <table className="inventory">
                   <thead>
                     <tr>
@@ -572,77 +674,80 @@ function CatsCharacterDetail({ id }) {
                 <p className="muted small" style={{ margin: 0 }}>
                   Aucun objet important enregistré.
                 </p>
-              )}
-            </div>
-          </section>
+              )
+            }
+            edit={
+              <CatsEquipmentEditor
+                character={character}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
+              />
+            }
+          />
         </div>
 
         <div>
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">❖</span> Identité
-              </div>
-              <EditButton
-                data-act="edit-section"
-                data-section="identity"
-                label="Modifier l'identité"
-                onClick={() => openForm('identity')}
+          <InlinePanel
+            section="identity"
+            title="Identité"
+            icon="❖"
+            editing={isGameMaster && editingSection === 'identity'}
+            onEdit={isGameMaster ? () => startEdit('identity') : undefined}
+            view={
+              <>
+                <div className="cats-identity">
+                  <div>
+                    <span className="tiny muted">Enfance</span>
+                    <strong>{data.childhood || '—'}</strong>
+                  </div>
+                  <div>
+                    <span className="tiny muted">Don</span>
+                    <strong>{data.gift || '—'}</strong>
+                  </div>
+                  <div>
+                    <span className="tiny muted">Trait de caractère</span>
+                    <strong>{data.trait || '—'}</strong>
+                  </div>
+                </div>
+                {Object.keys(CATS_VOIES).length ? (
+                  <p className="muted tiny" style={{ marginTop: 12, marginBottom: 0 }}>
+                    Voies de miagie : {Object.keys(CATS_VOIES).join(', ')}.
+                  </p>
+                ) : null}
+              </>
+            }
+            edit={
+              <CatsIdentityEditor
+                character={character}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
               />
-            </div>
-            <div className="panel-body">
-              <div className="cats-identity">
-                <div>
-                  <span className="tiny muted">Enfance</span>
-                  <strong>{data.childhood || '—'}</strong>
-                </div>
-                <div>
-                  <span className="tiny muted">Don</span>
-                  <strong>{data.gift || '—'}</strong>
-                </div>
-                <div>
-                  <span className="tiny muted">Trait de caractère</span>
-                  <strong>{data.trait || '—'}</strong>
-                </div>
-              </div>
-              {Object.keys(CATS_VOIES).length ? (
-                <p className="muted tiny" style={{ marginTop: 12, marginBottom: 0 }}>
-                  Voies de miagie : {Object.keys(CATS_VOIES).join(', ')}.
-                </p>
-              ) : null}
-            </div>
-          </section>
+            }
+          />
 
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">❖</span> Personnalité
-              </div>
-              <EditButton
-                data-act="edit-section"
-                data-section="personality"
-                label="Modifier la personnalité"
-                onClick={() => openForm('personality')}
+          <InlinePanel
+            section="personality"
+            title="Personnalité"
+            icon="❖"
+            editing={isGameMaster && editingSection === 'personality'}
+            onEdit={isGameMaster ? () => startEdit('personality') : undefined}
+            view={<CatsPersonality character={character} />}
+            edit={
+              <CatsPersonalityEditor
+                character={character}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
               />
-            </div>
-            <div className="panel-body">
-              <CatsPersonality character={character} />
-            </div>
-          </section>
+            }
+          />
 
+          <PlayerNotesPanel character={character} onSaved={setCharacter} />
           <GmNotesPanel character={character} onSaved={setCharacter} />
         </div>
       </div>
-
-      {formOpen ? (
-        <CatsCharacterForm
-          character={character}
-          focusSection={editSection}
-          onClose={closeForm}
-          onSaved={() => refreshChrome()}
-          onDeleted={() => refreshChrome()}
-        />
-      ) : null}
 
       {proposeOpen ? (
         <ProposeModal

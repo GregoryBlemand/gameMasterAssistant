@@ -233,6 +233,15 @@ class Character extends BaseEntity implements CampaignScopedInterface
     #[ApiProperty(security: "object == null or is_granted('CHARACTER_GM_NOTES', object)")]
     private string $notes = '';
 
+    #[ORM\Column(name: 'player_notes', type: 'text', options: ['default' => ''])]
+    #[SerializedName('player_notes')]
+    #[Groups(['character:read', 'character:write'])]
+    #[ApiProperty(
+        security: "object == null or is_granted('CHARACTER_PLAYER_NOTES', object)",
+        securityPostDenormalize: "object == null or is_granted('CHARACTER_PLAYER_NOTES_WRITE', object)"
+    )]
+    private string $playerNotes = '';
+
     #[ORM\Column(type: 'string', length: 9)]
     #[Groups(['character:read', 'character:write'])]
     private string $color = '#c9a227';
@@ -836,6 +845,18 @@ class Character extends BaseEntity implements CampaignScopedInterface
     public function setNotes(?string $notes): self
     {
         $this->notes = $notes ?? '';
+
+        return $this;
+    }
+
+    public function getPlayerNotes(): string
+    {
+        return $this->playerNotes;
+    }
+
+    public function setPlayerNotes(?string $playerNotes): self
+    {
+        $this->playerNotes = $playerNotes ?? '';
 
         return $this;
     }

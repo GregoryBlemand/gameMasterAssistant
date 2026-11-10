@@ -845,16 +845,16 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 
 .prose { white-space: pre-line; color: var(--text-soft); font-size: 13.5px; line-height: 1.65; }
 .prose strong { color: var(--text); }
-.gm-notes-editor { display: flex; flex-direction: column; gap: 10px; }
-.gm-notes-editor textarea { min-height: 140px; }
-.gm-notes-actions {
+.gm-notes-editor, .player-notes-editor { display: flex; flex-direction: column; gap: 10px; }
+.gm-notes-editor textarea, .player-notes-editor textarea { min-height: 140px; }
+.gm-notes-actions, .player-notes-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
 }
-.gm-notes-empty { margin: 0; font-size: 13.5px; line-height: 1.65; }
+.gm-notes-empty, .player-notes-empty { margin: 0; font-size: 13.5px; line-height: 1.65; }
 
 .death-saves { display: flex; gap: 16px; }
 .death-track { display: flex; align-items: center; gap: 5px; }
@@ -1289,6 +1289,30 @@ details > summary::-webkit-details-marker { color: var(--gold); }
 .repeater-add { align-self: flex-start; }
 .repeater-empty { font-size: 12px; color: var(--muted); padding: 6px 2px; }
 
+/* --------------------------------------------------------- Inline editing */
+
+.inline-section-form { display: flex; flex-direction: column; gap: 12px; }
+.inline-section-form > .form-grid { margin-bottom: 0; }
+.inline-section-form > .field { margin-bottom: 0; }
+.inline-section-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.inline-section-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.inline-section-toolbar .inline-section-actions { margin-left: auto; }
+.sheet-strip { position: relative; }
+.strip-edit {
+  position: absolute;
+  top: -12px;
+  right: 0;
+  z-index: 2;
+  background: var(--panel-3);
+  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.8);
+}
+.cats-identity + .muted.tiny { margin-top: 12px; }
+
 /* --------------------------------------------------------------- Responsive */
 
 @media (max-width: 1080px) {
@@ -1347,7 +1371,8 @@ details > summary::-webkit-details-marker { color: var(--gold); }
 
 @media print {
   .sidebar, .topbar, .scrim, .toast-root, .modal-backdrop, .edit-btn,
-  .gm-notes-editor, .gm-notes-actions { display: none !important; }
+  .gm-notes-editor, .gm-notes-actions, .player-notes-editor, .player-notes-actions, .inline-section-actions,
+  .inline-section-toolbar { display: none !important; }
   .app { display: block; }
   .view { padding: 0; max-width: none; }
   body { background: #fff; color: #111; }

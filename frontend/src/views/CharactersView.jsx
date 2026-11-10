@@ -2,7 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/app-context.js';
 import { HpBar } from '../components/HpBar.jsx';
 import { EditButton } from '../components/EditButton.jsx';
+import { InlinePanel } from '../components/InlinePanel.jsx';
 import { GmNotesPanel } from '../components/GmNotesPanel.jsx';
+import { PlayerNotesPanel } from '../components/PlayerNotesPanel.jsx';
+import { useConfirm } from '../components/DialogProvider.jsx';
+import {
+  AbilitiesEditor,
+  AttacksEditor,
+  CombatEditor,
+  EquipmentEditor,
+  FeaturesEditor,
+  IdentityEditor,
+  PersonalityEditor,
+  SavesEditor,
+  SkillsEditor,
+  SpellsEditor
+} from './CharacterSectionEditors.jsx';
 import { CharacterForm } from './CharacterForm.jsx';
 import { CatsCharactersView } from './cats/CatsCharactersView.jsx';
 import { PlayerSpace } from './PlayerSpace.jsx';
@@ -17,7 +32,7 @@ export function CharactersView({ params = [] }) {
     if (!params[0] && !isGameMaster) return <PlayerSpace />;
     return <CatsCharactersView params={params} />;
   }
-  if (params[0]) return <CharacterDetail id={params[0]} />;
+  if (params[0]) return <CharacterDetail id={params[0]} initialSection={params[1]} />;
   if (!isGameMaster) return <PlayerSpace />;
   return <CharacterList />;
 }
@@ -27,7 +42,6 @@ function CharacterList() {
   const [characters, setCharacters] = useState(null);
   const [error, setError] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,10 +59,7 @@ function CharacterList() {
               className="btn btn-primary"
               data-act="new"
               type="button"
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
+              onClick={() => setFormOpen(true)}
             >
               ＋ Nouveau personnage
             </button>
@@ -64,19 +75,12 @@ function CharacterList() {
   }, [api, campaign?.title, campaignId, refreshKey, setHeader]);
 
   const openForm = () => {
-    setEditing(null);
     setFormOpen(true);
   };
 
   const openEdit = (character, event) => {
     event?.stopPropagation();
-    setEditing(character);
-    setFormOpen(true);
-  };
-
-  const closeForm = () => {
-    setFormOpen(false);
-    setEditing(null);
+    navigate(`characters/${character.id}/identity`);
   };
 
   if (error) {
@@ -185,8 +189,8 @@ function CharacterList() {
       )}
       {formOpen ? (
         <CharacterForm
-          character={editing}
-          onClose={closeForm}
+          character={null}
+          onClose={() => setFormOpen(false)}
           onSaved={() => {
             refreshChrome();
             refresh();
@@ -197,23 +201,63 @@ function CharacterList() {
   );
 }
 
-function CharacterDetail({ id }) {
+function CharacterDetail({ id, initialSection = null }) {
   const { api, navigate, refreshKey, setHeader, refreshChrome, isGameMaster, refresh } = useApp();
   const toast = useToast();
+  const confirm = useConfirm();
   const [character, setCharacter] = useState(null);
   const [error, setError] = useState(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [editSection, setEditSection] = useState(null);
+  const [editingSection, setEditingSection] = useState(isGameMaster ? initialSection || null : null);
+  const [savingSection, setSavingSection] = useState(false);
   const [proposeOpen, setProposeOpen] = useState(false);
 
-  const openForm = (section = null) => {
-    setEditSection(section);
-    setFormOpen(true);
+  useEffect(() => {
+    if (!isGameMaster) setEditingSection(null);
+  }, [isGameMaster]);
+
+  const startEdit = (section) => {
+    if (!isGameMaster) return;
+    setEditingSection(section);
   };
 
-  const closeForm = () => {
-    setFormOpen(false);
-    setEditSection(null);
+  const cancelEdit = () => {
+    if (savingSection) return;
+    setEditingSection(null);
+  };
+
+  const saveSection = async (payload) => {
+    if (!isGameMaster || !character || savingSection) return;
+    setSavingSection(true);
+    try {
+      const saved = await api.updateCharacter(character.id, payload);
+      setCharacter(saved);
+      setEditingSection(null);
+      await refreshChrome();
+      refresh();
+      toast('Fiche mise à jour.');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setSavingSection(false);
+    }
+  };
+
+  const removeCharacter = async (characterId, name) => {
+    const ok = await confirm({
+      title: 'Supprimer le personnage',
+      message: `Supprimer définitivement « ${name} » ?`,
+      confirmLabel: 'Supprimer',
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.deleteCharacter(characterId);
+      await refreshChrome();
+      toast('Personnage supprimé.');
+      navigate('characters');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
   };
 
   useEffect(() => {
@@ -240,13 +284,16 @@ function CharacterDetail({ id }) {
                   ✉ Proposer
                 </button>
               ) : null}
-              <EditButton
-                size="md"
-                className="edit-btn-primary"
-                data-act="edit"
-                label="Modifier la fiche"
-                onClick={() => openForm()}
-              />
+              {isGameMaster ? (
+                <button
+                  className="btn btn-ghost"
+                  data-act="delete-character"
+                  type="button"
+                  onClick={() => removeCharacter(data.id, data.name)}
+                >
+                  🗑 Supprimer
+                </button>
+              ) : null}
             </>
           )
         });
@@ -326,6 +373,10 @@ function CharacterDetail({ id }) {
   const initiative = dexMod + Number(c.initiative_bonus || 0);
   const perception = SKILLS.find((skill) => skill.key === 'perception');
   const passivePerception = 10 + skillTotal(c, perception, pb);
+  const spellAbility = ABILITIES.find((item) => item.key === c.spellcasting_ability);
+  const spellMod = spellAbility ? abilityMod(c[spellAbility.key]) : 0;
+  const spellDc = 8 + pb + spellMod;
+  const spellAtk = pb + spellMod;
   const conditions = c.conditions || [];
 
   return (
@@ -338,6 +389,14 @@ function CharacterDetail({ id }) {
           <div className="row wrap gap-sm">
             <h2>{c.name}</h2>
             <span className="pill gold">Niveau {c.level}</span>
+            {isGameMaster && editingSection !== 'identity' ? (
+              <EditButton
+                data-act="edit-section"
+                data-section="identity"
+                label="Modifier l'identité"
+                onClick={() => startEdit('identity')}
+              />
+            ) : null}
           </div>
           <div className="sub">
             {[c.race, c.class, c.subclass, c.background, c.alignment].filter(Boolean).join(' · ') ||
@@ -359,38 +418,107 @@ function CharacterDetail({ id }) {
         </div>
       </section>
 
-      <section className="abilities-row">
-        {ABILITIES.map((ability) => (
-          <div className="ability-box" key={ability.key}>
-            <div className="name">{ability.short}</div>
-            <div className="score">{c[ability.key]}</div>
-            <div className="mod">{fmtMod(abilityMod(c[ability.key]))}</div>
-          </div>
-        ))}
-      </section>
+      {isGameMaster && editingSection === 'identity' ? (
+        <InlinePanel
+          section="identity"
+          title="Identité"
+          icon="❖"
+          editing
+          edit={
+            <IdentityEditor
+              character={c}
+              onSave={saveSection}
+              onCancel={cancelEdit}
+              saving={savingSection}
+            />
+          }
+        />
+      ) : null}
 
-      <section className="combat-strip">
-        <div className="combat-box">
-          <div className="label">Classe d'armure</div>
-          <div className="val">{c.armor_class}</div>
-          <div className="sub">Défense</div>
-        </div>
-        <div className="combat-box">
-          <div className="label">Initiative</div>
-          <div className="val">{fmtMod(initiative)}</div>
-          <div className="sub">DEX {fmtMod(dexMod)}</div>
-        </div>
-        <div className="combat-box">
-          <div className="label">Vitesse</div>
-          <div className="val">{c.speed}</div>
-          <div className="sub">mètres</div>
-        </div>
-        <div className="combat-box">
-          <div className="label">Perception passive</div>
-          <div className="val">{passivePerception}</div>
-          <div className="sub">SAG {fmtMod(abilityMod(c.wis))}</div>
-        </div>
-      </section>
+      {isGameMaster && editingSection === 'abilities' ? (
+        <InlinePanel
+          section="abilities"
+          title="Caractéristiques"
+          icon="◈"
+          editing
+          edit={
+            <AbilitiesEditor
+              character={c}
+              onSave={saveSection}
+              onCancel={cancelEdit}
+              saving={savingSection}
+            />
+          }
+        />
+      ) : (
+        <section className="abilities-row sheet-strip">
+          {ABILITIES.map((ability) => (
+            <div className="ability-box" key={ability.key}>
+              <div className="name">{ability.short}</div>
+              <div className="score">{c[ability.key]}</div>
+              <div className="mod">{fmtMod(abilityMod(c[ability.key]))}</div>
+            </div>
+          ))}
+          {isGameMaster ? (
+            <EditButton
+              className="strip-edit"
+              data-act="edit-section"
+              data-section="abilities"
+              label="Modifier les caractéristiques"
+              onClick={() => startEdit('abilities')}
+            />
+          ) : null}
+        </section>
+      )}
+
+      {isGameMaster && editingSection === 'combat' ? (
+        <InlinePanel
+          section="combat"
+          title="Combat & vitalité"
+          icon="⚔"
+          editing
+          edit={
+            <CombatEditor
+              character={c}
+              onSave={saveSection}
+              onCancel={cancelEdit}
+              saving={savingSection}
+            />
+          }
+        />
+      ) : (
+        <section className="combat-strip sheet-strip">
+          <div className="combat-box">
+            <div className="label">Classe d'armure</div>
+            <div className="val">{c.armor_class}</div>
+            <div className="sub">Défense</div>
+          </div>
+          <div className="combat-box">
+            <div className="label">Initiative</div>
+            <div className="val">{fmtMod(initiative)}</div>
+            <div className="sub">DEX {fmtMod(dexMod)}</div>
+          </div>
+          <div className="combat-box">
+            <div className="label">Vitesse</div>
+            <div className="val">{c.speed}</div>
+            <div className="sub">mètres</div>
+          </div>
+          <div className="combat-box">
+            <div className="label">Perception passive</div>
+            <div className="val">{passivePerception}</div>
+            <div className="sub">SAG {fmtMod(abilityMod(c.wis))}</div>
+          </div>
+          {isGameMaster ? (
+            <EditButton
+              className="strip-edit"
+              data-act="edit-section"
+              data-section="combat"
+              label="Modifier le combat et la vitalité"
+              onClick={() => startEdit('combat')}
+            />
+          ) : null}
+        </section>
+      )}
 
       <section className="hp-panel mb-2">
         <div className="row between wrap">
@@ -429,146 +557,174 @@ function CharacterDetail({ id }) {
 
       <div className="sheet-columns">
         <div>
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">◈</span> Jets de sauvegarde
-              </div>
-            </div>
-            <div className="panel-body tight">
-              {ABILITIES.map((ability) => {
-                const proficient = (c.saving_throw_profs || []).includes(ability.key);
-                const total = abilityMod(c[ability.key]) + (proficient ? pb : 0);
-                return (
-                  <div className="stat-line" key={ability.key}>
-                    <span className="skill-name">
-                      <span className={`prof ${proficient ? 'on' : ''}`} />
-                      {ability.name}
-                      <span className="skill-ability">{ability.short}</span>
-                    </span>
-                    <span className="v">{fmtMod(total)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">◈</span> Compétences
-              </div>
-            </div>
-            <div className="panel-body tight">
-              {SKILLS.map((skill) => {
-                const prof = c.skill_profs?.[skill.key];
-                const ability = ABILITIES.find((item) => item.key === skill.ability);
-                return (
-                  <div className="stat-line" key={skill.key}>
-                    <span className="skill-name">
-                      <span className={`prof ${prof === 'expertise' ? 'expertise' : prof === 'proficient' ? 'on' : ''}`} />
-                      {skill.name}
-                      <span className="skill-ability">{ability?.short || ''}</span>
-                    </span>
-                    <span className="v">{fmtMod(skillTotal(c, skill, pb))}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">⚔</span> Attaques
-              </div>
-              <EditButton
-                data-act="edit-section"
-                data-section="attacks"
-                label="Modifier les attaques"
-                onClick={() => openForm('attacks')}
+          <InlinePanel
+            section="saves"
+            title="Jets de sauvegarde"
+            icon="◈"
+            bodyClassName="tight"
+            editing={isGameMaster && editingSection === 'saves'}
+            onEdit={isGameMaster ? () => startEdit('saves') : undefined}
+            view={ABILITIES.map((ability) => {
+              const proficient = (c.saving_throw_profs || []).includes(ability.key);
+              const total = abilityMod(c[ability.key]) + (proficient ? pb : 0);
+              return (
+                <div className="stat-line" key={ability.key}>
+                  <span className="skill-name">
+                    <span className={`prof ${proficient ? 'on' : ''}`} />
+                    {ability.name}
+                    <span className="skill-ability">{ability.short}</span>
+                  </span>
+                  <span className="v">{fmtMod(total)}</span>
+                </div>
+              );
+            })}
+            edit={
+              <SavesEditor
+                character={c}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
               />
-            </div>
-            <div className="panel-body">
-              <Attacks character={c} pb={pb} />
-            </div>
-          </section>
+            }
+          />
 
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">🎒</span> Équipement
-              </div>
-              <EditButton
-                data-act="edit-section"
-                data-section="equipment"
-                label="Modifier l'équipement"
-                onClick={() => openForm('equipment')}
+          <InlinePanel
+            section="skills"
+            title="Compétences"
+            icon="◈"
+            bodyClassName="tight"
+            editing={isGameMaster && editingSection === 'skills'}
+            onEdit={isGameMaster ? () => startEdit('skills') : undefined}
+            view={SKILLS.map((skill) => {
+              const prof = c.skill_profs?.[skill.key];
+              const ability = ABILITIES.find((item) => item.key === skill.ability);
+              return (
+                <div className="stat-line" key={skill.key}>
+                  <span className="skill-name">
+                    <span className={`prof ${prof === 'expertise' ? 'expertise' : prof === 'proficient' ? 'on' : ''}`} />
+                    {skill.name}
+                    <span className="skill-ability">{ability?.short || ''}</span>
+                  </span>
+                  <span className="v">{fmtMod(skillTotal(c, skill, pb))}</span>
+                </div>
+              );
+            })}
+            edit={
+              <SkillsEditor
+                character={c}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
               />
-            </div>
-            <div className="panel-body">
-              <Equipment character={c} />
-            </div>
-          </section>
+            }
+          />
+
+          <InlinePanel
+            section="attacks"
+            title="Attaques"
+            icon="⚔"
+            editing={isGameMaster && editingSection === 'attacks'}
+            onEdit={isGameMaster ? () => startEdit('attacks') : undefined}
+            view={<Attacks character={c} pb={pb} />}
+            edit={
+              <AttacksEditor
+                character={c}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
+              />
+            }
+          />
+
+          <InlinePanel
+            section="equipment"
+            title="Équipement"
+            icon="🎒"
+            editing={isGameMaster && editingSection === 'equipment'}
+            onEdit={isGameMaster ? () => startEdit('equipment') : undefined}
+            view={<Equipment character={c} />}
+            edit={
+              <EquipmentEditor
+                character={c}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
+              />
+            }
+          />
         </div>
 
         <div>
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">✦</span> Capacités &amp; traits
-              </div>
-              <EditButton
-                data-act="edit-section"
-                data-section="features"
-                label="Modifier les capacités et traits"
-                onClick={() => openForm('features')}
+          <InlinePanel
+            section="features"
+            title="Capacités & traits"
+            icon="✦"
+            editing={isGameMaster && editingSection === 'features'}
+            onEdit={isGameMaster ? () => startEdit('features') : undefined}
+            view={<Features character={c} isGameMaster={isGameMaster} onUse={setAbilityUsed} />}
+            edit={
+              <FeaturesEditor
+                character={c}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
               />
-            </div>
-            <div className="panel-body">
-              <Features character={c} isGameMaster={isGameMaster} onUse={setAbilityUsed} />
-            </div>
-          </section>
-
-          <SpellsPanel
-            character={c}
-            pb={pb}
-            onSlot={patchSlot}
-            isGameMaster={isGameMaster}
-            onUse={setAbilityUsed}
-            onEdit={() => openForm('spells')}
+            }
           />
 
-          <section className="panel sheet-section">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="dot">❖</span> Personnalité
-              </div>
-              <EditButton
-                data-act="edit-section"
-                data-section="personality"
-                label="Modifier la personnalité"
-                onClick={() => openForm('personality')}
+          <InlinePanel
+            section="spells"
+            title="Sorts"
+            icon="✨"
+            editing={isGameMaster && editingSection === 'spells'}
+            onEdit={isGameMaster ? () => startEdit('spells') : undefined}
+            aside={
+              spellAbility ? (
+                <span className="pill">
+                  DD {spellDc} · Attaque {fmtMod(spellAtk)} ({spellAbility.short})
+                </span>
+              ) : null
+            }
+            view={
+              <SpellsPanel
+                character={c}
+                pb={pb}
+                onSlot={patchSlot}
+                isGameMaster={isGameMaster}
+                onUse={setAbilityUsed}
               />
-            </div>
-            <div className="panel-body">
-              <Personality character={c} />
-            </div>
-          </section>
+            }
+            edit={
+              <SpellsEditor
+                character={c}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
+              />
+            }
+          />
 
+          <InlinePanel
+            section="personality"
+            title="Personnalité"
+            icon="❖"
+            editing={isGameMaster && editingSection === 'personality'}
+            onEdit={isGameMaster ? () => startEdit('personality') : undefined}
+            view={<Personality character={c} />}
+            edit={
+              <PersonalityEditor
+                character={c}
+                onSave={saveSection}
+                onCancel={cancelEdit}
+                saving={savingSection}
+              />
+            }
+          />
+
+          <PlayerNotesPanel character={c} onSaved={setCharacter} />
           <GmNotesPanel character={c} onSaved={setCharacter} />
         </div>
       </div>
-
-      {formOpen ? (
-        <CharacterForm
-          character={c}
-          focusSection={editSection}
-          onClose={closeForm}
-          onSaved={() => refreshChrome()}
-          onDeleted={() => refreshChrome()}
-        />
-      ) : null}
 
       {proposeOpen ? (
         <ProposeModal
@@ -706,21 +862,13 @@ function Features({ character, isGameMaster, onUse }) {
   ));
 }
 
-function SpellsPanel({ character, pb, onSlot, isGameMaster, onUse, onEdit }) {
+function SpellsPanel({ character, onSlot, isGameMaster, onUse }) {
   const spells = character.spells || [];
   const slots = character.spell_slots || {};
   const slotLevels = Object.keys(slots)
     .map(Number)
     .filter((level) => level > 0 && Number(slots[level]?.max) > 0)
     .sort((a, b) => a - b);
-
-  if (!spells.length && !slotLevels.length) return null;
-
-  const abilityKey = character.spellcasting_ability;
-  const ability = ABILITIES.find((item) => item.key === abilityKey);
-  const spellMod = abilityKey ? abilityMod(character[abilityKey]) : 0;
-  const dc = 8 + pb + spellMod;
-  const atk = pb + spellMod;
 
   const groups = {};
   spells.forEach((spell, index) => {
@@ -732,98 +880,78 @@ function SpellsPanel({ character, pb, onSlot, isGameMaster, onUse, onEdit }) {
     .sort((a, b) => a - b);
 
   return (
-    <section className="panel sheet-section">
-      <div className="panel-head">
-        <div className="panel-title">
-          <span className="dot">✨</span> Sorts
-        </div>
-        <div className="row gap-sm wrap">
-          {ability ? (
-            <span className="pill">
-              DD {dc} · Attaque {fmtMod(atk)} ({ability.short})
-            </span>
-          ) : null}
-          <EditButton
-            data-act="edit-section"
-            data-section="spells"
-            label="Modifier les sorts"
-            onClick={onEdit}
-          />
-        </div>
-      </div>
-      <div className="panel-body">
-        {slotLevels.length ? (
-          <div className="slot-row mb-2">
-            {slotLevels.map((level) => {
-              const slot = slots[level] || slots[String(level)];
-              const max = Number(slot.max || 0);
-              const used = Number(slot.used || 0);
-              return (
-                <div className="slot" key={level}>
-                  <b>Niv. {level}</b>
-                  <div className="boxes">
-                    {Array.from({ length: max }, (_, index) => (
-                      <span
-                        key={index}
-                        className={`box ${index < used ? 'filled' : ''}`}
-                        data-slot={level}
-                        data-index={index}
-                        title="Cliquer pour cocher / décocher"
-                        onClick={() => onSlot(level, index)}
-                      />
-                    ))}
-                  </div>
-                  <div className="nums">
-                    {used}/{max}
-                  </div>
+    <>
+      {slotLevels.length ? (
+        <div className="slot-row mb-2">
+          {slotLevels.map((level) => {
+            const slot = slots[level] || slots[String(level)];
+            const max = Number(slot.max || 0);
+            const used = Number(slot.used || 0);
+            return (
+              <div className="slot" key={level}>
+                <b>Niv. {level}</b>
+                <div className="boxes">
+                  {Array.from({ length: max }, (_, index) => (
+                    <span
+                      key={index}
+                      className={`box ${index < used ? 'filled' : ''}`}
+                      data-slot={level}
+                      data-index={index}
+                      title="Cliquer pour cocher / décocher"
+                      onClick={() => onSlot(level, index)}
+                    />
+                  ))}
                 </div>
-              );
-            })}
-          </div>
-        ) : null}
-
-        {levels.length ? (
-          levels.map((level) => (
-            <div className="spell-group" key={level}>
-              <div className="spell-group-head">
-                <span>{SPELL_LEVEL_LABEL[level] || `Niveau ${level}`}</span>
-                <span />
+                <div className="nums">
+                  {used}/{max}
+                </div>
               </div>
-              {groups[level].map(({ spell, index }) => (
-                <div className={`spell ${spell.used ? 'used' : ''}`} key={index}>
-                  <div className="spell-head">
-                    <strong>{spell.name}</strong>
-                    <span className="row gap-sm" style={{ alignItems: 'center' }}>
-                      <span className="meta">
-                        {[spell.school, spell.casting_time, spell.range].filter(Boolean).join(' · ')}
-                      </span>
-                      <AbilityUsageButton
-                        kind="spell"
-                        index={index}
-                        used={Boolean(spell.used)}
-                        isGameMaster={isGameMaster}
-                        onUse={onUse}
-                      />
-                    </span>
-                  </div>
-                  {spell.description ? <p>{spell.description}</p> : null}
-                  <div className="spell-tags">
-                    {spell.used ? <span className="pill red">Utilisé — repos nécessaire</span> : null}
-                    {spell.prepared === false ? <span className="pill">Non préparé</span> : null}
-                    {spell.concentration ? <span className="pill blue">Concentration</span> : null}
-                    {spell.ritual ? <span className="pill purple">Rituel</span> : null}
-                    {spell.duration ? <span className="pill">{spell.duration}</span> : null}
-                    {spell.components ? <span className="pill">{spell.components}</span> : null}
-                  </div>
-                </div>
-              ))}
+            );
+          })}
+        </div>
+      ) : null}
+
+      {levels.length ? (
+        levels.map((level) => (
+          <div className="spell-group" key={level}>
+            <div className="spell-group-head">
+              <span>{SPELL_LEVEL_LABEL[level] || `Niveau ${level}`}</span>
+              <span />
             </div>
-          ))
-        ) : (
-          <p className="muted small" style={{ margin: 0 }}>Aucun sort enregistré.</p>
-        )}
-      </div>
-    </section>
+            {groups[level].map(({ spell, index }) => (
+              <div className={`spell ${spell.used ? 'used' : ''}`} key={index}>
+                <div className="spell-head">
+                  <strong>{spell.name}</strong>
+                  <span className="row gap-sm" style={{ alignItems: 'center' }}>
+                    <span className="meta">
+                      {[spell.school, spell.casting_time, spell.range].filter(Boolean).join(' · ')}
+                    </span>
+                    <AbilityUsageButton
+                      kind="spell"
+                      index={index}
+                      used={Boolean(spell.used)}
+                      isGameMaster={isGameMaster}
+                      onUse={onUse}
+                    />
+                  </span>
+                </div>
+                {spell.description ? <p>{spell.description}</p> : null}
+                <div className="spell-tags">
+                  {spell.used ? <span className="pill red">Utilisé — repos nécessaire</span> : null}
+                  {spell.prepared === false ? <span className="pill">Non préparé</span> : null}
+                  {spell.concentration ? <span className="pill blue">Concentration</span> : null}
+                  {spell.ritual ? <span className="pill purple">Rituel</span> : null}
+                  {spell.duration ? <span className="pill">{spell.duration}</span> : null}
+                  {spell.components ? <span className="pill">{spell.components}</span> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))
+      ) : (
+        <p className="muted small" style={{ margin: 0 }}>Aucun sort enregistré.</p>
+      )}
+    </>
   );
 }
 

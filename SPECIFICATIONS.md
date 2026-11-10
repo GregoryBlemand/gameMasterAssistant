@@ -197,6 +197,7 @@ Champs scalaires :
 | `str`, `dex`, `con`, `int`, `wis`, `cha` | integer | `str`, `dex`, `con`, `int`, `wis`, `cha` |
 | `spellcastingAbility` | string(3) | `spellcasting_ability` |
 | `appearance`, `personality`, `ideals`, `bonds`, `flaws`, `backstory`, `notes` | text | mêmes noms |
+| `playerNotes` | text | `player_notes` |
 | `color` | string(9) | `color` |
 | `player` | ManyToOne `User`, nullable | `player` |
 | `proposedTo` | ManyToOne `User`, nullable | `proposed_to` |
@@ -223,14 +224,15 @@ Règles métier :
 
 - `getSystem()` retourne le système de la campagne liée, ou `dnd5e` par défaut.
 - Pour `dnd5e`, les colonnes historiques restent la source de vérité ; `system_data` reste vide.
-- Pour `cats`, les données de fiche vivent dans `system_data` ; les colonnes legacy ne sont pas utilisées (seuls `name`, `player_name`, `color`, `notes` et les textes de personnalité sont partagés).
+- Pour `cats`, les données de fiche vivent dans `system_data` ; les colonnes legacy ne sont pas utilisées (seuls `name`, `player_name`, `color`, `notes`, `player_notes` et les textes de personnalité sont partagés).
 - Les données système sont validées à l'écriture par `GameSystemInterface::validateCharacterData()`.
 - Chaque sort ou capacité peut porter `used` (`true` = utilisé). Le joueur propriétaire de la fiche peut passer l'état à `true` (« Utiliser ») ; seul le MJ propriétaire de la campagne peut le repasser à `false` (« Recharger »). Une tentative de rechargement par un PJ renvoie `403`. Pour D&C, l'état vit dans `system_data.spells[].used`.
 - La initiative affichée est calculée à partir du modificateur de Dextérité ; `initiative_bonus` reste un bonus additionnel (0 par défaut dans les données d'exemple). Pour D&C, l'initiative est un d20 sans modificateur de caractéristique.
 - Les modificateurs de caractéristiques et le bonus d'attaque sont calculés côté client.
 - `setMaxHp()` initialise `current_hp` à la nouvelle valeur si les PV courants n'ont pas été explicitement modifiés lors de la création ou de la mise à jour.
 - Le `player` d'une fiche doit être membre de la campagne (`CampaignMembership`) ; le MJ peut attribuer ou retirer un joueur.
-- Un PJ peut créer et modifier intégralement ses propres fiches, mais ne peut ni changer leur campagne, ni les réassigner à un autre compte, ni les supprimer.
+- Un PJ peut créer ses propres fiches. Dans l'interface, sa fiche est en **lecture seule** à l'exception de la section « Notes du joueur » (`player_notes`) ; il ne peut ni changer la campagne, ni réassigner la fiche, ni la supprimer.
+- `notes` (notes du MJ) n'est lisible que par le MJ propriétaire de la campagne (`CHARACTER_GM_NOTES`). `player_notes` est lisible par le MJ et par le joueur propriétaire (`CHARACTER_PLAYER_NOTES`), mais seul ce dernier peut l'écrire (`CHARACTER_PLAYER_NOTES_WRITE`).
 - Une fiche avec `proposedTo` est visible par le PJ destinataire, qui peut l'accepter (`player` = `proposedTo`, puis `proposedTo` = `null`) ou la refuser (`proposedTo` = `null`).
 - La suppression d'une fiche est réservée au MJ propriétaire de la campagne. Les campagnes et personnages sont filtrés côté serveur selon l'utilisateur authentifié.
 
@@ -406,7 +408,7 @@ Ordres par défaut :
 Règles d'écriture :
 
 - `Campaign` : création par tout utilisateur authentifié (il devient owner) ; modification et suppression par le owner uniquement.
-- `Character` : création par le MJ ou par un PJ pour lui-même ; modification par le MJ ou par le `player` ; suppression par le MJ.
+- `Character` : création par le MJ ou par un PJ pour lui-même ; modification par le MJ ou par le `player` ; suppression par le MJ. L'interface réserve l'édition des sections au MJ ; le PJ ne dispose que de l'édition de `player_notes`.
 - `Npc`, `Scene`, `Quest`, `Note` : MJ propriétaire uniquement.
 - Les changements de `player` ou de `proposedTo` sont réservés au MJ (ou via les endpoints d'acceptation/refus pour le PJ destinataire).
 
@@ -686,12 +688,14 @@ La campagne créée appartient à l'utilisateur (`owner`) et s'ouvre sur son tab
 - une fiche : ouverture directe ;
 - plusieurs fiches : liste « Mes personnages » (personnage principal, familier, compagnon) ;
 - fiche proposée : boutons « Accepter » et « Refuser » ;
-- édition complète de ses fiches (identité, historique et données de jeu), sans pouvoir changer la campagne, réassigner la fiche, modifier les notes du MJ ou la supprimer ;
+- fiche en **lecture seule** : aucune section n'est éditable, à l'exception de « Notes du joueur » (`player_notes`), sans pouvoir changer la campagne, réassigner la fiche, modifier les notes du MJ ou la supprimer ;
 - bouton « Utiliser » sur ses sorts et capacités (l'état « utilisé » est persisté) ; le bouton « Recharger » reste affiché une fois l'élément utilisé, mais il est désactivé et son clic ne déclenche aucune action ; seul le MJ peut recharger.
 
-**Édition d'une fiche** : un bouton d'édition en icône (crayon) dans le bandeau de la fiche ouvre le formulaire complet. Les cartes de la liste des personnages (MJ) exposent le même raccourci. Sur la fiche, chaque section éditable (Attaques, Capacités & traits, Sorts, Équipement et Personnalité pour D&D 5e ; Talents, Sorts de miagie, Objets importants, Identité et Personnalité pour D&C) possède un bouton crayon qui ouvre le formulaire directement positionné et mis en évidence sur la section concernée. Le formulaire permet de modifier l'inventaire, les talents, les capacités, les sorts et les autres données de jeu, dans la limite des droits de l'utilisateur.
+**Édition d'une fiche (MJ)** : la fiche existante s'édite **section par section, directement dans la page**. Chaque panneau éditable (Identité, Caractéristiques, Combat & vitalité, Jets de sauvegarde, Compétences, Attaques, Capacités & traits, Sorts, Équipement et Personnalité pour D&D 5e ; Identité, Qualités, Cœurs & amitié, Talents, Sorts de miagie, Objets importants et Personnalité pour D&C) expose un bouton crayon qui bascule uniquement ce panneau en mode édition, avec les boutons « Annuler » et « Enregistrer ». Une seule section peut être éditée à la fois ; l'enregistrement envoie uniquement les champs de cette section via `PATCH /api/characters/{id}` et rafraîchit le bandeau. Les cartes de la liste des personnages (MJ) exposent un crayon qui ouvre la fiche directement sur l'identité en édition. Le formulaire complet (popin) n'est plus utilisé que pour **créer** un personnage. Pour un PJ, aucun crayon ni éditeur de section n'est rendu : la fiche est en lecture seule, seules les actions de jeu (Utiliser, PV, cœurs et amitié) restent disponibles.
 
 **Notes du MJ** : le MJ peut modifier ses notes directement depuis la fiche, sans ouvrir le formulaire complet. La section reste affichée même lorsque les notes sont vides, avec un bouton crayon pour les créer. L'édition se fait dans un champ multiligne avec les boutons « Annuler » et « Enregistrer » (raccourcis : `Échap` pour annuler, `Ctrl/⌘ + Entrée` pour enregistrer). Les notes restent invisibles et non modifiables pour les joueurs.
+
+**Notes du joueur** : le PJ propriétaire dispose d'une section « Notes du joueur » éditable directement sur sa fiche, avec un champ multiligne et les boutons « Annuler » et « Enregistrer » (mêmes raccourcis). Le MJ voit cette section en lecture seule, mais ne peut pas la modifier. Elle est enregistrée dans `player_notes` ; ses contrôles d'édition sont masqués à l'impression, comme ceux des notes du MJ.
 
 La navigation masque les entrées MJ (tableau de bord, aventure, outils) pour un PJ et n'affiche jamais une campagne où l'utilisateur n'a pas de rôle.
 
@@ -717,9 +721,9 @@ Le rendu dépend du système de la campagne :
 - `frontend/src/views/AuthView.jsx` : connexion et inscription.
 - `frontend/src/views/CampaignsView.jsx` : liste MJ/PJ, assistant de création et suppression.
 - `frontend/src/views/InviteView.jsx` : aperçu public et acceptation d'invitation.
-- `frontend/src/views/` : `DashboardView`, `CharactersView`, `AbilitiesView`, `AdventureView`, `ToolsView` et formulaires de création/édition.
+- `frontend/src/views/` : `DashboardView`, `CharactersView`, `AbilitiesView`, `AdventureView`, `ToolsView`, formulaires de création et éditeurs de sections (`CharacterSectionEditors.jsx`).
 - `frontend/src/views/player/` : espace PJ (liste de fiches, fiche, création, propositions).
-- `frontend/src/views/cats/` : `CatsCharactersView` (liste + fiche complète) et `CatsCharacterForm` (formulaire complet D&C), avec variantes MJ/PJ.
+- `frontend/src/views/cats/` : `CatsCharactersView` (liste + fiche complète), `CatsCharacterForm` (création D&C) et `CatsSectionEditors.jsx` (éditeurs de sections), avec variantes MJ/PJ.
 - `frontend/src/systems/` : registre local (`index.js`), `dnd5e.js`, `cats.js` (qualités, talents, voies, enfances, helpers de calcul des maximums).
 - `frontend/src/components/` : modale, toasts, confirmation, formulaire de campagne, assistant système, modale d'invitation QR, barre de PV, état vide.
 - `frontend/src/lib/api.js` : client HTTP JSON-LD authentifié.
@@ -754,8 +758,9 @@ Identifiants utilisés par les tests et les formulaires :
 - invitations : `#invitation-modal`, `#invite-max-uses`, `#invite-expires-days`, `#invite-qr`, `#invite-link`, `[data-act="copy-invite"]`, `[data-act="revoke-invite"]`, `#invite-accept`, `#invite-refuse` ;
 - espace PJ : `#player-campaigns`, `#player-characters`, `[data-character-id]`, `[data-act="new-player-character"]`, `[data-act="propose-character"]`, `#proposal-actions` ;
 - personnages : `#f-name`, `#f-player`, `#f-hpmax`, `#f-hpcur`, `#f-level`, `#f-dex`, `#f-spell-ability`, `[data-rep]`, `[data-add]` ;
-- édition de fiche : `[data-act="edit"]` (bandeau), `[data-act="edit-character"]` (carte de liste), `[data-act="edit-section"][data-section="..."]` (raccourci de section), `[data-form-section]` (ancre ciblée dans le formulaire) ;
+- édition de fiche : `[data-act="edit-character"]` (carte de liste), `[data-act="edit-section"][data-section="..."]` (crayon de panneau ou de bandeau), `[data-act="save-section"]` (enregistrer une section), `[data-act="cancel-section"]` (annuler une section), `[data-act="delete-character"]` (supprimer la fiche), `[data-form-section]` (ancre de section dans le formulaire de création) ;
 - notes du MJ : `[data-act="edit-notes"]` (ouvrir l'éditeur), `#gm-notes-editor` (champ multiligne), `[data-act="save-notes"]`, `[data-act="cancel-notes"]` ;
+- notes du joueur : `[data-player-notes]` (panneau), `[data-act="edit-player-notes"]` (ouvrir l'éditeur), `#player-notes-editor` (champ multiligne), `[data-act="save-player-notes"]`, `[data-act="cancel-player-notes"]` ;
 - chatons (D&C) : `#cats-character-form`, `#cat-name`, `#cat-childhood`, `#cat-costaud`, `#cat-malin`, `#cat-mignon`, `#cat-heart`, `#cat-friendship`, `[data-talents]`, `[data-rep="spells"]`, `[data-rep="equipment"]`, `#cat-roll`, `#cat-roll-quality`, `#cat-roll-difficulty` ;
 - aventure : `[data-tab]`, `[data-act="new-scene"]`, `[data-act="new-npc"]`, `[data-act="new-quest"]`, `[data-act="new-note"]`, `[data-scene-*]`, `[data-npc-*]`, `[data-quest-*]`, `[data-note-*]` ;
 - outils : `#dice-count`, `#dice-mod`, `[data-die]`, `.dice-total`, `#cat-roll`, `.cats-die`, `#init-party`, `#init-next`, `.init-row`, `.init-row.turn` ;
@@ -771,7 +776,7 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 - **Hachage** : `PasswordHasher` Symfony (Argon2id si disponible, sinon bcrypt). Aucun mot de passe n'est renvoyé par l'API ni journalisé.
 - **Autorisation** : calculée à chaque requête par des voters, jamais figée dans le token.
   - `CampaignVoter` : `VIEW` (owner ou membre), `EDIT`/`DELETE`/`INVITE`/`MANAGE_MEMBERS` (owner uniquement) ;
-  - `CharacterVoter` : `VIEW`/`EDIT` (MJ, `player` ou `proposedTo`), `DELETE`/`PROPOSE` (MJ), `ACCEPT`/`REFUSE` (`proposedTo`) ;
+  - `CharacterVoter` : `VIEW`/`EDIT` (MJ, `player` ou `proposedTo`), `DELETE`/`PROPOSE` (MJ), `ACCEPT`/`REFUSE` (`proposedTo`), `GM_NOTES` (MJ), `PLAYER_NOTES` (MJ ou `player`), `PLAYER_NOTES_WRITE` (`player` uniquement) ;
   - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement réservés au MJ propriétaire.
 - **Filtrage des collections** : assuré côté serveur par Doctrine, pas seulement par l'interface. Un PJ ne peut pas lister les personnages des autres joueurs même en modifiant `campaignId`.
 - **Invitations** : token de 32 octets généré par `random_bytes`, URL-safe, unique, expirant (7 jours par défaut), avec quota `maxUses` (`1` ou `null`) et révocation.
@@ -810,7 +815,7 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `roles.mjs` | listes MJ/PJ, `403` PJ sur dashboard/PNJ/scènes/quêtes/notes, filtrage des personnages |
 | `campaigns.mjs` | assistant système d'abord, création, suppression d'une campagne `active`, refus `403` d'un non-propriétaire |
 | `invite.mjs` | QR usage unique et réutilisable, aperçu public, acceptation idempotente, expiration/révocation, proposition de fiche (accept/refuse) |
-| `player.mjs` | espace PJ, plusieurs fiches, édition complète, impossibilité de réassigner ou supprimer |
+| `player.mjs` | espace PJ, plusieurs fiches, fiche en lecture seule, notes du joueur, impossibilité de réassigner ou supprimer |
 
 Après une modification du frontend, reconstruire le bundle puis relancer les tests :
 
@@ -866,7 +871,7 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 
 17. Un PJ peut créer plusieurs fiches dans une campagne (personnage, familier, compagnon).
 18. Un PJ ne voit que les fiches dont il est `player` et celles qui lui sont `proposedTo`.
-19. Un PJ peut modifier intégralement ses fiches, y compris identité, historique et données de jeu, mais pas les notes du MJ.
+19. Côté interface, la fiche d'un PJ est en lecture seule : aucun crayon ni éditeur de section n'est affiché. Seule la section « Notes du joueur » (`player_notes`) est éditable par le PJ propriétaire ; les notes du MJ restent invisibles. L'API n'autorise l'écriture de `player_notes` que pour le joueur propriétaire.
 20. Un PJ ne peut ni changer la campagne d'une fiche, ni la réassigner à un autre utilisateur, ni changer `proposedTo`.
 21. La suppression d'une fiche reste réservée au MJ.
 22. Accepter une proposition assigne la fiche au PJ ; refuser la libère.

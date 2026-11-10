@@ -40,7 +40,8 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ### Espace joueur (PJ)
 - Liste des campagnes rejointes et de ses fiches par campagne.
 - **Plusieurs fiches** possibles par campagne : personnage principal, familier ou compagnon.
-- **Édition complète** de ses fiches : identité, historique, notes et données de jeu.
+- **Fiche en lecture seule** : le PJ consulte l'ensemble de sa fiche mais ne peut modifier que sa section « Notes du joueur ».
+- Toutes les autres sections (identité, caractéristiques, équipement, données de jeu, notes du MJ…) sont réservées au MJ.
 - Acceptation ou refus d'une fiche proposée par le MJ.
 - Le PJ ne peut ni réassigner une fiche, ni la déplacer vers une autre campagne, ni la supprimer.
 
@@ -60,9 +61,10 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - Emplacements de sorts interactifs (cliquer pour cocher/décocher).
 - Sorts et capacités marquables comme « utilisés » par le joueur ; le bouton « Recharger » reste visible mais désactivé pour lui, tandis que le MJ recharge depuis la fiche.
 - Équipement, bourse, apparence, personnalité, historique et notes du MJ (visibles par le MJ uniquement).
-- **Bouton d'édition en icône** (crayon) sur la fiche et sur les cartes de la liste ; les sections Attaques, Capacités & traits, Sorts, Équipement et Personnalité disposent aussi de leur propre raccourci d'édition.
+- **Édition par section directement sur la fiche (MJ)** : chaque panneau (Identité, Caractéristiques, Combat & vitalité, Jets de sauvegarde, Compétences, Attaques, Capacités, Sorts, Équipement, Personnalité) possède un crayon qui bascule uniquement cette section en édition ; une seule section est modifiable à la fois. Le formulaire complet ne sert plus qu'à la création.
 - **Notes du MJ éditables directement** depuis la fiche, sans passer par le formulaire complet (même quand aucune note n'existe encore).
-- Création, modification, suppression et impression de la fiche.
+- **Notes du joueur** : le PJ propriétaire dispose d'une section éditable dédiée pour ses notes personnelles ; le MJ la consulte en lecture seule.
+- Création via formulaire, édition par section réservée au MJ, suppression et impression de la fiche.
 
 ### Fiches de personnages (Donjons & Chatons)
 - Identité : joueur, enfance, don, trait de caractère, expérience.
@@ -70,9 +72,10 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - **Points de cœur** (maximum = Costaud + Malin) et **points d'amitié** (maximum = Mignon), avec jauges et ajustement rapide.
 - **Talents** (24 talents du jeu) et **sorts de miagie** organisés par voie (Tours, Grand'salles, Ateliers, Champs, Villes, Caravanes), avec difficulté et état « utilisé » ; le joueur utilise un sort, le MJ le recharge.
 - Objets importants, apparence, personnalité, historique et notes du MJ (visibles par le MJ uniquement).
-- **Bouton d'édition en icône** (crayon) sur la fiche et sur les cartes de la liste ; les sections Talents, Sorts de miagie, Objets importants, Identité et Personnalité disposent aussi de leur propre raccourci d'édition.
+- **Édition par section directement sur la fiche (MJ)** : Identité, Qualités, Cœurs & amitié, Talents, Sorts de miagie, Objets importants et Personnalité s'éditent sur place via leur crayon ; une seule section est modifiable à la fois. Le formulaire complet ne sert plus qu'à la création.
 - **Notes du MJ éditables directement** depuis la fiche, sans passer par le formulaire complet (même quand aucune note n'existe encore).
-- Création, modification, suppression et impression de la fiche.
+- **Notes du joueur** : le PJ propriétaire dispose d'une section éditable dédiée pour ses notes personnelles ; le MJ la consulte en lecture seule.
+- Création via formulaire, édition par section réservée au MJ, suppression et impression de la fiche.
 - Les capacités de D&C sont agrégées comme des **talents** et des **sorts de miagie** dans la vue commune.
 
 ### Capacités & sorts (MJ)
@@ -542,7 +545,7 @@ node auth.mjs      # inscription, connexion, /api/me, 401, déconnexion
 node roles.mjs     # espaces MJ/PJ, 403 PJ, filtrage des personnages
 node campaigns.mjs # assistant système, création, suppression d'une campagne active
 node invite.mjs    # QR usage unique/réutilisable, acceptation, propositions
-node player.mjs    # espace PJ, plusieurs fiches, édition complète
+node player.mjs    # espace PJ, plusieurs fiches, fiche en lecture seule + notes du joueur
 ```
 
 > `test.mjs` attend une base ne contenant que la campagne D&D d'exemple. Avant de le rejouer sur une base multi-campagnes, rechargez l'exemple D&D avec `app:seed --dnd --force`, puis ajoutez éventuellement les campagnes D&C avec `app:seed --cats` avant `cats.mjs`. Les suites qui comptent exactement deux campagnes doivent être adaptées à la troisième campagne « La Boîte de découverte ».
