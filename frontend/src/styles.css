@@ -1129,8 +1129,10 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   color: var(--gold);
 }
 .init-row .init-name { flex: 1; min-width: 0; }
+.init-row .init-name-line { display: flex; align-items: center; gap: 6px; }
 .init-row .init-name strong { display: block; font-size: 13.5px; }
 .init-row .init-name span { font-size: 11px; color: var(--muted); }
+.init-row .init-name .init-tag { font-size: 9px; padding: 1px 6px; }
 .init-row .init-hp { display: flex; align-items: center; gap: 5px; }
 .init-row .init-hp input { width: 56px; padding: 4px 6px; text-align: center; font-size: 12px; }
 .init-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 20px; }

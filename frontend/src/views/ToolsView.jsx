@@ -81,6 +81,8 @@ export function ToolsView() {
   useEffect(() => {
     setInitiative(loadInitiative(campaignId));
     setNpcSelection('');
+    // Évite de proposer les PNJ de la campagne précédente le temps du chargement.
+    setNpcs([]);
   }, [campaignId]);
 
   const storageKey = `gamemaster.initiative.${campaignId}`;
@@ -199,14 +201,16 @@ export function ToolsView() {
     }
 
     // PV courants du PNJ, sinon ses PV maximum, sinon 0 (PNJ non combattant).
-    const hpSource = npc.current_hp ?? npc.max_hp ?? 0;
+    const hpSource = npc.current_hp ?? npc.max_hp ?? null;
+    const hpTracked = hpSource !== null && hpSource !== undefined;
     const combatant = {
       id: newId(),
       kind: 'npc',
       npcId: npc.id,
       name: npc.name,
       initiative: 1 + Math.floor(Math.random() * 20),
-      hp: Number(hpSource) || 0,
+      hp: hpTracked ? Number(hpSource) || 0 : 0,
+      hpTracked,
       down: false
     };
     const next = { ...initiative, combatants: [...initiative.combatants, combatant] };
@@ -485,20 +489,46 @@ export function ToolsView() {
                 <div
                   className={`init-row ${combatant.id === initiative.currentId ? 'turn' : ''} ${combatant.down ? 'down' : ''}`}
                   data-id={combatant.id}
+                  data-kind={combatant.kind === 'npc' ? 'npc' : 'character'}
                   key={combatant.id}
                 >
                   <div className="init-val">{combatant.initiative}</div>
                   <div className="init-name">
-                    <strong>{combatant.name}</strong>
+                    <div className="init-name-line">
+                      <strong>{combatant.name}</strong>
+                      {combatant.kind === 'npc' ? (
+                        <span className="pill gold init-tag" data-npc-tag>
+                          PNJ
+                        </span>
+                      ) : null}
+                    </div>
                     <span>
-                      {combatant.down ? 'Hors combat' : `${combatant.hp ?? 0} ${isCats ? '❤' : 'PV'}`}
+                      {combatant.down
+                        ? 'Hors combat'
+                        : combatant.hpTracked === false
+                          ? 'PV non suivis'
+                          : `${combatant.hp ?? 0} ${isCats ? '❤' : 'PV'}`}
                     </span>
                   </div>
                   <div className="init-hp">
-                    <button className="btn btn-ghost btn-sm" data-hp-minus type="button" title="-5 PV" onClick={() => rowAction(combatant, 'hp-minus')}>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      data-hp-minus
+                      type="button"
+                      title="-5 PV"
+                      disabled={combatant.hpTracked === false}
+                      onClick={() => rowAction(combatant, 'hp-minus')}
+                    >
                       −5
                     </button>
-                    <button className="btn btn-ghost btn-sm" data-hp-plus type="button" title="+5 PV" onClick={() => rowAction(combatant, 'hp-plus')}>
+                    <button
+                      className="btn btn-ghost btn-sm"
+                      data-hp-plus
+                      type="button"
+                      title="+5 PV"
+                      disabled={combatant.hpTracked === false}
+                      onClick={() => rowAction(combatant, 'hp-plus')}
+                    >
                       +5
                     </button>
                     <button className="btn btn-ghost btn-sm" data-down type="button" title="Basculer hors combat" onClick={() => rowAction(combatant, 'down')}>

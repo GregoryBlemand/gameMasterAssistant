@@ -1,7 +1,7 @@
 Evolution à prévoir
 - PNJ sélectionnable dans l'écran d'initiative
   - [x] Chargement et sélection : `ToolsView` charge les PNJ de la campagne et affiche un sélecteur ; « + PNJ » ajoute le combattant avec ses PV (`current_hp`, sinon `max_hp`, sinon 0), une initiative aléatoire et la persistance locale.
-  - [ ] Affichage et cas limites : indicateur PNJ sur la ligne, PNJ sans PV, refus des doublons, conservation après rechargement ou changement de campagne.
+  - [x] Affichage et cas limites : indicateur PNJ sur la ligne, PNJ sans PV, refus des doublons, conservation après rechargement ou changement de campagne.
   - [ ] Tests et docs : suite jsdom dédiée (sélection PNJ, PV préremplis, doublon), mise à jour de `SPECIFICATIONS.md` (§6.5, §8.2, §8.3) et du README.
 - Les scores d'initiative sont éditable par le MJ (en cas de lancé de dés réalisés IRL)
 - Fiche D&C pilotée par `character_schema` plutôt que par un formulaire dédié.
