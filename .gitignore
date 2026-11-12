@@ -14,3 +14,7 @@
 .DS_Store
 .idea/
 .vscode/
+
+# Fichiers temporaires d’éditeur
+*.swp
+*.swo

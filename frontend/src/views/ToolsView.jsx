@@ -31,6 +31,8 @@ export function ToolsView() {
   const { api, campaignId, refreshKey, setHeader, toast, system } = useApp();
   const isCats = system?.id === 'cats';
   const [characters, setCharacters] = useState([]);
+  const [npcs, setNpcs] = useState([]);
+  const [npcSelection, setNpcSelection] = useState('');
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [initiative, setInitiative] = useState(() => loadInitiative(campaignId));
@@ -59,8 +61,14 @@ export function ToolsView() {
     let cancelled = false;
     (async () => {
       try {
-        const list = await api.characters(campaignId);
-        if (!cancelled) setCharacters(list);
+        const [characterList, npcList] = await Promise.all([
+          api.characters(campaignId),
+          api.npcs(campaignId)
+        ]);
+        if (!cancelled) {
+          setCharacters(characterList);
+          setNpcs(npcList);
+        }
       } catch (err) {
         if (!cancelled) toast(err.message, 'error');
       }
@@ -72,6 +80,7 @@ export function ToolsView() {
 
   useEffect(() => {
     setInitiative(loadInitiative(campaignId));
+    setNpcSelection('');
   }, [campaignId]);
 
   const storageKey = `gamemaster.initiative.${campaignId}`;
@@ -176,6 +185,34 @@ export function ToolsView() {
       if (!next.currentId) next.currentId = combatant.id;
     }
     applyInitiative(next);
+  };
+
+  const addNpc = () => {
+    const npc = npcs.find((item) => String(item.id) === String(npcSelection));
+    if (!npc) {
+      toast('Sélectionnez un PNJ à ajouter.', 'error');
+      return;
+    }
+    if (initiative.combatants.some((combatant) => combatant.kind === 'npc' && String(combatant.npcId) === String(npc.id))) {
+      toast(`${npc.name} est déjà dans l'initiative.`, 'error');
+      return;
+    }
+
+    // PV courants du PNJ, sinon ses PV maximum, sinon 0 (PNJ non combattant).
+    const hpSource = npc.current_hp ?? npc.max_hp ?? 0;
+    const combatant = {
+      id: newId(),
+      kind: 'npc',
+      npcId: npc.id,
+      name: npc.name,
+      initiative: 1 + Math.floor(Math.random() * 20),
+      hp: Number(hpSource) || 0,
+      down: false
+    };
+    const next = { ...initiative, combatants: [...initiative.combatants, combatant] };
+    if (!next.currentId) next.currentId = combatant.id;
+    applyInitiative(next);
+    setNpcSelection('');
   };
 
   const nextTurn = () => {
@@ -413,6 +450,33 @@ export function ToolsView() {
             <input ref={hpRef} id="init-hp" className="init-num" type="number" placeholder={isCats ? '❤' : 'PV'} min="0" />
             <button className="btn btn-primary" id="init-add" type="button" title="Ajouter (initiative aléatoire si vide)" onClick={handleAdd}>
               ＋
+            </button>
+          </div>
+          <div className="initiative-add npc-add">
+            <select
+              id="init-npc"
+              data-npc-picker
+              value={npcSelection}
+              onChange={(event) => setNpcSelection(event.target.value)}
+            >
+              <option value="">
+                {npcs.length ? '— Choisir un PNJ de la campagne —' : 'Aucun PNJ dans cette campagne'}
+              </option>
+              {npcs.map((npc) => (
+                <option key={npc.id} value={npc.id}>
+                  {npc.name}
+                </option>
+              ))}
+            </select>
+            <button
+              className="btn btn-primary"
+              id="init-add-npc"
+              data-add-npc
+              type="button"
+              onClick={addNpc}
+              disabled={!npcs.length}
+            >
+              ＋ PNJ
             </button>
           </div>
           <div className="initiative-list" id="init-list">
