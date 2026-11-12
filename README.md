@@ -35,6 +35,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - **Verrouillage du système** dès qu'un personnage existe dans la campagne (contrôlé par l'API et par l'interface).
 - **Suppression d'une campagne** par son MJ propriétaire, après confirmation, même si elle est en cours.
 - Catalogue exposé par l'API (`/api/game-systems`) : identité, types de capacités et schéma de fiche de chaque système.
+- **Horodatage automatique** : `updated_at` d'une campagne est rafraîchi dès qu'un de ses enfants (personnage, PNJ, scène, quête, note) est créé, modifié ou supprimé, via un abonnement Doctrine `onFlush`.
 - Architecture **noyau commun + rulepacks** : ajouter un système consiste à implémenter `GameSystemInterface` et à enregistrer le service.
 
 ### Espace joueur (PJ)
@@ -540,10 +541,11 @@ node flows-auth.mjs # parcours complet, dont assignation des PNJ aux scènes (29
 node npc-stats.mjs  # attributs de combat des PNJ : formulaire, API, cartes (38/38)
 node initiative.mjs # initiative : PNJ, édition des scores, persistance (41/41)
 node cats-schema.mjs # formulaire D&C généré depuis character_schema (46/46, seed complet)
+node campaign-touch.mjs # updated_at de la campagne rafraîchi par ses enfants (28/28)
 node cats-auth.mjs  # non-régression Donjons & Chatons (seed complet)
 ```
 
-`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
+`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
 
 Les suites historiques restent disponibles mais doivent être migrées :
 

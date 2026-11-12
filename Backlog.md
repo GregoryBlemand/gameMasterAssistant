@@ -1,7 +1,4 @@
 Evolution à prévoir
-- Abonnement Doctrine pour rafraîchir `updated_at` de la campagne lors des modifications de ses enfants.
-  - [x] Abonnement `onFlush` : toucher la campagne des entités `CampaignScopedInterface` (personnage, PNJ, scène, quête, note) à la création, la modification et la suppression, sans écrire si la campagne est elle-même créée ou supprimée.
-  - [ ] Tests et docs : suite API vérifiant le rafraîchissement pour chaque type d'enfant, la non-régression du réordonnancement des scènes et l'absence de boucle, mise à jour de `SPECIFICATIONS.md` (§4, §8.2, §8.3) et du README.
 - Refresh token et révocation serveur des JWT.
 - Vérification d'email, réinitialisation de mot de passe et limitation de débit sur `login`/`register`.
 - Gestion des membres par le MJ (retirer un joueur, changer son rôle, réassigner une fiche). => une fiche personnage non-assignée peut être retirer de la campagne

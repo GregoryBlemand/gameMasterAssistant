@@ -153,6 +153,8 @@ Toutes les entités héritent de `BaseEntity` :
 
 `onPrePersist()` initialise `created_at` et `updated_at` ; `onPreUpdate()` met à jour `updated_at`.
 
+Un abonné Doctrine (`CampaignTouchSubscriber`, événement `onFlush`) rafraîchit `updated_at` de la campagne dès qu'une entité `CampaignScopedInterface` (personnage, PNJ, scène, quête, note) est créée, modifiée ou supprimée. Le changement est intégré au flush courant via `recomputeSingleEntityChangeSet`, sans second `flush()` ni boucle ; une campagne elle-même créée ou supprimée est ignorée. Une modification d'enfant d'une autre campagne ne touche donc que sa propre campagne.
+
 ### 4.2 `Campaign` (table `campaigns`)
 
 | Champ | Type | Sérialisation | Défaut |
@@ -842,6 +844,7 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) |
 | `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne |
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` |
+| `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants |
 
 Après une modification du frontend, reconstruire le bundle puis relancer les tests :
 
@@ -855,6 +858,7 @@ node flows-auth.mjs    # parcours complet, dont assignation PNJ ↔ scènes
 node npc-stats.mjs     # attributs de combat des PNJ (38/38, D&D 5e)
 node initiative.mjs    # initiative et édition des scores (41/41, seed complet)
 node cats-schema.mjs   # formulaire D&C généré depuis character_schema (46/46, seed complet)
+node campaign-touch.mjs # updated_at de la campagne rafraîchi par ses enfants (28/28)
 node cats-auth.mjs     # non-régression D&C (seed complet)
 node auth.mjs
 node test.mjs
@@ -973,6 +977,11 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 61. Les maximums exprimés par `max_formula` (`heart_current` = `costaud + malin`, `friendship_current` = `mignon`) sont recalculés en direct à la saisie ; les valeurs collectées sont bornées avant l'envoi et les collections sont filtrées sur un nom non vide.
 62. Les identifiants stables (`#cat-*`, `[data-add]`, `[data-rep]`) sont conservés, les identifiants absents du schéma n'apparaissent pas, et la création via le formulaire généré persiste les `system_data` attendus (`quality` d'un sort dérivée de sa voie, enfance recopiée dans `class`/`background`, `experience` recopiée dans `xp`).
 
+**Horodatage des campagnes**
+
+63. Créer, modifier ou supprimer un personnage, un PNJ, une scène, une quête ou une note rafraîchit `updated_at` de la campagne concernée, dans le même flush que l'écriture de l'enfant.
+64. L'horodatage reste isolé par campagne ; le réordonnancement des scènes continue de rafraîchir la campagne et la création/suppression d'une campagne avec enfants ne provoque ni boucle ni erreur.
+
 ## 9. Exploitation
 
 ### 9.1 Configuration JWT
@@ -1071,7 +1080,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns   #
 ## 10. Évolutions possibles
 
 - Ajout d'autres rulepacks (ex. Powered by the Apocalypse, Blades in the Dark) via `GameSystemInterface`.
-- Abonnement Doctrine pour rafraîchir `updated_at` de la campagne lors des modifications de ses enfants.
 - Refresh token et révocation serveur des JWT.
 - Vérification d'email, réinitialisation de mot de passe et limitation de débit sur `login`/`register`.
 - Gestion des membres par le MJ (retirer un joueur, changer son rôle, réassigner une fiche).
