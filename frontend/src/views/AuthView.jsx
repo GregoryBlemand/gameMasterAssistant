@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, setToken } from '../lib/api.js';
+import { api, setSession } from '../lib/api.js';
 import { useToast } from '../components/ToastProvider.jsx';
 
 export function AuthView({ mode = 'login', invitation = null, onAuthenticated, onSwitch }) {
@@ -27,7 +27,7 @@ export function AuthView({ mode = 'login', invitation = null, onAuthenticated, o
         ? { email: email.trim(), password, display_name: displayName.trim() }
         : { email: email.trim(), password };
       const data = isRegister ? await api.register(payload) : await api.login(payload);
-      setToken(data.token);
+      setSession(data);
       toast(isRegister ? 'Bienvenue ! Votre compte est créé.' : 'Heureux de vous revoir !');
       onAuthenticated?.(data.user);
     } catch (err) {

@@ -1,5 +1,7 @@
 const BASE = '/api';
 const TOKEN_KEY = 'gamemaster.token';
+const REFRESH_KEY = 'gamemaster.refresh_token';
+let refreshPromise = null;
 
 function normalizeItem(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
@@ -40,16 +42,60 @@ export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || '';
 }
 
+export function getRefreshToken() {
+  return localStorage.getItem(REFRESH_KEY) || '';
+}
+
 export function setToken(token) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
 }
 
-export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY);
+/** Enregistre la paire access token / refresh token renvoyée par l'API. */
+export function setSession(data) {
+  setToken(data?.token || '');
+  if (data?.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
+  else localStorage.removeItem(REFRESH_KEY);
 }
 
-async function request(path, { method = 'GET', body, collection = false, auth = true } = {}) {
+export function clearToken() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(REFRESH_KEY);
+}
+
+/**
+ * Rafraîchit l'access token à partir du refresh token. Une seule requête est
+ * émise même si plusieurs appels échouent en 401 en parallèle.
+ */
+async function refreshAccessToken() {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return false;
+
+  refreshPromise ??= (async () => {
+    try {
+      const response = await fetch(`${BASE}/auth/refresh`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshToken })
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (!data?.token || !data?.refresh_token) return false;
+      setSession(data);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
+}
+
+async function request(path, { method = 'GET', body, collection = false, auth = true, retry = true } = {}) {
   const options = { method, headers: { Accept: 'application/ld+json' } };
   const token = getToken();
   if (auth && token) options.headers.Authorization = `Bearer ${token}`;
@@ -82,6 +128,9 @@ async function request(path, { method = 'GET', body, collection = false, auth = 
 
   if (!response.ok) {
     if (response.status === 401 && auth && token) {
+      if (retry && (await refreshAccessToken())) {
+        return request(path, { method, body, collection, auth, retry: false });
+      }
       clearToken();
       window.dispatchEvent(new Event('auth:expired'));
     }
@@ -104,7 +153,12 @@ export const api = {
   // Authentification
   register: (body) => request('/auth/register', { method: 'POST', body, auth: false }),
   login: (body) => request('/auth/login', { method: 'POST', body, auth: false }),
-  logout: () => request('/auth/logout', { method: 'POST' }),
+  logout: () =>
+    request('/auth/logout', {
+      method: 'POST',
+      body: { refresh_token: getRefreshToken() },
+      retry: false
+    }),
   me: () => request('/me'),
 
   // Invitations
