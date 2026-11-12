@@ -184,9 +184,92 @@ export function SceneForm({ scene = null, npcs = [], orderCount = 0, onClose, on
   );
 }
 
+let abilityKeyCounter = 0;
+
+function AbilityRow({ ability, onChange, onRemove }) {
+  return (
+    <div className="repeater-row">
+      <div className="rep-grid">
+        <div className="field mini">
+          <label>Nom</label>
+          <input
+            data-field="name"
+            data-ability-name
+            value={ability.name}
+            onChange={(event) => onChange('name', event.target.value)}
+            placeholder="Résistance à la magie"
+          />
+        </div>
+        <div className="field mini full">
+          <label>Description</label>
+          <input
+            data-field="description"
+            data-ability-description
+            value={ability.description}
+            onChange={(event) => onChange('description', event.target.value)}
+            placeholder="Effet en jeu, portée, recharge…"
+          />
+        </div>
+      </div>
+      <button className="row-remove" type="button" data-remove title="Supprimer" onClick={onRemove}>
+        ×
+      </button>
+    </div>
+  );
+}
+
 export function NpcForm({ npc = null, onClose, onSaved }) {
   const { api, campaignId } = useApp();
-  const n = npc || { name: '', role: '', attitude: 'neutre', location: '', description: '', secret: '' };
+  const n = npc || {
+    name: '',
+    role: '',
+    attitude: 'neutre',
+    location: '',
+    description: '',
+    secret: '',
+    max_hp: null,
+    current_hp: null,
+    abilities: [],
+    resistances: [],
+    immunities: []
+  };
+  const [abilities, setAbilities] = useState(() =>
+    (n.abilities || []).map((ability) => ({
+      key: `ability-${++abilityKeyCounter}`,
+      name: ability.name || '',
+      description: ability.description || ''
+    }))
+  );
+
+  const addAbility = () => {
+    setAbilities((current) => [
+      ...current,
+      { key: `ability-${++abilityKeyCounter}`, name: '', description: '' }
+    ]);
+  };
+
+  const updateAbility = (key, field, value) => {
+    setAbilities((current) =>
+      current.map((ability) => (ability.key === key ? { ...ability, [field]: value } : ability))
+    );
+  };
+
+  const removeAbility = (key) => {
+    setAbilities((current) => current.filter((ability) => ability.key !== key));
+  };
+
+  const toNullableInt = (value) => {
+    if (value === '' || value == null) return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  const toList = (value) =>
+    String(value || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+
   const helper = useEntityForm({
     entity: npc,
     create: (payload) => api.createNpc(campaignId, payload),
@@ -200,7 +283,14 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
       attitude: data.attitude,
       location: data.location,
       description: data.description,
-      secret: data.secret
+      secret: data.secret,
+      max_hp: toNullableInt(data.max_hp),
+      current_hp: toNullableInt(data.current_hp),
+      abilities: abilities
+        .map((ability) => ({ name: ability.name.trim(), description: ability.description.trim() }))
+        .filter((ability) => ability.name !== '' || ability.description !== ''),
+      resistances: toList(data.resistances),
+      immunities: toList(data.immunities)
     }),
     deleteLabel: 'Supprimer le PNJ',
     successCreate: 'PNJ créé.',
@@ -247,6 +337,40 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
           <div className="field">
             <label htmlFor="n-location">Lieu</label>
             <input id="n-location" name="location" defaultValue={n.location || ''} placeholder="Manoir du bourgmestre" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-max-hp">PV maximum</label>
+            <input id="n-max-hp" name="max_hp" type="number" min="0" defaultValue={n.max_hp ?? ''} placeholder="Vide = non combattant" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-current-hp">PV actuels</label>
+            <input id="n-current-hp" name="current_hp" type="number" min="0" defaultValue={n.current_hp ?? ''} placeholder="Vide = non suivi" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-resistances">Résistances</label>
+            <input id="n-resistances" name="resistances" defaultValue={(n.resistances || []).join(', ')} placeholder="feu, poison…" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-immunities">Immunités</label>
+            <input id="n-immunities" name="immunities" defaultValue={(n.immunities || []).join(', ')} placeholder="charmé, sommeil…" />
+          </div>
+          <div className="form-section span-2" data-form-section="abilities">
+            <div className="form-section-title">
+              Capacités{' '}
+              <button className="btn btn-ghost btn-sm" type="button" data-add="abilities" onClick={addAbility}>
+                ＋ Ajouter
+              </button>
+            </div>
+            <div className="repeater" data-rep="abilities">
+              {abilities.map((ability) => (
+                <AbilityRow
+                  key={ability.key}
+                  ability={ability}
+                  onChange={(field, value) => updateAbility(ability.key, field, value)}
+                  onRemove={() => removeAbility(ability.key)}
+                />
+              ))}
+            </div>
           </div>
           <div className="field span-2">
             <label htmlFor="n-description">Description</label>
