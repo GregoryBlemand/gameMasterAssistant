@@ -49,22 +49,88 @@ export const CATS_VOIES = {
   Caravanes: 'mignon'
 };
 
+export const CATS_CHARACTER_DEFAULTS = {
+  costaud: 3,
+  malin: 3,
+  mignon: 3,
+  heart_current: 6,
+  friendship_current: 3,
+  childhood: '',
+  gift: '',
+  trait: '',
+  talents: [],
+  spells: [],
+  equipment: [],
+  experience: 0
+};
+
+export const CATS_CHARACTER_SCHEMA = [
+  ...CATS_QUALITIES.map((quality) => ({
+    key: quality.key,
+    label: quality.label,
+    type: 'integer',
+    min: 1,
+    max: 5,
+    group: 'Qualités',
+    description: quality.description
+  })),
+  {
+    key: 'heart_current',
+    label: 'Points de cœur actuels',
+    type: 'integer',
+    min: 0,
+    max_formula: 'costaud + malin',
+    group: 'Points'
+  },
+  {
+    key: 'friendship_current',
+    label: 'Points d’amitié actuels',
+    type: 'integer',
+    min: 0,
+    max_formula: 'mignon',
+    group: 'Points'
+  },
+  { key: 'childhood', label: 'Enfance', type: 'select', options: CATS_CHILDHOODS, group: 'Identité' },
+  { key: 'gift', label: 'Don', type: 'text', group: 'Identité' },
+  { key: 'trait', label: 'Trait de caractère', type: 'text', group: 'Identité' },
+  {
+    key: 'talents',
+    label: 'Talents',
+    type: 'multi_select',
+    options: CATS_TALENTS,
+    group: 'Talents'
+  },
+  {
+    key: 'spells',
+    label: 'Sorts de miagie',
+    type: 'collection',
+    group: 'Miagie',
+    fields: [
+      { key: 'name', label: 'Nom', type: 'text' },
+      { key: 'voie', label: 'Voie', type: 'select', options: Object.keys(CATS_VOIES) },
+      { key: 'difficulty', label: 'Difficulté', type: 'integer', min: 1, max: 4 },
+      { key: 'description', label: 'Description', type: 'text' },
+      { key: 'used', label: 'Utilisé', type: 'boolean' }
+    ]
+  },
+  {
+    key: 'equipment',
+    label: 'Objets importants',
+    type: 'collection',
+    group: 'Équipement',
+    fields: [
+      { key: 'name', label: 'Objet', type: 'text' },
+      { key: 'qty', label: 'Quantité', type: 'integer', min: 0 },
+      { key: 'notes', label: 'Notes', type: 'text' }
+    ]
+  },
+  { key: 'experience', label: 'Expérience', type: 'integer', min: 0, group: 'Progression' }
+];
+
 export function catsData(character) {
-  const data = character?.system_data || {};
   return {
-    costaud: 3,
-    malin: 3,
-    mignon: 3,
-    heart_current: 6,
-    friendship_current: 3,
-    childhood: '',
-    gift: '',
-    trait: '',
-    talents: [],
-    spells: [],
-    equipment: [],
-    experience: 0,
-    ...data
+    ...CATS_CHARACTER_DEFAULTS,
+    ...(character?.system_data || {})
   };
 }
 
@@ -91,6 +157,8 @@ export const catsFallback = {
     { id: 'talent', label: 'Talents' },
     { id: 'spell', label: 'Sorts de miagie' }
   ],
+  character_defaults: CATS_CHARACTER_DEFAULTS,
+  character_schema: CATS_CHARACTER_SCHEMA,
   meta: {
     qualities: CATS_QUALITIES,
     talents: Object.fromEntries(CATS_TALENTS.map((talent) => [talent, ''])),

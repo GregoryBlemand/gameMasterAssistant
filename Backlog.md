@@ -1,5 +1,8 @@
 Evolution à prévoir
 - Fiche D&C pilotée par `character_schema` plutôt que par un formulaire dédié.
+  - [x] Rendu générique : exposer `character_defaults`/`character_schema` dans le fallback D&C et ajouter un composant qui rend les types `integer`, `text`, `select`, `multi_select` et `collection`, groupés par `group`, avec `min`/`max`/`max_formula`.
+  - [ ] Brancher le formulaire D&C : `CatsCharacterForm` génère ses sections depuis le schéma, collecte les valeurs par type et conserve les identifiants de test (`#cat-*`, `[data-add]`, `[data-rep]`).
+  - [ ] Tests et docs : suite jsdom dédiée (formulaire généré, max dynamique, création D&C, persistance), mise à jour de `SPECIFICATIONS.md` (§6.3, §6.5, §8.2, §8.3) et du README.
 - Abonnement Doctrine pour rafraîchir `updated_at` de la campagne lors des modifications de ses enfants.
 - Refresh token et révocation serveur des JWT.
 - Vérification d'email, réinitialisation de mot de passe et limitation de débit sur `login`/`register`.
