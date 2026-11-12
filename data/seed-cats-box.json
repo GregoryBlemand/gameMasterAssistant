@@ -298,7 +298,25 @@
       "description": "Une souris noire drapée dans une grande cape sombre en forme d’ailes de chauve-souris. Mauvais, rancunier et ambitieux, il veut devenir le roi absolu des animaux.",
       "secret": "Il veut aspirer la miagie de la Forêt endormie pour alimenter sa machine et se proclamer roi. Il s’échappe toujours de justesse quand un plan échoue.",
       "attitude": "hostile",
-      "location": "Tourne-Bouchon"
+      "location": "Tourne-Bouchon",
+      "max_hp": 40,
+      "current_hp": 28,
+      "abilities": [
+        {
+          "name": "Cape d’ailes",
+          "description": "Avantage aux tests de Discrétion dans l’ombre."
+        },
+        {
+          "name": "Plan rancunier",
+          "description": "Une embuscade préparée surprend la cible."
+        }
+      ],
+      "resistances": [
+        "froid"
+      ],
+      "immunities": [
+        "charmé"
+      ]
     },
     {
       "name": "Roi Walter",
@@ -306,7 +324,22 @@
       "description": "Un gros matou paresseux, coléreux et injuste, qui gouverne par la peur depuis l’Arbrachat.",
       "secret": "Il truque le tirage au sort de l’Exil des Chatons pour se débarrasser des gêneurs. Il redoute par-dessus tout une révolte populaire.",
       "attitude": "hostile",
-      "location": "Arbrachat — appartements royaux"
+      "location": "Arbrachat — appartements royaux",
+      "max_hp": 30,
+      "current_hp": 30,
+      "abilities": [
+        {
+          "name": "Décret royal",
+          "description": "Un chat doit obéir ou être banni de la cour."
+        },
+        {
+          "name": "Colère du roi",
+          "description": "Attaque 1d8+4, une fois par tour."
+        }
+      ],
+      "immunities": [
+        "peur"
+      ]
     },
     {
       "name": "Victorin",
@@ -314,7 +347,22 @@
       "description": "Un canard en uniforme vert frappé de l’écusson de la CTF. Autoritaire, mais profondément loyal à la forêt.",
       "secret": "Sa patrouille a disparu dans la Forêt endormie il y a trois jours. Il cache sa culpabilité et n’ose pas prévenir sa hiérarchie.",
       "attitude": "méfiant",
-      "location": "Route de la Forêt endormie"
+      "location": "Route de la Forêt endormie",
+      "max_hp": 26,
+      "current_hp": 26,
+      "abilities": [
+        {
+          "name": "Sifflet de la CTF",
+          "description": "Rallie les gardes à 18 m."
+        },
+        {
+          "name": "Charge du canard",
+          "description": "Charge de 6 m puis attaque."
+        }
+      ],
+      "resistances": [
+        "contondant"
+      ]
     },
     {
       "name": "Fremper",
@@ -322,7 +370,18 @@
       "description": "Un raton laveur toujours joyeux, en costume de clown, qui a restauré un ancien parc d’attractions pour en faire un refuge consacré au rire.",
       "secret": "Il sait que les accidents de la fête ne sont pas naturels, mais il refuse d’inquiéter ses artistes et de fermer Grand’Roue.",
       "attitude": "amical",
-      "location": "Grand’Roue"
+      "location": "Grand’Roue",
+      "max_hp": 16,
+      "current_hp": 16,
+      "abilities": [
+        {
+          "name": "Grande roue",
+          "description": "Désavantage aux attaques contre lui, une fois par tour."
+        }
+      ],
+      "immunities": [
+        "peur"
+      ]
     },
     {
       "name": "Baron Ereib",
@@ -330,7 +389,22 @@
       "description": "Un cochon puissant et élégant, à la tête de la famille qui tient les tavernes et la milice de Tourne-Bouchon.",
       "secret": "Il ferme les yeux sur les activités de Mickus en échange d’une part du butin, mais il craint que la brume ne finisse par révéler ses arrangements.",
       "attitude": "intéressé",
-      "location": "Tourne-Bouchon — Palais du Baron"
+      "location": "Tourne-Bouchon — Palais du Baron",
+      "max_hp": 34,
+      "current_hp": 34,
+      "abilities": [
+        {
+          "name": "Autorité de la milice",
+          "description": "Les Rince-Cochon à 9 m ont l’avantage aux jets d’attaque."
+        },
+        {
+          "name": "Coup de groin",
+          "description": "Attaque 1d6+4."
+        }
+      ],
+      "resistances": [
+        "poison"
+      ]
     },
     {
       "name": "Maxxie",
@@ -338,7 +412,22 @@
       "description": "Une souris grise vive et cruelle, toujours à l’affût d’un objet brillant ou d’un plan à saboter.",
       "secret": "Elle obéit à Mickus par peur, mais cherche une occasion de s’affranchir de lui.",
       "attitude": "hostile",
-      "location": "Grand’Roue puis Tourne-Bouchon"
+      "location": "Grand’Roue puis Tourne-Bouchon",
+      "max_hp": 22,
+      "current_hp": 16,
+      "abilities": [
+        {
+          "name": "Pas de velours",
+          "description": "Se faufile sans bruit."
+        },
+        {
+          "name": "Sabotage",
+          "description": "Désactive un objet pendant une scène."
+        }
+      ],
+      "resistances": [
+        "chute"
+      ]
     },
     {
       "name": "Plutar",
@@ -346,7 +435,18 @@
       "description": "Un rat musclé et taciturne, équipé d’une vieille armure rafistolée et d’un filet de pêche renforcé.",
       "secret": "Il travaille pour le plus offrant et pourrait changer de camp si on lui promet une meilleure paie ou une porte de sortie.",
       "attitude": "méfiant",
-      "location": "Tourne-Bouchon"
+      "location": "Tourne-Bouchon",
+      "max_hp": 30,
+      "current_hp": 12,
+      "abilities": [
+        {
+          "name": "Filet renforcé",
+          "description": "Entrave une cible de taille moyenne."
+        }
+      ],
+      "resistances": [
+        "contondant"
+      ]
     },
     {
       "name": "Les Facteurs d’Arc-en-Ciel",
@@ -354,7 +454,13 @@
       "description": "Une troupe bigarrée d’artistes et de musiciens menée par le vieil ours Ernest, qui se produit sur la scène de Grand’Roue.",
       "secret": "Leur cornemuse magique Chante-Rêve peut apaiser la Forêt endormie, mais ils ignorent que Mickus veut la voler.",
       "attitude": "amical",
-      "location": "Grand’Roue"
+      "location": "Grand’Roue",
+      "abilities": [
+        {
+          "name": "Chanson fédératrice",
+          "description": "Rallie la foule : avantage aux tests de Représentation."
+        }
+      ]
     }
   ],
   "scenes": [

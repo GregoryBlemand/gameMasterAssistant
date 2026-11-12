@@ -215,6 +215,11 @@ final class SeedCommand extends Command
             $npc->setSecret($row['secret'] ?? '');
             $npc->setAttitude($row['attitude'] ?? 'neutre');
             $npc->setLocation($row['location'] ?? '');
+            $npc->setMaxHp(isset($row['max_hp']) ? (int) $row['max_hp'] : null);
+            $npc->setCurrentHp(isset($row['current_hp']) ? (int) $row['current_hp'] : null);
+            $npc->setAbilities($row['abilities'] ?? []);
+            $npc->setResistances($row['resistances'] ?? []);
+            $npc->setImmunities($row['immunities'] ?? []);
             $this->entityManager->persist($npc);
             $npcsByName[$npc->getName()] = $npc;
         }

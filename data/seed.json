@@ -1029,7 +1029,13 @@
       "description": "Un homme âgé au dos voûté, toujours vêtu d'un manteau de velours élimé. Il connaît chaque pierre du village.",
       "secret": "Il a scellé un pacte avec une entité des ombres pour épargner Valmore d'une épidémie. Le prix : un souvenir et une vie chaque nouvelle lune. Il commence à oublier les visages de ses proches.",
       "attitude": "amical",
-      "location": "Manoir du bourgmestre"
+      "location": "Manoir du bourgmestre",
+      "abilities": [
+        {
+          "name": "Autorité du bourgmestre",
+          "description": "Avantage aux tests de Persuasion face aux habitants de Valmore."
+        }
+      ]
     },
     {
       "name": "Mirelle",
@@ -1037,7 +1043,25 @@
       "description": "Une femme drapée de blanc, les yeux voilés, qui vit dans une tour en ruine à l'écart du village. Elle parle par énigmes.",
       "secret": "Elle sait que le pacte se retournera contre Valmore. Elle attend que les signes s'accomplissent et teste les aventuriers.",
       "attitude": "neutre",
-      "location": "Tour de l'Aube"
+      "location": "Tour de l'Aube",
+      "max_hp": 22,
+      "current_hp": 22,
+      "abilities": [
+        {
+          "name": "Vision voilée",
+          "description": "Voit les créatures invisibles et les morts-vivants dans les brumes."
+        },
+        {
+          "name": "Prophétie énigmatique",
+          "description": "Impose le désavantage à une attaque contre elle, une fois par repos court."
+        }
+      ],
+      "resistances": [
+        "psychique"
+      ],
+      "immunities": [
+        "aveuglé"
+      ]
     },
     {
       "name": "Bren Hardivane",
@@ -1045,7 +1069,25 @@
       "description": "Un colosse taciturne à la mâchoire carrée, loyal au bourgmestre jusqu'à l'os.",
       "secret": "Il cache que deux de ses gardes ont disparu dans les catacombes ; il a peur de perdre la face.",
       "attitude": "méfiant",
-      "location": "Caserne de la garde"
+      "location": "Caserne de la garde",
+      "max_hp": 45,
+      "current_hp": 38,
+      "abilities": [
+        {
+          "name": "Coup de bouclier",
+          "description": "Repousse une cible de 3 m et la prive de réaction."
+        },
+        {
+          "name": "Autorité martiale",
+          "description": "Les gardes à 9 m ont l’avantage aux jets d’attaque."
+        }
+      ],
+      "resistances": [
+        "contondant non magique"
+      ],
+      "immunities": [
+        "peur"
+      ]
     },
     {
       "name": "Vorlag",
@@ -1053,7 +1095,26 @@
       "description": "Un homme aux doigts couverts de bagues, à la voix mielleuse. Sa boutique est toujours ouverte, même la nuit.",
       "secret": "Il est le contact de Kael. Il vend des artefacts contenant des fragments d'ombre et en sait plus qu'il ne le prétend sur le pacte.",
       "attitude": "intéressé",
-      "location": "Échoppe de la Lanterne Noire"
+      "location": "Échoppe de la Lanterne Noire",
+      "max_hp": 33,
+      "current_hp": 20,
+      "abilities": [
+        {
+          "name": "Marchandage infernal",
+          "description": "Un contrat signé le lie à une clause impossible à rompre."
+        },
+        {
+          "name": "Pas d’ombre",
+          "description": "Se téléporte entre deux ombres distantes de 18 m au maximum."
+        }
+      ],
+      "resistances": [
+        "feu",
+        "poison"
+      ],
+      "immunities": [
+        "charmé"
+      ]
     },
     {
       "name": "La Veuve des Brumes",
@@ -1061,7 +1122,31 @@
       "description": "Une silhouette de brume et de plumes noires qui apparaît les nuits de nouvelle lune. Sa voix ressemble au vent dans les cheminées.",
       "secret": "Ce n'est pas un démon mais une ancienne gardienne de la vallée, corrompue par le chagrin. Les trois sceaux de l'Aube peuvent la libérer ou l'anéantir.",
       "attitude": "hostile",
-      "location": "Catacombes de Valmore"
+      "location": "Catacombes de Valmore",
+      "max_hp": 68,
+      "current_hp": 68,
+      "abilities": [
+        {
+          "name": "Forme de brume",
+          "description": "Résiste aux dégâts non magiques."
+        },
+        {
+          "name": "Cri des noyés",
+          "description": "Jet de Sagesse DD 15 ou la cible est effrayée."
+        },
+        {
+          "name": "Malédiction du pacte",
+          "description": "Marque une cible : elle subit 1d6 nécrotique par tour."
+        }
+      ],
+      "resistances": [
+        "froid",
+        "perforant"
+      ],
+      "immunities": [
+        "charmé",
+        "empoisonné"
+      ]
     }
   ],
   "scenes": [

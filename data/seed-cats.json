@@ -151,7 +151,18 @@
       "description": "Une vieille chatte grise qui veille sur la Fête des Lanternes depuis plus de trente ans.",
       "secret": "Elle sait que les lanternes puisent leur lumière dans la miagie de la ville et redoute leur extinction.",
       "attitude": "amical",
-      "location": "Place des Lanternes"
+      "location": "Place des Lanternes",
+      "max_hp": 14,
+      "current_hp": 14,
+      "abilities": [
+        {
+          "name": "Lanterne des souvenirs",
+          "description": "Ravive un souvenir : avantage aux tests de Perspicacité."
+        }
+      ],
+      "immunities": [
+        "peur"
+      ]
     },
     {
       "name": "Grimpe",
@@ -159,7 +170,22 @@
       "description": "Un matou noir élégant qui contrôle discrètement les passages entre les toits de Ronceval.",
       "secret": "Il n’est pas responsable des vols : il cherche lui aussi à sauver les chats disparus.",
       "attitude": "méfiant",
-      "location": "Toits du quartier des Ateliers"
+      "location": "Toits du quartier des Ateliers",
+      "max_hp": 18,
+      "current_hp": 18,
+      "abilities": [
+        {
+          "name": "Passage par les toits",
+          "description": "Se déplace d’un toit à l’autre sans test."
+        },
+        {
+          "name": "Griffe éclair",
+          "description": "Attaque 1d6+3, une fois par tour."
+        }
+      ],
+      "resistances": [
+        "chute"
+      ]
     },
     {
       "name": "Mademoiselle Pivoine",
@@ -167,7 +193,13 @@
       "description": "Une chatte blanche aux longs poils qui vend des curiosités et des souvenirs en bouteille.",
       "secret": "Elle possède la lanterne jumelle de celle d’Ombreline et attend quelqu’un pour la réparer.",
       "attitude": "intéressé",
-      "location": "Marché couvert"
+      "location": "Marché couvert",
+      "abilities": [
+        {
+          "name": "Bibelots ensorcelés",
+          "description": "Un objet mineur produit un effet mineur pendant une scène."
+        }
+      ]
     }
   ],
   "scenes": [
