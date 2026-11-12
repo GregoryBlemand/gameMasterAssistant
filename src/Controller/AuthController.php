@@ -8,7 +8,10 @@ use App\Entity\User;
 use App\Repository\CampaignMembershipRepository;
 use App\Repository\CampaignRepository;
 use App\Repository\UserRepository;
+use App\Security\JwtException;
 use App\Security\JwtService;
+use App\Security\RefreshTokenException;
+use App\Security\RefreshTokenService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -26,6 +29,7 @@ final class AuthController extends AbstractController
         private readonly CampaignMembershipRepository $memberships,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly JwtService $jwt,
+        private readonly RefreshTokenService $refreshTokens,
         private readonly EntityManagerInterface $entityManager,
     ) {
     }
@@ -83,10 +87,51 @@ final class AuthController extends AbstractController
         return $this->tokenResponse($user);
     }
 
-    #[Route('/api/auth/logout', name: 'api_auth_logout', methods: ['POST'])]
-    public function logout(): JsonResponse
+    #[Route('/api/auth/refresh', name: 'api_auth_refresh', methods: ['POST'])]
+    public function refresh(Request $request): JsonResponse
     {
-        // Le token est sans état : le client le supprime de son stockage.
+        $payload = $this->payload($request);
+        $refreshToken = (string) ($payload['refresh_token'] ?? '');
+
+        try {
+            $rotated = $this->refreshTokens->rotate($refreshToken);
+        } catch (RefreshTokenException $exception) {
+            return new JsonResponse([
+                'error' => 'Session expirée.',
+                'detail' => $exception->getMessage(),
+            ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $this->entityManager->flush();
+
+        return $this->sessionResponse(
+            $rotated['user'],
+            $rotated['token'],
+            (int) $rotated['entity']->getId()
+        );
+    }
+
+    #[Route('/api/auth/logout', name: 'api_auth_logout', methods: ['POST'])]
+    public function logout(Request $request): JsonResponse
+    {
+        $sessionId = null;
+        $header = (string) $request->headers->get('Authorization');
+        if (str_starts_with($header, 'Bearer ')) {
+            try {
+                $payload = $this->jwt->decode(trim(substr($header, 7)));
+                $sessionId = isset($payload['sid']) ? (int) $payload['sid'] : null;
+            } catch (JwtException) {
+                // L'authentificateur a déjà validé le token ; on révoque seulement
+                // le refresh token transmis s'il est présent.
+            }
+        }
+
+        $body = $this->payload($request);
+        $refreshToken = isset($body['refresh_token']) ? (string) $body['refresh_token'] : null;
+
+        $this->refreshTokens->revoke($sessionId, $refreshToken);
+        $this->entityManager->flush();
+
         return new JsonResponse(['ok' => true]);
     }
 
@@ -98,9 +143,28 @@ final class AuthController extends AbstractController
 
     private function tokenResponse(User $user, int $status = Response::HTTP_OK): JsonResponse
     {
+        $issued = $this->refreshTokens->issue($user);
+        $this->entityManager->flush();
+
+        return $this->sessionResponse(
+            $user,
+            $issued['token'],
+            (int) $issued['entity']->getId(),
+            $status
+        );
+    }
+
+    private function sessionResponse(
+        User $user,
+        string $refreshToken,
+        int $sessionId,
+        int $status = Response::HTTP_OK
+    ): JsonResponse {
         return new JsonResponse([
-            'token' => $this->jwt->issue($user),
+            'token' => $this->jwt->issue($user, $sessionId),
             'expires_in' => $this->jwt->getTtl(),
+            'refresh_token' => $refreshToken,
+            'refresh_expires_in' => RefreshTokenService::TTL,
             'user' => $this->userPayload($user),
         ], $status);
     }

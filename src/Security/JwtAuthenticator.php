@@ -21,6 +21,7 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
     public function __construct(
         private readonly JwtService $jwt,
         private readonly UserRepository $users,
+        private readonly RefreshTokenService $refreshTokens,
     ) {
     }
 
@@ -48,6 +49,11 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
         $userId = $payload['sub'] ?? null;
         if (null === $userId) {
             throw new CustomUserMessageAuthenticationException('Token sans utilisateur.');
+        }
+
+        $sessionId = $payload['sid'] ?? null;
+        if (null === $sessionId || !$this->refreshTokens->isSessionActive((int) $sessionId)) {
+            throw new CustomUserMessageAuthenticationException('Session expirée ou révoquée.');
         }
 
         return new SelfValidatingPassport(new UserBadge((string) $userId, function (string $id): object {

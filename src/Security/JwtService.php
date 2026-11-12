@@ -15,7 +15,7 @@ final class JwtService
     public function __construct(
         #[Autowire('%env(JWT_SECRET)%')]
         private readonly string $secret,
-        private readonly int $ttl = 28800,
+        private readonly int $ttl = 900,
     ) {
         if ('' === trim($this->secret)) {
             throw new \LogicException('JWT_SECRET doit être configuré.');
@@ -27,7 +27,11 @@ final class JwtService
         return $this->ttl;
     }
 
-    public function issue(User $user): string
+    /**
+     * @param int $sessionId Identifiant de la session de rafraîchissement ;
+     *                       permet de révoquer l'access token côté serveur.
+     */
+    public function issue(User $user, int $sessionId): string
     {
         $now = time();
         $payload = [
@@ -36,6 +40,7 @@ final class JwtService
             'iat' => $now,
             'exp' => $now + $this->ttl,
             'roles' => $user->getRoles(),
+            'sid' => $sessionId,
         ];
 
         $header = $this->encode(['alg' => 'HS256', 'typ' => 'JWT']);
