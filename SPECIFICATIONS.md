@@ -39,8 +39,8 @@ Contraintes :
 | Base | SQLite |
 | Frontend | React 19, Vite 8, CSS existant |
 | Node | Node 26 en Docker ; 20.19+ ou 22.12+ en local |
-| Authentification | Symfony Security + service JWT HS256 maison (`src/Security/JwtService.php`) |
-| JWT | Bearer, HS256, durée 8 h, claim `sub` = identifiant utilisateur |
+| Authentification | Symfony Security + service JWT HS256 maison (`src/Security/JwtService.php`) + sessions de rafraîchissement persistées (`RefreshTokenService`) |
+| JWT | Bearer, HS256, access token 15 min (claim `sub` = identifiant utilisateur, `sid` = session) + refresh token opaque 30 jours, révocable |
 | Hachage des mots de passe | `PasswordHasher` Symfony (Argon2id ou bcrypt) |
 | QR code | npm `qrcode`, génération locale sans service externe |
 | Documentation API | OpenAPI 3.1, Swagger UI, ReDoc |
@@ -115,17 +115,18 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 
 ### 3.2 Authentification et autorisations
 
-- `Symfony SecurityBundle` gère l'authentification ; `JwtService` (implémentation HS256 maison, sans dépendance JWT externe) émet et vérifie les tokens.
-- `POST /api/auth/register` crée un `User` avec mot de passe haché et retourne un JWT.
-- `POST /api/auth/login` vérifie les identifiants et retourne un JWT de 8 h.
-- Le token contient `sub` (identifiant utilisateur), `email`, `iat`, `exp` et un rôle technique `ROLE_USER`.
+- `Symfony SecurityBundle` gère l'authentification ; `JwtService` (implémentation HS256 maison, sans dépendance JWT externe) émet et vérifie les access tokens.
+- `POST /api/auth/register` crée un `User` avec mot de passe haché et retourne la paire access token / refresh token.
+- `POST /api/auth/login` vérifie les identifiants et retourne la même paire. L'access token vit 15 minutes ; le refresh token opaque vit 30 jours et est stocké sous forme d'empreinte SHA-256 (`refresh_tokens`).
+- `POST /api/auth/refresh` effectue une rotation : l'ancien refresh token est révoqué et remplacé. `POST /api/auth/logout` révoque la session (`sid`) et le refresh token transmis.
+- L'access token contient `sub` (identifiant utilisateur), `email`, `iat`, `exp`, `roles` (`ROLE_USER`) et `sid` (identifiant de la session de rafraîchissement). L'authentificateur refuse un token dont la session est révoquée ou expirée, ce qui rend la révocation serveur immédiate.
 - Les rôles métier (`gm`, `player`) ne sont **pas** figés dans le token : ils sont résolus à chaque requête via `Campaign.owner` et `CampaignMembership`, afin qu'une invitation ou un changement de campagne soit immédiatement pris en compte.
 - Voters :
   - `CampaignVoter` : `VIEW`, `EDIT`, `DELETE`, `MANAGE_MEMBERS`, `INVITE` ;
   - `CharacterVoter` : `VIEW`, `EDIT`, `DELETE`, `PROPOSE`, `ACCEPT` ;
   - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement.
 - Les collections API sont filtrées côté serveur ; un PJ ne peut jamais lister les personnages d'un autre joueur, même en manipulant les paramètres de requête.
-- Les routes publiques sont limitées à `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login` et `GET /api/invitations/{token}`.
+- Les routes publiques sont limitées à `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` (idempotent, sans effet sans jeton valide) et `GET /api/invitations/{token}`.
 - Les tokens d'invitation sont générés avec `random_bytes` (URL-safe), stockés avec leur date d'expiration et ne sont jamais réutilisables au-delà de leur quota.
 
 ### 3.3 Environnement de développement Docker
@@ -372,6 +373,23 @@ Règles :
 - l'URL d'invitation est `{APP_URL}/#/invite/{token}` ;
 - l'aperçu public ne révèle que le titre, le système et le nom du MJ, jamais les données de campagne.
 
+### 4.12 `RefreshToken` (table `refresh_tokens`)
+
+| Champ | Type | Rôle |
+| --- | --- | --- |
+| `user` | ManyToOne `User` | propriétaire de la session |
+| `tokenHash` | string(64), unique | empreinte SHA-256 du jeton opaque |
+| `expiresAt` | datetime | expiration (30 jours) |
+| `revokedAt` | datetime nullable | révocation (logout ou rotation) |
+| `createdAt`, `updatedAt` | datetime | audit |
+
+Règles :
+
+- le jeton opaque (32 octets aléatoires, 64 caractères hexadécimaux) n'est jamais stocké en clair ;
+- l'access token porte `sid` = identifiant de la ligne ; une session révoquée ou expirée invalide immédiatement les access tokens associés ;
+- chaque `POST /api/auth/refresh` révoque l'ancien jeton et en crée un nouveau (rotation) ;
+- les jetons expirés ou révoqués depuis plus de 7 jours sont purgés à l'émission d'un nouveau jeton pour l'utilisateur.
+
 ## 5. API HTTP
 
 ### 5.1 Conventions
@@ -386,7 +404,7 @@ Règles :
 - Les erreurs utilisent le format Problem Details d'API Platform (`detail`, `title`, `violations`).
 - Les relations s'écrivent sous forme d'IRI : `"campaign": "/api/campaigns/1"`.
 
-Routes publiques : `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/invitations/{token}`. Toutes les autres routes exigent un JWT.
+Routes publiques : `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}`. Toutes les autres routes exigent un access token valide (15 min, renouvelable via le refresh token).
 
 Exemple de lecture authentifiée :
 
@@ -447,7 +465,7 @@ Le filtre est combiné à un scope utilisateur :
 
 ### 5.4 Endpoints personnalisés
 
-Sauf mention contraire, toutes les routes de cette section exigent un JWT valide. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login` et `GET /api/invitations/{token}` sont publiques.
+Sauf mention contraire, toutes les routes de cette section exigent un access token valide. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
 
 #### `POST /api/auth/register`
 
@@ -457,10 +475,16 @@ Corps :
 { "email": "pj@exemple.test", "password": "motdepasse", "display_name": "Camille" }
 ```
 
-Crée un compte (`ROLE_USER`), hache le mot de passe et retourne un JWT de 8 h :
+Crée un compte (`ROLE_USER`), hache le mot de passe et retourne une session :
 
 ```json
-{ "token": "<jwt>", "expires_in": 28800, "user": { "id": 3, "email": "pj@exemple.test", "display_name": "Camille", "campaigns": [] } }
+{
+  "token": "<jwt>",
+  "expires_in": 900,
+  "refresh_token": "<64 caractères hexadécimaux>",
+  "refresh_expires_in": 2592000,
+  "user": { "id": 3, "email": "pj@exemple.test", "display_name": "Camille", "campaigns": [] }
+}
 ```
 
 Un email déjà utilisé renvoie `409` (ou `422` avec violation sur `email`). Un mot de passe trop court renvoie `422`.
@@ -474,6 +498,20 @@ Corps :
 ```
 
 Réponse identique à l'inscription. Des identifiants invalides renvoient `401` avec un message générique, sans révéler si l'email existe.
+
+#### `POST /api/auth/refresh`
+
+Corps :
+
+```json
+{ "refresh_token": "<jeton opaque>" }
+```
+
+Valide le refresh token, le révoque et en émet un nouveau (rotation), puis retourne une nouvelle paire `token` / `refresh_token` avec `user` et les durées `expires_in`/`refresh_expires_in`. Un jeton inconnu, expiré ou déjà tourné renvoie `401`. Les access tokens rattachés à l'ancienne session (`sid`) sont immédiatement refusés.
+
+#### `POST /api/auth/logout`
+
+Révoque la session portée par l'access token (`sid`) et, si le corps contient `refresh_token`, ce jeton. Réponse `{ "ok": true }` ; l'appel est idempotent et n'échoue pas sans jeton. Après révocation, l'access token et le refresh token de la session renvoient `401`.
 
 #### `GET /api/me`
 
@@ -727,12 +765,13 @@ Le rendu dépend du système de la campagne :
 
 ### 6.2 État, session et persistance locale
 
-- JWT : `localStorage["gamemaster.token"]`, envoyé en `Authorization: Bearer`.
+- Access token : `localStorage["gamemaster.token"]`, envoyé en `Authorization: Bearer`.
+- Refresh token : `localStorage["gamemaster.refresh_token"]`, utilisé sur `401` pour renouveler l'access token de façon transparente (une seule requête de rafraîchissement même en cas d'appels parallèles), puis la requête initiale est rejouée.
 - Utilisateur courant : chargé via `GET /api/me` au démarrage, conservé en mémoire (contexte React).
 - Campagne sélectionnée : `localStorage["gamemaster.campaignId"]`, revalidée parmi les campagnes accessibles à l'utilisateur.
 - État d'initiative : conservé par campagne dans le navigateur (`localStorage["gamemaster.initiative.{campaignId}"]`), y compris les PNJ ajoutés (`kind: "npc"`, `npcId`, nom, PV, `hpTracked`). Changer de campagne charge l'initiative de la campagne cible et ne propose que ses PNJ. Le MJ peut corriger un score (jets réalisés hors application) ; la correction est persistée dans le même état.
-- Déconnexion : suppression du token et de la campagne sélectionnée, retour à `#/login`.
-- Réponse `401` : purge du token et redirection vers `#/login` ; réponse `403` : message d'accès refusé sans fuite de données.
+- Déconnexion : révocation serveur de la session et du refresh token, suppression des deux jetons et de la campagne sélectionnée, retour à `#/login`.
+- Réponse `401` : tentative de rafraîchissement ; en cas d'échec, purge des deux jetons et redirection vers `#/login`. Réponse `403` : message d'accès refusé sans fuite de données.
 
 ### 6.3 Organisation React
 
@@ -756,7 +795,8 @@ Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés 
 
 - Envoie `Accept: application/ld+json` sur toutes les requêtes.
 - Ajoute `Authorization: Bearer <token>` dès qu'un token est présent.
-- Expose `register()`, `login()`, `me()`, `logout()` pour l'authentification.
+- Expose `register()`, `login()`, `refresh()`, `me()`, `logout()` pour l'authentification.
+- Enregistre la paire `token`/`refresh_token` (`setSession`) et rafraîchit automatiquement l'access token sur `401` avant de rejouer la requête ; en cas d'échec, purge la session et émet `auth:expired`.
 - Expose `invitation(token)`, `acceptInvitation(token)`, `createInvitation()`, `listInvitations()`, `revokeInvitation()`.
 - Expose `proposeCharacter()`, `acceptCharacter()`, `refuseCharacter()`.
 - Normalise les collections `hydra:member` ou `member`.
@@ -795,7 +835,8 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 
 ### 7.1 Modèle de sécurité
 
-- **Authentification** : JWT Bearer signé en HS256 avec `JWT_SECRET`, durée de vie 8 h, claims `sub`, `email`, `iat`, `exp`, `ROLE_USER`.
+- **Authentification** : access token JWT Bearer signé en HS256 avec `JWT_SECRET`, durée de vie 15 min, claims `sub`, `email`, `iat`, `exp`, `roles` et `sid`. Refresh token opaque de 30 jours, stocké uniquement sous forme d'empreinte SHA-256, avec rotation à chaque rafraîchissement.
+- **Révocation serveur** : l'authentificateur vérifie que la session `sid` existe encore, n'est ni révoquée ni expirée. Révoquer un refresh token (logout, rotation) invalide immédiatement les access tokens associés.
 - **Hachage** : `PasswordHasher` Symfony (Argon2id si disponible, sinon bcrypt). Aucun mot de passe n'est renvoyé par l'API ni journalisé.
 - **Autorisation** : calculée à chaque requête par des voters, jamais figée dans le token.
   - `CampaignVoter` : `VIEW` (owner ou membre), `EDIT`/`DELETE`/`INVITE`/`MANAGE_MEMBERS` (owner uniquement) ;
@@ -803,13 +844,13 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
   - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement réservés au MJ propriétaire.
 - **Filtrage des collections** : assuré côté serveur par Doctrine, pas seulement par l'interface. Un PJ ne peut pas lister les personnages des autres joueurs même en modifiant `campaignId`.
 - **Invitations** : token de 32 octets généré par `random_bytes`, URL-safe, unique, expirant (7 jours par défaut), avec quota `maxUses` (`1` ou `null`) et révocation.
-- **Routes publiques** : `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/invitations/{token}`. Toutes les autres exigent un JWT valide.
+- **Routes publiques** : `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}`. Toutes les autres exigent un access token valide.
 - **Réponses** : `401` sans token ou token invalide/expiré, `403` pour un accès interdit, `410 Gone` pour une invitation épuisée/révoquée/expirée.
 
 ### 7.2 Limites connues
 
 - Application prévue pour un usage local ou un réseau de confiance ; le serveur PHP intégré n'est pas destiné à une exposition publique.
-- JWT unique de 8 h sans refresh token : l'utilisateur doit se reconnecter après expiration ; aucune révocation serveur immédiate hors expiration.
+- Access token court (15 min) et refresh token de 30 jours avec rotation : une session multi-onglets peut rarement nécessiter une reconnexion si deux onglets rafraîchissent simultanément ; la rotation invalide l'ancien jeton.
 - Token stocké dans `localStorage`, donc exposé en cas de faille XSS ; le frontend n'injecte pas de HTML non échappé.
 - Pas de limitation de débit (rate limiting) sur `login`/`register` dans cette version.
 - Pas de vérification d'email ni de réinitialisation de mot de passe.
@@ -845,6 +886,7 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne |
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` |
 | `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants |
+| `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription, rejeu automatique côté client et retour à la connexion sur refresh invalide |
 
 Après une modification du frontend, reconstruire le bundle puis relancer les tests :
 
@@ -859,6 +901,7 @@ node npc-stats.mjs     # attributs de combat des PNJ (38/38, D&D 5e)
 node initiative.mjs    # initiative et édition des scores (41/41, seed complet)
 node cats-schema.mjs   # formulaire D&C généré depuis character_schema (46/46, seed complet)
 node campaign-touch.mjs # updated_at de la campagne rafraîchi par ses enfants (28/28)
+node auth-refresh.mjs # refresh tokens, rotation et révocation serveur (30/30)
 node cats-auth.mjs     # non-régression D&C (seed complet)
 node auth.mjs
 node test.mjs
@@ -885,12 +928,18 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 **Authentification**
 
 1. Un visiteur non authentifié est redirigé vers `#/login` pour toute route protégée.
-2. `POST /api/auth/register` crée un compte, hache le mot de passe et retourne un JWT de 8 h.
-3. `POST /api/auth/login` retourne un JWT valide ; des identifiants incorrects renvoient `401` sans indiquer si l'email existe.
-4. Toute route protégée sans JWT valide renvoie `401`.
+2. `POST /api/auth/register` crée un compte, hache le mot de passe et retourne une paire access token (15 min) / refresh token (30 jours).
+3. `POST /api/auth/login` retourne une paire de jetons valide ; des identifiants incorrects renvoient `401` sans indiquer si l'email existe.
+4. Toute route protégée sans access token valide ou dont la session est révoquée renvoie `401`.
 5. `GET /api/me` retourne l'identité de l'utilisateur et ses campagnes avec leur rôle (`gm` ou `player`).
-6. La déconnexion supprime le token côté client et ramène à `#/login`.
+6. La déconnexion révoque la session côté serveur, supprime les deux jetons côté client et ramène à `#/login`.
 7. Aucun mot de passe en clair n'est stocké, sérialisé ou journalisé.
+
+**Jetons de rafraîchissement**
+
+65. `POST /api/auth/refresh` valide un refresh token actif, le révoque, en émet un nouveau et renvoie une nouvelle paire ; l'ancien refresh token et l'access token de l'ancienne session sont refusés.
+66. `POST /api/auth/logout` révoque la session courante (access token `sid`) et le refresh token transmis ; les autres sessions du même utilisateur restent valides.
+67. Le frontend rafraîchit automatiquement l'access token sur `401` et rejoue la requête ; si le refresh échoue, il purge `gamemaster.token` et `gamemaster.refresh_token` puis revient à la connexion.
 
 **Campagnes et rôles**
 
@@ -997,7 +1046,7 @@ APP_URL=http://127.0.0.1:8000
 - `JWT_SECRET` signe les tokens HS256 ; il doit rester secret et être différent en production.
 - `APP_URL` construit les URL d'invitation (`{APP_URL}/#/invite/{token}`).
 - Générer un secret : `openssl rand -hex 32`.
-- Les tokens ont une durée de vie de 8 h (`JwtService` : TTL de 28800 s).
+- Les access tokens ont une durée de vie de 15 min (`JwtService` : TTL de 900 s) et les refresh tokens de 30 jours (`RefreshTokenService::TTL`), avec rotation et révocation serveur.
 
 ### 9.2 Avec Docker
 
@@ -1080,7 +1129,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns   #
 ## 10. Évolutions possibles
 
 - Ajout d'autres rulepacks (ex. Powered by the Apocalypse, Blades in the Dark) via `GameSystemInterface`.
-- Refresh token et révocation serveur des JWT.
 - Vérification d'email, réinitialisation de mot de passe et limitation de débit sur `login`/`register`.
 - Gestion des membres par le MJ (retirer un joueur, changer son rôle, réassigner une fiche).
 - Export/import de campagne au format JSON depuis l'interface.

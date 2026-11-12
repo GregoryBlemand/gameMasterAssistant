@@ -20,7 +20,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ## Fonctionnalités
 
 ### Comptes, rôles et invités
-- **Inscription libre** et connexion par email + mot de passe ; JWT Bearer de 8 h.
+- **Inscription libre** et connexion par email + mot de passe ; access token JWT de 15 min et refresh token de 30 jours, renouvelé automatiquement.
 - **Rôles calculés par campagne** : un même compte peut être MJ d'une campagne et PJ d'une autre.
 - Les **MJ** voient la liste de leurs campagnes et ouvrent le tableau de bord d'un clic.
 - Les **PJ** voient uniquement les campagnes rejointes ; un clic ouvre directement leur fiche (ou la liste de leurs fiches).
@@ -98,7 +98,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ## Stack technique
 
 - **Backend** : Symfony 7.4 LTS, API Platform 4.1, Doctrine ORM 3, SQLite.
-- **Authentification** : Symfony Security, service JWT HS256 maison (`src/Security/JwtService.php`), tokens de 8 h.
+- **Authentification** : Symfony Security, service JWT HS256 maison (`src/Security/JwtService.php`), access tokens de 15 min et refresh tokens opaques de 30 jours (`src/Security/RefreshTokenService.php`) avec rotation et révocation serveur.
 - **Frontend** : React 19, Vite 8, CSS existant, routage par hash sans dépendance de routage.
 - **QR code** : bibliothèque npm `qrcode`, génération locale sans service externe.
 - **Build frontend** : Vite produit `public/build/app.js` et `public/build/app.css`.
@@ -177,7 +177,9 @@ openssl rand -hex 32
 
 - `JWT_SECRET` ne doit jamais être versionné ni partagé.
 - `APP_URL` sert à construire les liens d'invitation (`{APP_URL}/#/invite/{token}`).
-- Les tokens expirent après **8 h** ; il faut se reconnecter ensuite.
+- Les access tokens expirent après **15 min** ; le frontend les renouvelle automatiquement avec le refresh token (valable **30 jours**). Chaque rafraîchissement effectue une rotation : l'ancien refresh token est révoqué.
+- La déconnexion révoque la session côté serveur : l'access token et le refresh token associés ne sont plus acceptés, même s'ils n'ont pas encore expiré.
+- Les refresh tokens ne sont stockés qu'en empreinte SHA-256 dans la table `refresh_tokens` (migration `Version20261112181842`).
 
 ### Première connexion
 
@@ -322,21 +324,33 @@ Les scripts Composer `setup:local` et `start:local` utilisent déjà ce wrapper.
 
 Toutes les routes sont préfixées par `/api`. Les ressources API Platform utilisent **JSON-LD** : l'en-tête `Accept: application/ld+json` est obligatoire (une requête avec `Accept: application/json` renvoie `406`). Les endpoints personnalisés (`/api/health`, `/api/auth/*`, `/api/me`, `/overview`, `/full`, `/abilities`, `/reorder`, invitations) renvoient du JSON standard.
 
-L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login` et `GET /api/invitations/{token}` sont publiques.
+L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
 
 ```bash
-# Connexion
-TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/login \
+# Connexion : renvoie un access token, un refresh token et l'utilisateur
+SESSION=$(curl -s -X POST http://127.0.0.1:8000/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"mj@exemple.test","password":"motdepasse"}' | jq -r '.token')
+  -d '{"email":"mj@exemple.test","password":"motdepasse"}')
+TOKEN=$(echo "$SESSION" | jq -r '.token')
+REFRESH=$(echo "$SESSION" | jq -r '.refresh_token')
 
 # Requête authentifiée
 curl -H 'Accept: application/ld+json' \
   -H "Authorization: Bearer $TOKEN" \
   http://127.0.0.1:8000/api/campaigns
+
+# Renouvellement (rotation) et déconnexion
+curl -X POST http://127.0.0.1:8000/api/auth/refresh \
+  -H 'Content-Type: application/json' \
+  -d "{\"refresh_token\":\"$REFRESH\"}"
+
+curl -X POST http://127.0.0.1:8000/api/auth/logout \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"refresh_token\":\"$REFRESH\"}"
 ```
 
-Sans token valide, l'API renvoie `401` ; un accès interdit renvoie `403`.
+Sans token valide — ou si la session a été révoquée — l'API renvoie `401` ; un accès interdit renvoie `403`. Le client peut alors appeler `/api/auth/refresh` pour obtenir une nouvelle paire.
 
 ### Documentation
 
@@ -352,8 +366,10 @@ curl -H 'Accept: application/vnd.openapi+json' http://127.0.0.1:8000/api/docs
 
 | Méthode | Route | Description | Accès |
 | --- | --- | --- | --- |
-| POST | `/api/auth/register` | Créer un compte et obtenir un JWT | public |
-| POST | `/api/auth/login` | Se connecter et obtenir un JWT | public |
+| POST | `/api/auth/register` | Créer un compte et obtenir une paire access/refresh token | public |
+| POST | `/api/auth/login` | Se connecter et obtenir une paire access/refresh token | public |
+| POST | `/api/auth/refresh` | Renouveler l'access token (rotation du refresh token) | public |
+| POST | `/api/auth/logout` | Révoquer la session et le refresh token (idempotent) | public |
 | GET | `/api/me` | Identité et campagnes de l'utilisateur | authentifié |
 | GET / POST | `/api/campaigns` | Lister ses campagnes / créer une campagne | authentifié (le créateur devient MJ) |
 | GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer | MJ propriétaire (lecture aussi pour les PJ membres) |
@@ -542,10 +558,11 @@ node npc-stats.mjs  # attributs de combat des PNJ : formulaire, API, cartes (38/
 node initiative.mjs # initiative : PNJ, édition des scores, persistance (41/41)
 node cats-schema.mjs # formulaire D&C généré depuis character_schema (46/46, seed complet)
 node campaign-touch.mjs # updated_at de la campagne rafraîchi par ses enfants (28/28)
+node auth-refresh.mjs # refresh tokens, rotation et révocation serveur (30/30)
 node cats-auth.mjs  # non-régression Donjons & Chatons (seed complet)
 ```
 
-`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
+`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
 
 Les suites historiques restent disponibles mais doivent être migrées :
 
@@ -603,7 +620,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns
 - **Frontend non compilé sur le port 8000** : lancez `cd frontend && npm install && npm run build`, ou utilisez Vite sur le port 5173.
 - **Version de Node trop ancienne** : Vite 8 exige Node 20.19+ ou 22.12+ ; utilisez Node 26 ou le conteneur `frontend`.
 - **406 `Requested format "application/json" is not supported`** : utilisez `Accept: application/ld+json`.
-- **401 sur toutes les requêtes API** : le JWT est absent ou expiré (8 h). Reconnectez-vous ; le frontend purge automatiquement le token.
+- **401 sur toutes les requêtes API** : l'access token est absent, expiré (15 min) ou sa session a été révoquée. Le frontend tente un `/api/auth/refresh` transparent puis rejoue la requête ; si le refresh échoue (jeton absent, expiré ou révoqué), il purge `gamemaster.token` et `gamemaster.refresh_token` et revient à la connexion. En `curl`, reconnectez-vous via `/api/auth/login`.
 - **403 sur une ressource** : le compte n'a pas le rôle requis sur cette campagne (par exemple un PJ sur le tableau de bord ou les PNJ).
 - **`JWT_SECRET` manquant ou invalide** : définissez un secret de 64 caractères dans `.env.local`, puis videz le cache.
 - **Invitation refusée** : le lien est expiré, révoqué ou a atteint son quota `max_uses`. Générez-en un nouveau.
