@@ -246,9 +246,16 @@ Règles métier :
 | `secret` | text | `secret` | `''` |
 | `attitude` | string(40) | `attitude` | `neutre` |
 | `location` | string(180) | `location` | `''` |
+| `max_hp` | integer nullable | `max_hp` | `null` |
+| `current_hp` | integer nullable | `current_hp` | `null` |
+| `abilities` | JSON `[{ name, description }]` | `abilities` | `[]` |
+| `resistances` | JSON `string[]` | `resistances` | `[]` |
+| `immunities` | JSON `string[]` | `immunities` | `[]` |
 | `scene_ids` | ManyToMany `Scene` (côté inverse) | `scene_ids` | `[]` |
 
 Un PNJ est rattaché à une campagne et peut être **assigné à plusieurs scènes** de cette campagne. La relation `ManyToMany` est portée par `Scene::$npcs` (côté propriétaire, table de jointure `scenes_npcs`) ; `Npc` expose le côté inverse via `scene_ids`, une liste d'identifiants en lecture seule (groupe `npc:read`).
+
+Les attributs de combat sont **optionnels** : `max_hp` et `current_hp` valent `null` pour un PNJ non combattant ou dont les PV ne sont pas suivis. `abilities` contient des objets `{ name, description }`, `resistances` et `immunities` des libellés libres (types de dégâts ou états, ex. « feu », « charmé »). Les listes sont nettoyées à l'écriture (espaces superflus retirés, entrées vides ignorées). Si `current_hp` est `null` alors que `max_hp` est renseigné, l'interface affiche les PV courants au maximum.
 
 ### 4.5 `Scene` (table `scenes`)
 
@@ -416,6 +423,7 @@ Règles d'écriture :
 - `Campaign` : création par tout utilisateur authentifié (il devient owner) ; modification et suppression par le owner uniquement.
 - `Character` : création par le MJ ou par un PJ pour lui-même ; modification par le MJ ou par le `player` ; suppression par le MJ. L'interface réserve l'édition des sections au MJ ; le PJ ne dispose que de l'édition de `player_notes`.
 - `Npc`, `Scene`, `Quest`, `Note` : MJ propriétaire uniquement.
+- `Npc` (attributs de combat) : `max_hp` et `current_hp` sont des entiers positifs ou nuls ; une valeur négative renvoie `422` sur le champ concerné. Si les deux sont renseignés, `current_hp` ne peut pas dépasser `max_hp` (`422` sur `current_hp`). `abilities`, `resistances` et `immunities` s'écrivent en JSON et sont nettoyées côté entité. Comme pour toute propriété `null`, API Platform omet `max_hp` et `current_hp` de la réponse lorsqu'ils valent `null`.
 - `Scene::$npcs` : la relation s'écrit sous la clé `npcs`, avec une liste d'IRI JSON-LD (`"npcs": ["/api/npcs/5", "/api/npcs/7"]`), comme toute relation API Platform. Un tableau vide (`"npcs": []`) retire toutes les assignations ; l'omettre laisse la relation inchangée. Si un PNJ référencé appartient à une autre campagne, la requête est rejetée en `422` avec une violation sur la propriété `npcs` (`Le PNJ « … » n'appartient pas à la même campagne que la scène.`).
 - Les changements de `player` ou de `proposedTo` sont réservés au MJ (ou via les endpoints d'acceptation/refus pour le PJ destinataire).
 
@@ -621,6 +629,7 @@ Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incr
 - 4 personnages : Elara, Thorin, Lyra, Kael ;
 - 5 PNJ, 6 scènes, 4 quêtes et 2 notes de session ;
 - les scènes peuvent assigner des PNJ via leur clé `npcs` (liste de noms de PNJ de la même campagne), ce qui alimente la table de jointure `scenes_npcs` ;
+- les PNJ peuvent porter des attributs de combat optionnels (`max_hp`, `current_hp`, `abilities`, `resistances`, `immunities`) ; certains profils restent volontairement sans PV ;
 - une campagne Donjons & Chatons : « Sur les toits de Ronceval » (`system: "cats"`) ;
 - 3 chatons avec leurs qualités, cœurs, amitié, talents, sorts et objets ;
 - 3 PNJ, 4 scènes, 3 quêtes et 2 notes ;
@@ -772,6 +781,7 @@ Identifiants utilisés par les tests et les formulaires :
 - chatons (D&C) : `#cats-character-form`, `#cat-name`, `#cat-childhood`, `#cat-costaud`, `#cat-malin`, `#cat-mignon`, `#cat-heart`, `#cat-friendship`, `[data-talents]`, `[data-rep="spells"]`, `[data-rep="equipment"]`, `#cat-roll`, `#cat-roll-quality`, `#cat-roll-difficulty` ;
 - aventure : `[data-tab]`, `[data-act="new-scene"]`, `[data-act="new-npc"]`, `[data-act="new-quest"]`, `[data-act="new-note"]`, `[data-scene-*]`, `[data-npc-*]`, `[data-quest-*]`, `[data-note-*]` ;
 - assignation PNJ ↔ scène : `#s-npcs` (sélecteur de PNJ du formulaire de scène), `[data-npc-option]` (case à cocher par PNJ, `value` = id), `[data-scene-npcs]` (pastille listant les PNJ assignés sur une carte de scène) ;
+- attributs de combat PNJ : `#n-max-hp`, `#n-current-hp`, `#n-resistances`, `#n-immunities`, `[data-add="abilities"]` (ajouter une capacité), `[data-rep="abilities"]` (conteneur du répéteur), `[data-ability-name]`, `[data-ability-description]`, `[data-remove]` (retirer une ligne) ; sur les cartes : `[data-npc-hp]` (PV courants / max et barre), `[data-npc-resistances]`, `[data-npc-immunities]`, `[data-npc-abilities]` ;
 - outils : `#dice-count`, `#dice-mod`, `[data-die]`, `.dice-total`, `#cat-roll`, `.cats-die`, `#init-party`, `#init-next`, `.init-row`, `.init-row.turn` ;
 - boutons de sauvegarde de modale : `.modal [data-act="save"]`.
 
@@ -827,6 +837,7 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `campaigns.mjs` | assistant système d'abord, création, suppression d'une campagne `active`, refus `403` d'un non-propriétaire |
 | `invite.mjs` | QR usage unique et réutilisable, aperçu public, acceptation idempotente, expiration/révocation, proposition de fiche (accept/refuse) |
 | `player.mjs` | espace PJ, plusieurs fiches, fiche en lecture seule, notes du joueur, impossibilité de réassigner ou supprimer |
+| `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) |
 
 Après une modification du frontend, reconstruire le bundle puis relancer les tests :
 
@@ -837,6 +848,7 @@ cp ../public/build/app.js /tmp/gm-test/app.bundle.js
 cd /tmp/gm-test
 node test-auth.mjs     # référence D&D 5e (serveur sur le port 8123)
 node flows-auth.mjs    # parcours complet, dont assignation PNJ ↔ scènes
+node npc-stats.mjs     # attributs de combat des PNJ (38/38, D&D 5e)
 node cats-auth.mjs     # non-régression D&C (seed complet)
 node auth.mjs
 node test.mjs
@@ -852,7 +864,7 @@ node cats.mjs
 Le seed des tests doit être rejoué avant les suites qui attendent un état précis :
 
 ```bash
-php bin/console app:seed --dnd --force   # test.mjs, detail.mjs, flows.mjs, flows-auth.mjs
+php bin/console app:seed --dnd --force   # test.mjs, detail.mjs, flows.mjs, flows-auth.mjs, npc-stats.mjs
 php bin/console app:seed                 # cats-auth.mjs (les trois campagnes d'exemple)
 php bin/console app:seed --cats          # cats.mjs (les deux campagnes D&C)
 php bin/console app:seed --cats-box      # boîte de découverte seule
@@ -928,6 +940,14 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 46. La carte d'une scène affiche les PNJ assignés (`[data-scene-npcs]`) ; rouvrir le formulaire reflète les cases cochées et décocher retire l'assignation.
 47. Écrire `npcs` avec un PNJ d'une autre campagne renvoie `422` avec une violation sur `npcs`.
 48. La suppression d'une scène purge ses lignes `scenes_npcs` (aucun orphelin) et un PNJ reste assignable dans les autres scènes.
+
+**Attributs de combat des PNJ**
+
+49. Un PNJ peut être créé ou modifié avec des PV maximum et courants optionnels ; un PNJ non combattant conserve `max_hp` et `current_hp` à `null`.
+50. `max_hp` ou `current_hp` négatif renvoie `422` sur le champ concerné ; `current_hp > max_hp` renvoie un `422` unique sur `current_hp`.
+51. Les capacités (`abilities`, nom + description), résistances et immunités sont persistées, rechargées à l'édition et nettoyées (libellés vides ou espaces superflus écartés).
+52. La carte d'un PNJ affiche ses PV (`[data-npc-hp]`, barre proportionnelle et code couleur), ses badges de résistances (`[data-npc-resistances]`) et d'immunités (`[data-npc-immunities]`), ainsi que ses capacités (`[data-npc-abilities]`). Aucun bloc PV n'apparaît si `max_hp` est absent ; des PV courants `null` s'affichent au maximum.
+53. Le seed enrichit les PNJ d'exemple des trois campagnes, en conservant des PNJ sans PV pour illustrer l'optionnalité.
 
 ## 9. Exploitation
 
