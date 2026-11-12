@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../lib/app-context.js';
 import { useConfirm } from '../components/DialogProvider.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
-import { formatDate } from '../lib/utils.js';
+import { formatDate, hpClass, hpPercent } from '../lib/utils.js';
 import { ATTITUDES, QUEST_STATUS, SCENE_STATUS } from '../lib/labels.js';
 import { NoteForm, NpcForm, QuestForm, SceneForm } from './AdventureForms.jsx';
 
@@ -397,6 +397,12 @@ function Npcs({ npcs, onNew, onEdit, onDelete }) {
     <div className="npc-grid">
       {npcs.map((npc) => {
         const attitude = ATTITUDES[npc.attitude] || ATTITUDES.neutre;
+        const hasMaxHp = npc.max_hp !== null && npc.max_hp !== undefined;
+        const maxHp = hasMaxHp ? Number(npc.max_hp) : null;
+        const currentHp = npc.current_hp !== null && npc.current_hp !== undefined ? Number(npc.current_hp) : maxHp;
+        const resistances = npc.resistances || [];
+        const immunities = npc.immunities || [];
+        const abilities = npc.abilities || [];
         return (
           <article className="npc-card" key={npc.id}>
             <div className="row between wrap gap-sm">
@@ -405,7 +411,57 @@ function Npcs({ npcs, onNew, onEdit, onDelete }) {
             </div>
             {npc.role ? <div className="role">{npc.role}</div> : null}
             {npc.location ? <div className="tiny muted mb-1">📍 {npc.location}</div> : null}
+            {hasMaxHp ? (
+              <div className="npc-hp hp-mini" data-npc-hp={npc.id}>
+                <div className="hp-mini-top">
+                  <span>❤️ PV</span>
+                  <span>
+                    {currentHp} / {maxHp}
+                  </span>
+                </div>
+                <div className="hp-bar">
+                  <div className={`hp-fill ${hpClass(currentHp, maxHp)}`} style={{ width: `${hpPercent(currentHp, maxHp)}%` }} />
+                </div>
+              </div>
+            ) : null}
+            {resistances.length || immunities.length ? (
+              <div className="npc-badges">
+                {resistances.length ? (
+                  <div className="npc-badge-row" data-npc-resistances={npc.id}>
+                    <span className="lbl">Résistances</span>
+                    {resistances.map((item, index) => (
+                      <span className="pill blue" key={`res-${index}`}>
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+                {immunities.length ? (
+                  <div className="npc-badge-row" data-npc-immunities={npc.id}>
+                    <span className="lbl">Immunités</span>
+                    {immunities.map((item, index) => (
+                      <span className="pill gold" key={`imm-${index}`}>
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {npc.description ? <p>{npc.description}</p> : null}
+            {abilities.length ? (
+              <div className="npc-abilities" data-npc-abilities={npc.id}>
+                <div className="lbl">Capacités</div>
+                <ul>
+                  {abilities.map((ability, index) => (
+                    <li key={`ability-${index}`}>
+                      <strong>{ability.name || 'Capacité'}</strong>
+                      {ability.description ? <span> — {ability.description}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {npc.secret ? (
               <div className="secret">
                 <div className="lbl">Secret du MJ</div>
