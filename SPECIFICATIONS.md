@@ -740,9 +740,9 @@ Le rendu dépend du système de la campagne :
 - `frontend/src/views/InviteView.jsx` : aperçu public et acceptation d'invitation.
 - `frontend/src/views/` : `DashboardView`, `CharactersView`, `AbilitiesView`, `AdventureView`, `ToolsView`, formulaires de création et éditeurs de sections (`CharacterSectionEditors.jsx`).
 - `frontend/src/views/player/` : espace PJ (liste de fiches, fiche, création, propositions).
-- `frontend/src/views/cats/` : `CatsCharactersView` (liste + fiche complète), `CatsCharacterForm` (création D&C) et `CatsSectionEditors.jsx` (éditeurs de sections), avec variantes MJ/PJ.
-- `frontend/src/systems/` : registre local (`index.js`), `dnd5e.js`, `cats.js` (qualités, talents, voies, enfances, helpers de calcul des maximums).
-- `frontend/src/components/` : modale, toasts, confirmation, formulaire de campagne, assistant système, modale d'invitation QR, barre de PV, état vide.
+- `frontend/src/views/cats/` : `CatsCharactersView` (liste + fiche complète), `CatsCharacterForm` (création D&C pilotée par `character_schema`) et `CatsSectionEditors.jsx` (éditeurs de sections), avec variantes MJ/PJ.
+- `frontend/src/systems/` : registre local (`index.js`), `dnd5e.js`, `cats.js` (qualités, talents, voies, enfances, `character_defaults`/`character_schema` et helpers de calcul des maximums).
+- `frontend/src/components/` : modale, toasts, confirmation, formulaire de campagne, assistant système, modale d'invitation QR, barre de PV, état vide, `CharacterSchemaFields.jsx` (rendu générique des champs du schéma).
 - `frontend/src/lib/api.js` : client HTTP JSON-LD authentifié.
 - `frontend/src/lib/hash.js` : routage par fragment.
 - `frontend/src/lib/labels.js` et `utils.js` : libellés métier et calculs D&D.
@@ -778,7 +778,7 @@ Identifiants utilisés par les tests et les formulaires :
 - édition de fiche : `[data-act="edit-character"]` (carte de liste), `[data-act="edit-section"][data-section="..."]` (crayon de panneau ou de bandeau), `[data-act="save-section"]` (enregistrer une section), `[data-act="cancel-section"]` (annuler une section), `[data-act="delete-character"]` (supprimer la fiche), `[data-form-section]` (ancre de section dans le formulaire de création) ;
 - notes du MJ : `[data-act="edit-notes"]` (ouvrir l'éditeur), `#gm-notes-editor` (champ multiligne), `[data-act="save-notes"]`, `[data-act="cancel-notes"]` ;
 - notes du joueur : `[data-player-notes]` (panneau), `[data-act="edit-player-notes"]` (ouvrir l'éditeur), `#player-notes-editor` (champ multiligne), `[data-act="save-player-notes"]`, `[data-act="cancel-player-notes"]` ;
-- chatons (D&C) : `#cats-character-form`, `#cat-name`, `#cat-childhood`, `#cat-costaud`, `#cat-malin`, `#cat-mignon`, `#cat-heart`, `#cat-friendship`, `[data-talents]`, `[data-rep="spells"]`, `[data-rep="equipment"]`, `#cat-roll`, `#cat-roll-quality`, `#cat-roll-difficulty` ;
+- chatons (D&C) : `#cats-character-form`, `#cat-name`, `#cat-childhood`, `#cat-costaud`, `#cat-malin`, `#cat-mignon`, `#cat-heart`, `#cat-friendship`, `[data-talents]`, `[data-rep="spells"]`, `[data-rep="equipment"]`, `#cat-roll`, `#cat-roll-quality`, `#cat-roll-difficulty` ; les identifiants `#cat-*` du formulaire de création sont dérivés du schéma (`cat-{key}`, avec `heart_current` → `#cat-heart` et `friendship_current` → `#cat-friendship`), les sections restent ancrées par `[data-form-section]`, et les collections utilisent `[data-add="{key}"]`/`[data-rep="{key}"]` ;
 - aventure : `[data-tab]`, `[data-act="new-scene"]`, `[data-act="new-npc"]`, `[data-act="new-quest"]`, `[data-act="new-note"]`, `[data-scene-*]`, `[data-npc-*]`, `[data-quest-*]`, `[data-note-*]` ;
 - assignation PNJ ↔ scène : `#s-npcs` (sélecteur de PNJ du formulaire de scène), `[data-npc-option]` (case à cocher par PNJ, `value` = id), `[data-scene-npcs]` (pastille listant les PNJ assignés sur une carte de scène) ;
 - attributs de combat PNJ : `#n-max-hp`, `#n-current-hp`, `#n-resistances`, `#n-immunities`, `[data-add="abilities"]` (ajouter une capacité), `[data-rep="abilities"]` (conteneur du répéteur), `[data-ability-name]`, `[data-ability-description]`, `[data-remove]` (retirer une ligne) ; sur les cartes : `[data-npc-hp]` (PV courants / max et barre), `[data-npc-resistances]`, `[data-npc-immunities]`, `[data-npc-abilities]` ;
@@ -841,6 +841,7 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `player.mjs` | espace PJ, plusieurs fiches, fiche en lecture seule, notes du joueur, impossibilité de réassigner ou supprimer |
 | `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) |
 | `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne |
+| `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` |
 
 Après une modification du frontend, reconstruire le bundle puis relancer les tests :
 
@@ -853,6 +854,7 @@ node test-auth.mjs     # référence D&D 5e (serveur sur le port 8123)
 node flows-auth.mjs    # parcours complet, dont assignation PNJ ↔ scènes
 node npc-stats.mjs     # attributs de combat des PNJ (38/38, D&D 5e)
 node initiative.mjs    # initiative et édition des scores (41/41, seed complet)
+node cats-schema.mjs   # formulaire D&C généré depuis character_schema (46/46, seed complet)
 node cats-auth.mjs     # non-régression D&C (seed complet)
 node auth.mjs
 node test.mjs
@@ -965,6 +967,12 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 58. Une valeur vide ou non numérique est ignorée et le champ revient au score précédent ; les décimales sont tronquées et les entiers négatifs acceptés.
 59. Échap annule la saisie en cours ; le tour courant reste attaché au même combattant (`currentId`) après un re-tri.
 
+**Formulaire D&C généré depuis le schéma**
+
+60. Le formulaire de création D&C affiche une section par `group` du `character_schema` (Identité, Qualités, Points, Talents, Miagie, Équipement, Progression) ; chaque champ est rendu selon son `type` (`integer`, `text`, `select`, `multi_select`, `boolean`, `collection`) et les bornes `min`/`max` du schéma sont appliquées.
+61. Les maximums exprimés par `max_formula` (`heart_current` = `costaud + malin`, `friendship_current` = `mignon`) sont recalculés en direct à la saisie ; les valeurs collectées sont bornées avant l'envoi et les collections sont filtrées sur un nom non vide.
+62. Les identifiants stables (`#cat-*`, `[data-add]`, `[data-rep]`) sont conservés, les identifiants absents du schéma n'apparaissent pas, et la création via le formulaire généré persiste les `system_data` attendus (`quality` d'un sort dérivée de sa voie, enfance recopiée dans `class`/`background`, `experience` recopiée dans `xp`).
+
 ## 9. Exploitation
 
 ### 9.1 Configuration JWT
@@ -1063,7 +1071,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns   #
 ## 10. Évolutions possibles
 
 - Ajout d'autres rulepacks (ex. Powered by the Apocalypse, Blades in the Dark) via `GameSystemInterface`.
-- Fiche D&C pilotée par `character_schema` plutôt que par un formulaire dédié.
 - Abonnement Doctrine pour rafraîchir `updated_at` de la campagne lors des modifications de ses enfants.
 - Refresh token et révocation serveur des JWT.
 - Vérification d'email, réinitialisation de mot de passe et limitation de débit sur `login`/`register`.
