@@ -163,6 +163,7 @@ export function AdventureView({ params = [] }) {
         {tab === 'trame' ? (
           <Scenes
             scenes={data.scenes}
+            npcs={data.npcs}
             onNew={openNew}
             onEdit={(scene) => setForm({ type: 'scene', entity: scene })}
             onDelete={(scene) =>
@@ -231,6 +232,7 @@ export function AdventureView({ params = [] }) {
       {form?.type === 'scene' ? (
         <SceneForm
           scene={form.entity}
+          npcs={data.npcs}
           orderCount={data.scenes.length}
           onClose={() => setForm(null)}
           onSaved={refresh}
@@ -264,7 +266,8 @@ function EmptyPanel({ icon, title, text, action, actionLabel, onAction }) {
   );
 }
 
-function Scenes({ scenes, onNew, onEdit, onDelete, onStatus, onMove }) {
+function Scenes({ scenes, npcs = [], onNew, onEdit, onDelete, onStatus, onMove }) {
+  const npcNames = new Map(npcs.map((npc) => [Number(npc.id), npc.name]));
   if (!scenes.length) {
     return (
       <EmptyPanel
@@ -299,6 +302,14 @@ function Scenes({ scenes, onNew, onEdit, onDelete, onStatus, onMove }) {
                   <span className={`pill ${status.css}`}>{status.label}</span>
                   {scene.location ? <span className="pill">📍 {scene.location}</span> : null}
                   <span className="pill">Scène {index + 1}</span>
+                  {scene.npc_ids?.length ? (
+                    <span className="pill" data-scene-npcs={scene.id}>
+                      👤 {scene.npc_ids
+                        .map((id) => npcNames.get(Number(id)))
+                        .filter(Boolean)
+                        .join(', ')}
+                    </span>
+                  ) : null}
                 </div>
                 <h3>{scene.title}</h3>
                 {scene.summary ? <p className="scene-summary">{scene.summary}</p> : null}

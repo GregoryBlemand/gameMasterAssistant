@@ -364,7 +364,8 @@
       "content": "Décor : la place de la Tour centrale, envahie de badauds et de gardes.\n\nObjectif : faire comprendre aux joueuses que l’exil est une injustice organisée, puis lancer la fuite.\n\nDéroulé :\n- Walter annonce les noms avec une joie mauvaise. Les familles protestent, les gardes matraquent.\n- Les Chatons peuvent plaider, ruser ou partir dignement. Un jet de Mignon calme la foule ; un jet de Malin révèle que le tirage est truqué.\n- La garde les escorte jusqu’à la porte. Un dernier garde zélé tente de leur prendre leurs affaires : course-poursuite dans les faubourgs.\n\nÀ semer : le nom de Mickus sur un avis de recherche, et l’idée que l’exil cache peut-être autre chose qu’une punition.",
       "status": "active",
       "location": "Arbrachat — Tour centrale",
-      "order_index": 0
+      "order_index": 0,
+      "npcs": ["Roi Walter"]
     },
     {
       "title": "Mis dehors ! — La première nuit",
@@ -380,7 +381,8 @@
       "content": "Décor : un chemin de terre, une charrette renversée, des plumes et des traces de lutte.\n\nObjectif : introduire la CTF et l’entraide.\n\nDéroulé :\n- Victorin est méfiant : il prend les Chatons pour des pillards. Un jet de Mignon ou un soin prodigué le rassure.\n- Il explique que des brigands ont volé son convoi et ses papiers d’inspection. Sans eux, il ne peut pas remplir sa mission dans la Forêt endormie.\n- Les traces mènent vers un petit bois. Les Chatons peuvent suivre les traces (Malin), intimider les brigands (Costaud) ou négocier (Mignon).\n\nÀ semer : les brigands travaillent pour un commanditaire qui paie en poudre de lune, un ingrédient de miagie.",
       "status": "planned",
       "location": "Route de la Forêt endormie",
-      "order_index": 2
+      "order_index": 2,
+      "npcs": ["Victorin"]
     },
     {
       "title": "Accident sur la route — Le repaire des brigands",
@@ -388,7 +390,8 @@
       "content": "Décor : un ancien relais de poste transformé en repaire, des cages vides et un coffre verrouillé.\n\nObjectif : obtenir le nom de Mickus et un objet utile.\n\nDéroulé :\n- Les brigands sont trois figurants et un chef. Ils peuvent être affrontés, bernés ou soudoyés.\n- Dans le coffre : les papiers de Victorin, une bourse de pièces et un bon de commande signé d’une patte griffue.\n- Un brigand blessé peut révéler que le commanditaire veut « réveiller la forêt » et qu’il travaille depuis Tourne-Bouchon.\n\nÀ semer : une carte annotée de la Forêt endormie, avec un cercle autour du cœur de la forêt.",
       "status": "planned",
       "location": "Ancien relais de poste",
-      "order_index": 3
+      "order_index": 3,
+      "npcs": ["Plutar"]
     },
     {
       "title": "Au cœur de la forêt — La forêt malade",
@@ -396,7 +399,8 @@
       "content": "Décor : la lisière de la Forêt endormie, puis un sentier qui s’enfonce sous les branches.\n\nObjectif : montrer que la forêt souffre et que la miagie est perturbée.\n\nDéroulé :\n- Les animaux fuient les Chatons. Un jet de Mignon ou de Malin permet de les approcher.\n- Des créatures de bois et de racines attaquent si on les provoque. Elles peuvent être apaisées par la musique, un talent ou un sort.\n- Victorin perd son sang-froid : il avoue que sa patrouille a disparu ici il y a trois jours.\n\nÀ semer : un râle de cuivre rauque, semblable à une cornemuse faussée, résonne dans les arbres.",
       "status": "planned",
       "location": "Forêt endormie — lisière",
-      "order_index": 4
+      "order_index": 4,
+      "npcs": ["Victorin"]
     },
     {
       "title": "Au cœur de la forêt — Le rêve de Sélénée",
@@ -412,7 +416,8 @@
       "content": "Décor : un ancien parc d’attractions restauré, une grande roue, des chapiteaux, des artistes et des visiteurs.\n\nObjectif : offrir une respiration joyeuse avant le mystère.\n\nDéroulé :\n- Fremper propose aux Chatons de participer au spectacle du soir. Chaque talent peut trouver sa place.\n- Les pannes : un manège qui s’emballe, des lumières qui s’éteignent, un artiste qui disparaît. Les Chatons enquêtent.\n- Les indices mènent à une petite souris grise qui vole des objets brillants et à une trace de poudre de lune.\n\nÀ semer : Maxxie, une souris lieutenante de Mickus, observe les Chatons depuis les hauteurs.",
       "status": "planned",
       "location": "Grand’Roue",
-      "order_index": 6
+      "order_index": 6,
+      "npcs": ["Fremper", "Les Facteurs d’Arc-en-Ciel"]
     },
     {
       "title": "Drôle de fête — Le vol de Chante-Rêve",
@@ -420,7 +425,8 @@
       "content": "Décor : la scène principale, les coulisses, la grande roue et ses nacelles.\n\nObjectif : une scène d’action spectaculaire et une défaite partielle de Mickus.\n\nDéroulé :\n- Le spectacle tourne au chaos : lumières, fumée, cris. Les Chatons doivent protéger le public et poursuivre les voleurs.\n- La poursuite passe par les échelles, les passerelles et les nacelles. Costaud pour grimper, Malin pour couper les cordes, Mignon pour rassurer les artistes.\n- Maxxie s’échappe avec la cornemuse, mais laisse tomber un plan menant à Tourne-Bouchon.\n\nÀ semer : le plan indique un entrepôt du port et le nom de Plutar, un mercenaire.",
       "status": "planned",
       "location": "Grand’Roue — scène et grande roue",
-      "order_index": 7
+      "order_index": 7,
+      "npcs": ["Maxxie"]
     },
     {
       "title": "Cochons dans la brume — Tourne-Bouchon",
@@ -428,7 +434,8 @@
       "content": "Décor : une cité portuaire surpeuplée, des tavernes, des tonneaux, un brouillard épais.\n\nObjectif : enquête urbaine et négociation avec les Rince-Cochon.\n\nDéroulé :\n- Trouver l’entrepôt 13 sans se perdre dans le Dédale. Malin pour lire les enseignes, Mignon pour obtenir des informations, Costaud pour ouvrir les portes.\n- Le baron Ereib reçoit les Chatons dans son palais. Il nie tout, mais sa milice surveille un entrepôt.\n- Une créature de brume ou une patrouille de Groins de Fer peut servir de rencontre de rue.\n\nÀ semer : des cages vides, de la poudre de lune et un râle de cuivre qui sort d’une bouche d’égout.",
       "status": "planned",
       "location": "Tourne-Bouchon — L’Hameçon et le port",
-      "order_index": 8
+      "order_index": 8,
+      "npcs": ["Baron Ereib"]
     },
     {
       "title": "Cochons dans la brume — Le laboratoire du souricier",
@@ -436,7 +443,8 @@
       "content": "Décor : un laboratoire souterrain, des alambics, des cages, des balais ensorcelés et une machine à aspirer la miagie.\n\nObjectif : confrontation finale du fil rouge et choix de fin.\n\nDéroulé :\n- Les balais ensorcelés et les souris maléfiques défendent l’entrée. Plutar peut changer de camp si on lui offre une meilleure paie.\n- Mickus utilise la cornemuse volée pour déstabiliser le groupe. Il faut la récupérer ou briser le mécanisme.\n- La machine menace d’aspirer la miagie de la forêt. Trois approches : la détruire (Costaud), la retourner (Malin) ou l’apaiser avec Chante-Rêve (Mignon).\n- Mickus s’échappe toujours de justesse, mais les Chatons sauvent les captifs et la forêt.\n\nÀ semer : une lettre de Walter, preuve que le roi savait et que l’exil des Chatons était un prétexte.",
       "status": "planned",
       "location": "Tourne-Bouchon — sous le port",
-      "order_index": 9
+      "order_index": 9,
+      "npcs": ["Mickus", "Maxxie", "Plutar"]
     },
     {
       "title": "Épilogue — Le chemin du retour",
@@ -444,7 +452,8 @@
       "content": "Décor : la route du retour, puis la porte de l’Arbrachat.\n\nObjectif : conclure le fil rouge et laisser un choix politique aux joueuses.\n\nDéroulé :\n- Les familles accueillent les Chatons en héros, mais la garde royale veut récupérer les preuves.\n- Trois issues possibles : pardonner à Walter contre une réforme, révéler la vérité au peuple, ou partir fonder un nouveau foyer loin du roi.\n- Chaque issue peut donner lieu à une dernière scène de discours, de négociation ou de fuite.\n\nÀ semer : une nouvelle menace à Tourne-Bouchon ou dans la Forêt endormie pour une suite.",
       "status": "planned",
       "location": "Arbrachat",
-      "order_index": 10
+      "order_index": 10,
+      "npcs": ["Roi Walter"]
     }
   ],
   "quests": [

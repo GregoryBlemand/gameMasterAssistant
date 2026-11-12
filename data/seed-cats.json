@@ -177,7 +177,8 @@
       "content": "La place des Lanternes est bondée, mais les lumières vacillent. Dame Ronce demande de l’aide : trois lanternes ont disparu cette nuit, et deux chatons avec elles.\n\nUne piste mène vers les toits du quartier des Ateliers.",
       "status": "active",
       "location": "Place des Lanternes",
-      "order_index": 0
+      "order_index": 0,
+      "npcs": ["Dame Ronce"]
     },
     {
       "title": "Le marché aux souvenirs",
@@ -185,7 +186,8 @@
       "content": "Les marchands ont vu une silhouette encapuchonnée acheter de la poudre de lune. Pivoine accepte de parler si les Chatons l’aident à réparer sa lanterne.\n\nUn jet de Mignon ou de Malin permet d’obtenir des informations sans effrayer les clients.",
       "status": "planned",
       "location": "Marché couvert",
-      "order_index": 1
+      "order_index": 1,
+      "npcs": ["Mademoiselle Pivoine"]
     },
     {
       "title": "La piste des toits",
@@ -193,7 +195,8 @@
       "content": "Grimpe conduit les Chatons par les gouttières et les cheminées. La poursuite se joue en querelles de crocs et en acrobaties.\n\nL’atelier abandonné contient des cages vides et un mécanisme qui aspire la miagie des lanternes.",
       "status": "planned",
       "location": "Toits de Ronceval",
-      "order_index": 2
+      "order_index": 2,
+      "npcs": ["Grimpe"]
     },
     {
       "title": "Rallumer la ville",
@@ -201,7 +204,8 @@
       "content": "Le mécanisme doit être inversé avant minuit. Les Chatons doivent protéger Ombreline pendant qu’elle travaille, convaincre Grimpe de les aider et rassurer les chatons disparus.\n\nSelon leurs choix, la fête sera sauvée, transformée ou reportée d’un an.",
       "status": "planned",
       "location": "Grande horloge",
-      "order_index": 3
+      "order_index": 3,
+      "npcs": ["Dame Ronce", "Grimpe"]
     }
   ],
   "quests": [

@@ -72,9 +72,18 @@ function useEntityForm({ entity, create, update, remove, onClose, onSaved, build
   return { formRef, saving, isEdit, save, deleteEntity };
 }
 
-export function SceneForm({ scene = null, orderCount = 0, onClose, onSaved }) {
+export function SceneForm({ scene = null, npcs = [], orderCount = 0, onClose, onSaved }) {
   const { api, campaignId } = useApp();
-  const model = scene || { status: 'planned', order_index: orderCount, title: '', summary: '', content: '', location: '' };
+  const model = scene || {
+    status: 'planned',
+    order_index: orderCount,
+    title: '',
+    summary: '',
+    content: '',
+    location: '',
+    npc_ids: []
+  };
+  const assignedNpcIds = new Set((model.npc_ids || []).map(Number));
   const helper = useEntityForm({
     entity: scene,
     create: (payload) => api.createScene(campaignId, payload),
@@ -82,14 +91,18 @@ export function SceneForm({ scene = null, orderCount = 0, onClose, onSaved }) {
     remove: (id) => api.deleteScene(id),
     onClose,
     onSaved,
-    buildPayload: (data) => ({
-      title: data.title.trim(),
-      status: data.status,
-      location: data.location,
-      order_index: Number(data.order_index || 0),
-      summary: data.summary,
-      content: data.content
-    }),
+    buildPayload: (data) => {
+      const selected = Array.isArray(data.npcs) ? data.npcs : data.npcs ? [data.npcs] : [];
+      return {
+        title: data.title.trim(),
+        status: data.status,
+        location: data.location,
+        order_index: Number(data.order_index || 0),
+        summary: data.summary,
+        content: data.content,
+        npcs: selected.map((id) => `/api/npcs/${id}`)
+      };
+    },
     deleteLabel: 'Supprimer la scène',
     successCreate: 'Scène créée.',
     successUpdate: 'Scène mise à jour.',
@@ -135,6 +148,27 @@ export function SceneForm({ scene = null, orderCount = 0, onClose, onSaved }) {
           <div className="field">
             <label htmlFor="s-order">Position dans la trame</label>
             <input id="s-order" type="number" name="order_index" defaultValue={model.order_index ?? orderCount} min="0" />
+          </div>
+          <div className="field span-2" id="s-npcs">
+            <label>PNJ présents dans la scène</label>
+            {npcs.length ? (
+              <div className="npc-picker">
+                {npcs.map((npc) => (
+                  <label className="checkbox" key={npc.id}>
+                    <input
+                      type="checkbox"
+                      name="npcs"
+                      value={npc.id}
+                      data-npc-option={npc.id}
+                      defaultChecked={assignedNpcIds.has(Number(npc.id))}
+                    />
+                    {npc.name}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">Aucun PNJ dans la campagne. Créez des PNJ depuis l’onglet « PNJ ».</p>
+            )}
           </div>
           <div className="field span-2">
             <label htmlFor="s-summary">Résumé (visible dans la timeline)</label>

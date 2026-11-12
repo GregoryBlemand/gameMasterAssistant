@@ -528,7 +528,20 @@ Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemp
 
 ## Vérifications et tests
 
-Le harnais de tests d'interface utilisé pendant la migration (jsdom) se trouve hors du dépôt, dans `/tmp/gm-test`. Il cible `http://127.0.0.1:8000` : le serveur peut être local ou lancé avec Docker. Les suites existantes couvrent 94 scénarios et s'authentifient avec le compte MJ de démonstration :
+Le harnais de tests d'interface utilisé pendant la migration (jsdom) se trouve hors du dépôt, dans `/tmp/gm-test`. Il cible `http://127.0.0.1:8000` : le serveur peut être local ou lancé avec Docker. Les suites historiques couvrent 94 scénarios, mais datent d'avant l'ajout de l'authentification JWT et n'injectent pas de token : elles échouent donc à la connexion.
+
+Les variantes auth-injectées font référence ; elles tournent contre un serveur local sur le port `8123` et se connectent via `/api/auth/login` :
+
+```bash
+cd /tmp/gm-test
+node test-auth.mjs  # rendu, formulaires, navigation, authentification (D&D 5e)
+node flows-auth.mjs # parcours complet, dont assignation des PNJ aux scènes (29/29)
+node cats-auth.mjs  # non-régression Donjons & Chatons (seed complet)
+```
+
+`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
+
+Les suites historiques restent disponibles mais doivent être migrées :
 
 ```bash
 cd /tmp/gm-test
@@ -548,7 +561,7 @@ node invite.mjs    # QR usage unique/réutilisable, acceptation, propositions
 node player.mjs    # espace PJ, plusieurs fiches, fiche en lecture seule + notes du joueur
 ```
 
-> `test.mjs` attend une base ne contenant que la campagne D&D d'exemple. Avant de le rejouer sur une base multi-campagnes, rechargez l'exemple D&D avec `app:seed --dnd --force`, puis ajoutez éventuellement les campagnes D&C avec `app:seed --cats` avant `cats.mjs`. Les suites qui comptent exactement deux campagnes doivent être adaptées à la troisième campagne « La Boîte de découverte ».
+> `test.mjs` et `flows-auth.mjs` attendent une base ne contenant que la campagne D&D d'exemple. Avant de les rejouer sur une base multi-campagnes, rechargez l'exemple D&D avec `app:seed --dnd --force`, puis ajoutez éventuellement les campagnes D&C avec `app:seed --cats` avant `cats.mjs` (ou `app:seed` sans option pour les trois campagnes avant `cats-auth.mjs`). Les suites qui comptent exactement deux campagnes doivent être adaptées à la troisième campagne « La Boîte de découverte ».
 
 Après une modification du frontend, recompiler puis copier le bundle avant de relancer les tests :
 

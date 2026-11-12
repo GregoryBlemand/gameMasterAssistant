@@ -1071,7 +1071,8 @@
       "content": "Les PJ arrivent au crépuscule. Les habitants se barricadent tôt et évitent de croiser leur regard. Au centre du village, une fontaine est recouverte de sel et de runes effacées. Elara remarque que les affiches de disparition portent toutes la même date : la dernière nouvelle lune.\n\nRencontres : Bren à l'entrée (méfiant), Vorlag qui propose son aide contre une faveur, un enfant qui murmure qu'« elle revient ce soir ».\n\nObjectif : obtenir un gîte et une première piste vers le manoir du bourgmestre.",
       "status": "done",
       "location": "Place du village",
-      "order_index": 0
+      "order_index": 0,
+      "npcs": ["Bren Hardivane", "Vorlag"]
     },
     {
       "title": "La disparition du bourgmestre",
@@ -1079,7 +1080,8 @@
       "content": "Le manoir est plongé dans le silence. La table est mise pour cinq, mais un couvert est renversé. Une lettre inachevée mentionne « les trois sceaux » et « la lune des ombres ».\n\nIndices :\n- Un coffre dissimulé contient un journal qui confirme le pacte.\n- Une trappe descend vers les catacombes, verrouillée par un sceau brisé.\n- Bren refuse d'entrer, mais finit par avouer la disparition de ses gardes.\n\nDécision clé : faire confiance à Bren ou lui mentir pour accéder aux catacombes.",
       "status": "active",
       "location": "Manoir Vane",
-      "order_index": 1
+      "order_index": 1,
+      "npcs": ["Aldric Vane", "Bren Hardivane"]
     },
     {
       "title": "Les catacombes scellées",
@@ -1087,7 +1089,8 @@
       "content": "Sous le manoir, les catacombes s'enfoncent dans la roche. Des chandelles noires brûlent sans se consumer. Des ombres rampent sur les murs et murmurent les noms des PJ.\n\nRencontres :\n- Deux gardes transformés en ombres (FP 1/2, vulnérables à la lumière).\n- Une énigme des trois portes (Pierre, Racine, Plume) ; seule la Racine est sûre.\n- Le premier sceau de l'Aube, protégé par un gardien de pierre.\n\nAstuce : la lumière du jour et les sorts radiants révèlent les passages cachés.",
       "status": "planned",
       "location": "Catacombes de Valmore",
-      "order_index": 2
+      "order_index": 2,
+      "npcs": ["La Veuve des Brumes"]
     },
     {
       "title": "Le pacte de l'ombre",
@@ -1103,7 +1106,8 @@
       "content": "La prophétesse Mirelle accepte enfin de parler clairement. Elle indique que les sceaux sont dispersés : l'un dans la tour, l'autre chez Vorlag, le dernier dans le camp des ombres.\n\nChaque allié a un prix :\n- Mirelle veut que les PJ renoncent à un souvenir.\n- Vorlag veut l'anneau du bourgmestre.\n- Bren veut que la vérité sur les gardes disparus reste cachée.\n\nC'est le moment des négociations et des trahisons possibles.",
       "status": "planned",
       "location": "Tour de l'Aube",
-      "order_index": 4
+      "order_index": 4,
+      "npcs": ["Mirelle", "Vorlag", "Bren Hardivane"]
     },
     {
       "title": "L'aube de Valmore",

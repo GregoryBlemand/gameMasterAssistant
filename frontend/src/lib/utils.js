@@ -40,8 +40,10 @@ export function hpClass(current, max) {
 
 export function readForm(form) {
   const data = {};
-  for (const [key, value] of new FormData(form).entries()) {
-    data[key] = value;
+  const formData = new FormData(form);
+  for (const key of new Set(formData.keys())) {
+    const values = formData.getAll(key);
+    data[key] = values.length > 1 ? values : values[0];
   }
   return data;
 }

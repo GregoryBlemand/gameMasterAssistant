@@ -169,7 +169,7 @@ Toutes les entités héritent de `BaseEntity` :
 
 `system` identifie le rulepack de la campagne (`dnd5e` ou `cats`). Il est validé par le registre et verrouillé dès qu'un personnage existe.
 
-Relations : `owner` (`ManyToOne`), `characters`, `npcs`, `scenes`, `quests`, `notes` en `OneToMany`, avec `cascade: ['remove']` et `orphanRemoval: true`. La suppression d'une campagne supprime donc ses données liées.
+Relations : `owner` (`ManyToOne`), `characters`, `npcs`, `scenes`, `quests`, `notes`, `memberships`, `invitations` en `OneToMany`, avec `cascade: ['remove']` et `orphanRemoval: true`. La suppression d'une campagne supprime donc ses données liées **et** ses adhésions et invitations : SQLite n'applique pas les clés étrangères (`ON DELETE CASCADE` inopérant), la purge est assurée par l'ORM. Sans cette cascade, une adhésion orpheline faisait échouer la sérialisation de `GET /api/me` et de la connexion (`EntityNotFoundException`).
 
 ### 4.3 `Character` (table `characters`)
 
@@ -246,6 +246,9 @@ Règles métier :
 | `secret` | text | `secret` | `''` |
 | `attitude` | string(40) | `attitude` | `neutre` |
 | `location` | string(180) | `location` | `''` |
+| `scene_ids` | ManyToMany `Scene` (côté inverse) | `scene_ids` | `[]` |
+
+Un PNJ est rattaché à une campagne et peut être **assigné à plusieurs scènes** de cette campagne. La relation `ManyToMany` est portée par `Scene::$npcs` (côté propriétaire, table de jointure `scenes_npcs`) ; `Npc` expose le côté inverse via `scene_ids`, une liste d'identifiants en lecture seule (groupe `npc:read`).
 
 ### 4.5 `Scene` (table `scenes`)
 
@@ -257,8 +260,11 @@ Règles métier :
 | `status` | string(20) | `status` | `planned` |
 | `location` | string(180) | `location` | `''` |
 | `orderIndex` | integer | `order_index` | `0` |
+| `npcs` | ManyToMany `Npc` (côté propriétaire) | `npc_ids` | `[]` |
 
 Statuts utilisés par l'interface : `planned`, `active`, `done`.
+
+La relation `Scene::$npcs` (`ManyToMany`, table `scenes_npcs`, côté propriétaire) sérialise en lecture `npc_ids` (liste d'identifiants, groupe `scene:read`) et s'écrit via la clé `npcs` (liste d'IRI, groupe `scene:write`). Une scène peut référencer zéro ou plusieurs PNJ ; un même PNJ peut apparaître dans plusieurs scènes. Une contrainte `Assert\Callback` vérifie que tous les PNJ appartiennent à la même campagne que la scène et renvoie une erreur de validation unique (422) sinon. La suppression d'une scène purge ses lignes de jointure (SQLite n'applique pas les clés étrangères, la purge est faite par l'ORM).
 
 ### 4.6 `Quest` (table `quests`)
 
@@ -410,6 +416,7 @@ Règles d'écriture :
 - `Campaign` : création par tout utilisateur authentifié (il devient owner) ; modification et suppression par le owner uniquement.
 - `Character` : création par le MJ ou par un PJ pour lui-même ; modification par le MJ ou par le `player` ; suppression par le MJ. L'interface réserve l'édition des sections au MJ ; le PJ ne dispose que de l'édition de `player_notes`.
 - `Npc`, `Scene`, `Quest`, `Note` : MJ propriétaire uniquement.
+- `Scene::$npcs` : la relation s'écrit sous la clé `npcs`, avec une liste d'IRI JSON-LD (`"npcs": ["/api/npcs/5", "/api/npcs/7"]`), comme toute relation API Platform. Un tableau vide (`"npcs": []`) retire toutes les assignations ; l'omettre laisse la relation inchangée. Si un PNJ référencé appartient à une autre campagne, la requête est rejetée en `422` avec une violation sur la propriété `npcs` (`Le PNJ « … » n'appartient pas à la même campagne que la scène.`).
 - Les changements de `player` ou de `proposedTo` sont réservés au MJ (ou via les endpoints d'acceptation/refus pour le PJ destinataire).
 
 ### 5.3 Filtre campagne et portée utilisateur
@@ -613,6 +620,7 @@ Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incr
 - une campagne D&D 5e : « Les Ombres de Valmore » (`system: "dnd5e"`) ;
 - 4 personnages : Elara, Thorin, Lyra, Kael ;
 - 5 PNJ, 6 scènes, 4 quêtes et 2 notes de session ;
+- les scènes peuvent assigner des PNJ via leur clé `npcs` (liste de noms de PNJ de la même campagne), ce qui alimente la table de jointure `scenes_npcs` ;
 - une campagne Donjons & Chatons : « Sur les toits de Ronceval » (`system: "cats"`) ;
 - 3 chatons avec leurs qualités, cœurs, amitié, talents, sorts et objets ;
 - 3 PNJ, 4 scènes, 3 quêtes et 2 notes ;
@@ -637,7 +645,7 @@ Options :
 - `--dnd` : charge uniquement l'exemple D&D 5e ;
 - `--cats` : charge les deux campagnes Donjons & Chatons ;
 - `--cats-box` : charge uniquement la boîte de découverte Donjons & Chatons ;
-- `--force` : supprime d'abord toutes les campagnes (et, par cascade, leurs données), remet les séquences SQLite à zéro, puis recharge la sélection.
+- `--force` : supprime d'abord toutes les campagnes (et, par cascade, leurs données liées, adhésions et invitations), vide la table de jointure `scenes_npcs`, remet les séquences SQLite à zéro, puis recharge la sélection.
 
 `--dnd`, `--cats` et `--cats-box` sont incompatibles entre elles. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà ; les campagnes absentes de la sélection sont conservées.
 
@@ -763,6 +771,7 @@ Identifiants utilisés par les tests et les formulaires :
 - notes du joueur : `[data-player-notes]` (panneau), `[data-act="edit-player-notes"]` (ouvrir l'éditeur), `#player-notes-editor` (champ multiligne), `[data-act="save-player-notes"]`, `[data-act="cancel-player-notes"]` ;
 - chatons (D&C) : `#cats-character-form`, `#cat-name`, `#cat-childhood`, `#cat-costaud`, `#cat-malin`, `#cat-mignon`, `#cat-heart`, `#cat-friendship`, `[data-talents]`, `[data-rep="spells"]`, `[data-rep="equipment"]`, `#cat-roll`, `#cat-roll-quality`, `#cat-roll-difficulty` ;
 - aventure : `[data-tab]`, `[data-act="new-scene"]`, `[data-act="new-npc"]`, `[data-act="new-quest"]`, `[data-act="new-note"]`, `[data-scene-*]`, `[data-npc-*]`, `[data-quest-*]`, `[data-note-*]` ;
+- assignation PNJ ↔ scène : `#s-npcs` (sélecteur de PNJ du formulaire de scène), `[data-npc-option]` (case à cocher par PNJ, `value` = id), `[data-scene-npcs]` (pastille listant les PNJ assignés sur une carte de scène) ;
 - outils : `#dice-count`, `#dice-mod`, `[data-die]`, `.dice-total`, `#cat-roll`, `.cats-die`, `#init-party`, `#init-next`, `.init-row`, `.init-row.turn` ;
 - boutons de sauvegarde de modale : `.modal [data-act="save"]`.
 
@@ -807,6 +816,8 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `detail.mjs` | fiche personnage, PV, emplacements de sorts | 7/7 |
 | `cats.mjs` | parcours D&C : dashboard, fiches, talents, miagie, jet de qualité, verrouillage, CRUD chaton | 37/37 |
 
+> **État des suites historiques.** Ces quatre suites précèdent l'ajout de l'authentification JWT (7 novembre) : elles n'injectent pas de token et échouent donc à la connexion. Les variantes auth-injectées font référence : `test-auth.mjs`, `flows-auth.mjs` et `cats-auth.mjs`, lancées contre un serveur local sur le port `8123` avec connexion via `/api/auth/login`. `flows-auth.mjs` couvre le parcours complet, y compris l'assignation des PNJ aux scènes (29/29). Les suites historiques restent à migrer ; leur échec n'est pas une régression applicative. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
+
 ### 8.2 Nouvelles suites
 
 | Suite | Couverture |
@@ -824,6 +835,9 @@ cd frontend
 npm run build
 cp ../public/build/app.js /tmp/gm-test/app.bundle.js
 cd /tmp/gm-test
+node test-auth.mjs     # référence D&D 5e (serveur sur le port 8123)
+node flows-auth.mjs    # parcours complet, dont assignation PNJ ↔ scènes
+node cats-auth.mjs     # non-régression D&C (seed complet)
 node auth.mjs
 node test.mjs
 node flows.mjs
@@ -838,7 +852,8 @@ node cats.mjs
 Le seed des tests doit être rejoué avant les suites qui attendent un état précis :
 
 ```bash
-php bin/console app:seed --dnd --force   # test.mjs, detail.mjs, flows.mjs
+php bin/console app:seed --dnd --force   # test.mjs, detail.mjs, flows.mjs, flows-auth.mjs
+php bin/console app:seed                 # cats-auth.mjs (les trois campagnes d'exemple)
 php bin/console app:seed --cats          # cats.mjs (les deux campagnes D&C)
 php bin/console app:seed --cats-box      # boîte de découverte seule
 ```
@@ -899,12 +914,20 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 35. Le tableau de bord affiche les compteurs et la scène en cours.
 36. Les CRUD personnages, PNJ, scènes, quêtes et notes fonctionnent via l'API JSON-LD.
 37. Les collections restent filtrées par `campaignId`, en plus du périmètre utilisateur.
-38. La suppression d'une campagne supprime ses données liées.
+38. La suppression d'une campagne supprime ses données liées, ses adhésions et ses invitations ; `GET /api/me` et la connexion restent fonctionnels après suppression (aucune adhésion orpheline).
 39. Le réordonnancement des scènes persiste `order_index`.
 40. Les PV courants sont initialisés à `max_hp` si non fournis.
 41. Le système d'une campagne est validé, exposé par l'API et verrouillé dès qu'un personnage existe.
 42. Les données D&C (`system_data`) sont validées et les vues s'adaptent au système de la campagne.
 43. Aucune erreur JavaScript n'est émise pendant les parcours testés.
+
+**Assignation des PNJ aux scènes**
+
+44. Le formulaire de scène liste les PNJ de la campagne et permet d'en cocher plusieurs, ou aucun.
+45. Un PNJ peut être assigné à plusieurs scènes de la même campagne ; `GET /api/npcs` expose `scene_ids` et `GET /api/scenes` expose `npc_ids`.
+46. La carte d'une scène affiche les PNJ assignés (`[data-scene-npcs]`) ; rouvrir le formulaire reflète les cases cochées et décocher retire l'assignation.
+47. Écrire `npcs` avec un PNJ d'une autre campagne renvoie `422` avec une violation sur `npcs`.
+48. La suppression d'une scène purge ses lignes `scenes_npcs` (aucun orphelin) et un PNJ reste assignable dans les autres scènes.
 
 ## 9. Exploitation
 

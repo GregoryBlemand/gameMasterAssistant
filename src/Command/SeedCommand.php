@@ -103,6 +103,9 @@ final class SeedCommand extends Command
             // SQLite n'applique pas les clés étrangères par défaut : on purge
             // explicitement les dépendances avant les campagnes pour éviter
             // les lignes orphelines et les collisions de réinsertion.
+            $this->entityManager->getConnection()
+                ->executeStatement('DELETE FROM scenes_npcs');
+
             foreach ([
                 CampaignInvitation::class,
                 CampaignMembership::class,
@@ -190,6 +193,9 @@ final class SeedCommand extends Command
         $assignedName = $data['assigned_character']
             ?? ('cats' === $campaign->getSystem() ? 'Moustache de Ronceval' : 'Elara Vent-d\'Argent');
 
+        /** @var array<string, Npc> $npcsByName */
+        $npcsByName = [];
+
         foreach ($data['characters'] ?? [] as $row) {
             $character = new Character();
             $character->setCampaign($campaign);
@@ -210,6 +216,7 @@ final class SeedCommand extends Command
             $npc->setAttitude($row['attitude'] ?? 'neutre');
             $npc->setLocation($row['location'] ?? '');
             $this->entityManager->persist($npc);
+            $npcsByName[$npc->getName()] = $npc;
         }
 
         foreach ($data['scenes'] ?? [] as $row) {
@@ -222,6 +229,14 @@ final class SeedCommand extends Command
             $scene->setLocation($row['location'] ?? '');
             $scene->setOrderIndex((int) ($row['order_index'] ?? 0));
             $this->entityManager->persist($scene);
+
+            // Les scènes peuvent référencer des PNJ par nom ; un même PNJ
+            // peut être assigné à plusieurs scènes.
+            foreach ($row['npcs'] ?? [] as $npcName) {
+                if (isset($npcsByName[$npcName])) {
+                    $scene->addNpc($npcsByName[$npcName]);
+                }
+            }
         }
 
         foreach ($data['quests'] ?? [] as $row) {

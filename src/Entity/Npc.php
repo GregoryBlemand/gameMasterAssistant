@@ -10,8 +10,11 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: \App\Repository\NpcRepository::class)]
@@ -34,6 +37,15 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     #[ORM\JoinColumn(name: 'campaign_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     #[Groups(['npc:write'])]
     private ?Campaign $campaign = null;
+
+    /**
+     * Scènes auxquelles ce PNJ est assigné (côté inverse : l'assignation
+     * est portée par la scène, un PNJ peut figurer dans plusieurs scènes).
+     *
+     * @var Collection<int, Scene>
+     */
+    #[ORM\ManyToMany(targetEntity: Scene::class, mappedBy: 'npcs')]
+    private Collection $scenes;
 
     #[ORM\Column(type: 'string', length: 180)]
     #[Assert\NotBlank(message: 'Le nom du PNJ est obligatoire.')]
@@ -59,6 +71,12 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     #[ORM\Column(type: 'string', length: 180)]
     #[Groups(['npc:read', 'npc:write'])]
     private string $location = '';
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->scenes = new ArrayCollection();
+    }
 
     public function getCampaign(): ?Campaign
     {
@@ -140,6 +158,51 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     public function setLocation(?string $location): self
     {
         $this->location = $location ?? '';
+
+        return $this;
+    }
+
+    /** @return Collection<int, Scene> */
+    public function getScenes(): Collection
+    {
+        return $this->scenes;
+    }
+
+    /** @return list<int> identifiants des scènes où le PNJ apparaît */
+    #[Groups(['npc:read'])]
+    #[SerializedName('scene_ids')]
+    public function getSceneIds(): array
+    {
+        return array_values(array_map(
+            static fn (Scene $scene): int => (int) $scene->getId(),
+            $this->scenes->toArray()
+        ));
+    }
+
+    public function hasScene(Scene $scene): bool
+    {
+        return $this->scenes->contains($scene);
+    }
+
+    /**
+     * La synchronisation repasse par le mutateur du côté propriétaire
+     * (Scene::addNpc) dont la garde « contains » évite le double ajout.
+     */
+    public function addScene(Scene $scene): self
+    {
+        if (!$this->scenes->contains($scene)) {
+            $this->scenes->add($scene);
+            $scene->addNpc($this);
+        }
+
+        return $this;
+    }
+
+    public function removeScene(Scene $scene): self
+    {
+        if ($this->scenes->removeElement($scene)) {
+            $scene->removeNpc($this);
+        }
 
         return $this;
     }

@@ -83,6 +83,23 @@ class Campaign extends BaseEntity
     #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Note::class, cascade: ['remove'], orphanRemoval: true)]
     private Collection $notes;
 
+    /**
+     * Adhésions des utilisateurs à la campagne. En cascade pour purger les lignes
+     * de jointure à la suppression (SQLite n'applique pas les clés étrangères).
+     *
+     * @var Collection<int, CampaignMembership>
+     */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: CampaignMembership::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $memberships;
+
+    /**
+     * Invitations actives de la campagne, purgées avec elle pour le même motif.
+     *
+     * @var Collection<int, CampaignInvitation>
+     */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: CampaignInvitation::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $invitations;
+
     public function __construct()
     {
         parent::__construct();
@@ -91,6 +108,8 @@ class Campaign extends BaseEntity
         $this->scenes = new ArrayCollection();
         $this->quests = new ArrayCollection();
         $this->notes = new ArrayCollection();
+        $this->memberships = new ArrayCollection();
+        $this->invitations = new ArrayCollection();
     }
 
     public function getOwner(): ?User
@@ -205,5 +224,17 @@ class Campaign extends BaseEntity
     public function getNotes(): Collection
     {
         return $this->notes;
+    }
+
+    /** @return Collection<int, CampaignMembership> */
+    public function getMemberships(): Collection
+    {
+        return $this->memberships;
+    }
+
+    /** @return Collection<int, CampaignInvitation> */
+    public function getInvitations(): Collection
+    {
+        return $this->invitations;
     }
 }
