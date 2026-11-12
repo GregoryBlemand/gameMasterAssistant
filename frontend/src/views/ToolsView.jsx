@@ -235,6 +235,24 @@ export function ToolsView() {
     applyInitiative({ combatants: [], currentId: null, round: 1 });
   };
 
+  // Édition manuelle du score (jets réalisés IRL) : valeur vide ou invalide
+  // ignorée, l'entier saisi est persisté et la liste est re-triée par `rows`.
+  const setInitiativeScore = (combatant, rawValue, input) => {
+    const value = Number(rawValue);
+    if (rawValue === '' || !Number.isFinite(value)) {
+      if (input) input.value = String(combatant.initiative);
+      return;
+    }
+    const nextValue = Math.trunc(value);
+    if (input) input.value = String(nextValue);
+    if (nextValue === combatant.initiative) return;
+
+    const combatants = initiative.combatants.map((item) =>
+      item.id === combatant.id ? { ...item, initiative: nextValue } : { ...item }
+    );
+    applyInitiative({ ...initiative, combatants });
+  };
+
   const rowAction = (combatant, action) => {
     const combatants = initiative.combatants.map((item) => ({ ...item }));
     const target = combatants.find((item) => item.id === combatant.id);
@@ -492,7 +510,26 @@ export function ToolsView() {
                   data-kind={combatant.kind === 'npc' ? 'npc' : 'character'}
                   key={combatant.id}
                 >
-                  <div className="init-val">{combatant.initiative}</div>
+                  <input
+                    className="init-val"
+                    data-init-edit={combatant.id}
+                    key={`${combatant.id}:${combatant.initiative}`}
+                    type="number"
+                    defaultValue={combatant.initiative}
+                    aria-label={`Initiative de ${combatant.name}`}
+                    title="Score d'initiative (Entrée pour valider, Échap pour annuler)"
+                    onBlur={(event) => setInitiativeScore(combatant, event.currentTarget.value, event.currentTarget)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        event.currentTarget.blur();
+                      } else if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.currentTarget.value = String(combatant.initiative);
+                        event.currentTarget.blur();
+                      }
+                    }}
+                  />
                   <div className="init-name">
                     <div className="init-name-line">
                       <strong>{combatant.name}</strong>

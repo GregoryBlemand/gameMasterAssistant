@@ -1117,16 +1117,31 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .init-row.turn { border-color: var(--gold); background: rgba(217, 178, 94, 0.1); }
 .init-row.down { opacity: 0.5; }
 .init-row .init-val {
-  width: 34px;
+  width: 46px;
   height: 34px;
   flex: none;
-  display: grid;
-  place-items: center;
+  padding: 0 4px;
   border-radius: 9px;
+  border: 1px solid transparent;
   background: var(--panel-3);
   font-family: var(--font-display);
   font-weight: 700;
+  font-size: 14px;
   color: var(--gold);
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.init-row .init-val::-webkit-outer-spin-button,
+.init-row .init-val::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+.init-row .init-val:hover { border-color: var(--border-soft); }
+.init-row .init-val:focus {
+  outline: none;
+  border-color: var(--gold);
+  background: #1d1810;
 }
 .init-row .init-name { flex: 1; min-width: 0; }
 .init-row .init-name-line { display: flex; align-items: center; gap: 6px; }
