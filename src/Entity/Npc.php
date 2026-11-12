@@ -16,6 +16,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity(repositoryClass: \App\Repository\NpcRepository::class)]
 #[ORM\Table(name: 'npcs')]
@@ -71,6 +72,54 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     #[ORM\Column(type: 'string', length: 180)]
     #[Groups(['npc:read', 'npc:write'])]
     private string $location = '';
+
+    /**
+     * Points de vie maximum ; null = PNJ non combattant ou non renseigné.
+     */
+    #[ORM\Column(type: 'integer', nullable: true)]
+    #[Assert\PositiveOrZero(message: 'Les points de vie maximum doivent être positifs ou nuls.')]
+    #[Groups(['npc:read', 'npc:write'])]
+    #[SerializedName('max_hp')]
+    private ?int $maxHp = null;
+
+    /**
+     * Points de vie courants ; null = non suivi (affiché comme les PV maximum).
+     */
+    #[ORM\Column(type: 'integer', nullable: true)]
+    #[Assert\PositiveOrZero(message: 'Les points de vie courants doivent être positifs ou nuls.')]
+    #[Groups(['npc:read', 'npc:write'])]
+    #[SerializedName('current_hp')]
+    private ?int $currentHp = null;
+
+    /**
+     * Capacités spéciales : liste d'objets `{ name, description }`.
+     *
+     * @var array<int, array{name?: string, description?: string}>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    #[Assert\Type(type: 'array', message: 'Les capacités doivent être une liste.')]
+    #[Groups(['npc:read', 'npc:write'])]
+    private array $abilities = [];
+
+    /**
+     * Résistances aux types de dégâts (ex. « feu », « contondant non magique »).
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    #[Assert\Type(type: 'array', message: 'Les résistances doivent être une liste.')]
+    #[Groups(['npc:read', 'npc:write'])]
+    private array $resistances = [];
+
+    /**
+     * Immunités aux types de dégâts ou aux états (ex. « poison », « charmé »).
+     *
+     * @var list<string>
+     */
+    #[ORM\Column(type: 'json', options: ['default' => '[]'])]
+    #[Assert\Type(type: 'array', message: 'Les immunités doivent être une liste.')]
+    #[Groups(['npc:read', 'npc:write'])]
+    private array $immunities = [];
 
     public function __construct()
     {
@@ -160,6 +209,110 @@ class Npc extends BaseEntity implements CampaignScopedInterface
         $this->location = $location ?? '';
 
         return $this;
+    }
+
+    public function getMaxHp(): ?int
+    {
+        return $this->maxHp;
+    }
+
+    public function setMaxHp(?int $maxHp): self
+    {
+        $this->maxHp = $maxHp;
+
+        return $this;
+    }
+
+    public function getCurrentHp(): ?int
+    {
+        return $this->currentHp;
+    }
+
+    public function setCurrentHp(?int $currentHp): self
+    {
+        $this->currentHp = $currentHp;
+
+        return $this;
+    }
+
+    /** @return array<int, array{name?: string, description?: string}> */
+    public function getAbilities(): array
+    {
+        return $this->abilities;
+    }
+
+    /** @param array<int, array{name?: string, description?: string}> $abilities */
+    public function setAbilities(?array $abilities): self
+    {
+        $this->abilities = array_values($abilities ?? []);
+
+        return $this;
+    }
+
+    /** @return list<string> */
+    public function getResistances(): array
+    {
+        return $this->resistances;
+    }
+
+    /** @param list<string> $resistances */
+    public function setResistances(?array $resistances): self
+    {
+        $this->resistances = self::normalizeTags($resistances);
+
+        return $this;
+    }
+
+    /** @return list<string> */
+    public function getImmunities(): array
+    {
+        return $this->immunities;
+    }
+
+    /** @param list<string> $immunities */
+    public function setImmunities(?array $immunities): self
+    {
+        $this->immunities = self::normalizeTags($immunities);
+
+        return $this;
+    }
+
+    /**
+     * Les PV courants ne peuvent pas dépasser les PV maximum ; les deux champs
+     * restent optionnels pour les PNJ non combattants.
+     */
+    #[Assert\Callback]
+    public function validateHitPoints(ExecutionContextInterface $context): void
+    {
+        // Les valeurs négatives sont déjà signalées par PositiveOrZero : on ne
+        // compare que des PV cohérents pour éviter une violation redondante.
+        if (null === $this->maxHp || null === $this->currentHp) {
+            return;
+        }
+
+        if ($this->maxHp >= 0 && $this->currentHp >= 0 && $this->currentHp > $this->maxHp) {
+            $context->buildViolation('Les points de vie courants ne peuvent pas dépasser les points de vie maximum.')
+                ->atPath('current_hp')
+                ->addViolation();
+        }
+    }
+
+    /**
+     * Nettoie une liste de libellés libres : chaînes seules, sans espaces
+     * superflus et sans doublons vides.
+     *
+     * @param list<string>|null $values
+     *
+     * @return list<string>
+     */
+    private static function normalizeTags(?array $values): array
+    {
+        $clean = array_map(
+            static fn ($value): string => is_string($value) ? trim($value) : '',
+            $values ?? []
+        );
+
+        return array_values(array_filter($clean, static fn (string $value): bool => '' !== $value));
     }
 
     /** @return Collection<int, Scene> */

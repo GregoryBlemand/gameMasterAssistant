@@ -1,5 +1,10 @@
 Evolution à prévoir
-- Les PNJ peuvent avoir (de manière optionnelle) des points de vie, des capacités, des résistances et des immunités
+- PNJ : attributs de combat optionnels (points de vie, capacités, résistances, immunités)
+  - [x] Modèle et API : champs `max_hp`, `current_hp`, `abilities`, `resistances`, `immunities` sur `Npc`, validation (PV ≥ 0, PV courants ≤ max, listes JSON), migration et sérialisation `npc:read`/`npc:write`.
+  - [ ] Formulaire PNJ : saisie des PV max/courants, répéteur de capacités (nom + description), listes de résistances et immunités.
+  - [ ] Affichage : PV et badges résistances/immunités sur les cartes PNJ, section capacités.
+  - [ ] Seed : enrichir les PNJ d'exemple (D&D et D&C) avec PV, capacités, résistances et immunités.
+  - [ ] Tests et docs : suite jsdom dédiée, mise à jour de `SPECIFICATIONS.md` (§4.4, §5.2, §6.5, §8.3).
 - Un PNJ et sélectionnable dans l'écran d'initiative
 - Les scores d'initiative sont éditable par le MJ (en cas de lancé de dés réalisés IRL)
 - Fiche D&C pilotée par `character_schema` plutôt que par un formulaire dédié.
