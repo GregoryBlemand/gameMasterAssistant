@@ -518,6 +518,8 @@ export function ToolsView() {
                     defaultValue={combatant.initiative}
                     aria-label={`Initiative de ${combatant.name}`}
                     title="Score d'initiative (Entrée pour valider, Échap pour annuler)"
+                    autoComplete="off"
+                    onFocus={(event) => event.currentTarget.select()}
                     onBlur={(event) => setInitiativeScore(combatant, event.currentTarget.value, event.currentTarget)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {

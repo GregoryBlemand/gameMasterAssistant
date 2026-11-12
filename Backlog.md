@@ -1,7 +1,7 @@
 Evolution à prévoir
 - Scores d'initiative éditables par le MJ (lancers de dés réalisés IRL)
   - [x] Édition inline : chaque ligne expose un champ numérique (`data-init-edit`), la validation (Entrée ou perte de focus) met à jour l'initiative, re-trie la liste et persiste dans `localStorage`.
-  - [ ] Cas limites et confort : valeur vide ou non numérique ignorée avec retour à la valeur précédente, entiers négatifs acceptés, tour courant conservé après re-tri, Échap annule.
+  - [x] Cas limites et confort : valeur vide ou non numérique ignorée avec retour à la valeur précédente, entiers négatifs acceptés, tour courant conservé après re-tri, Échap annule.
   - [ ] Tests et docs : étendre la suite jsdom (édition, tri, persistance, Échap, valeur invalide), mise à jour de `SPECIFICATIONS.md` (§6.5, §8.3) et du README.
 - Fiche D&C pilotée par `character_schema` plutôt que par un formulaire dédié.
 - Abonnement Doctrine pour rafraîchir `updated_at` de la campagne lors des modifications de ses enfants.
