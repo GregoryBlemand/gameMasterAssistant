@@ -728,7 +728,7 @@ Le rendu dépend du système de la campagne :
 - JWT : `localStorage["gamemaster.token"]`, envoyé en `Authorization: Bearer`.
 - Utilisateur courant : chargé via `GET /api/me` au démarrage, conservé en mémoire (contexte React).
 - Campagne sélectionnée : `localStorage["gamemaster.campaignId"]`, revalidée parmi les campagnes accessibles à l'utilisateur.
-- État d'initiative : conservé par campagne dans le navigateur (`localStorage["gamemaster.initiative.{campaignId}"]`), y compris les PNJ ajoutés (`kind: "npc"`, `npcId`, nom, PV, `hpTracked`). Changer de campagne charge l'initiative de la campagne cible et ne propose que ses PNJ.
+- État d'initiative : conservé par campagne dans le navigateur (`localStorage["gamemaster.initiative.{campaignId}"]`), y compris les PNJ ajoutés (`kind: "npc"`, `npcId`, nom, PV, `hpTracked`). Changer de campagne charge l'initiative de la campagne cible et ne propose que ses PNJ. Le MJ peut corriger un score (jets réalisés hors application) ; la correction est persistée dans le même état.
 - Déconnexion : suppression du token et de la campagne sélectionnée, retour à `#/login`.
 - Réponse `401` : purge du token et redirection vers `#/login` ; réponse `403` : message d'accès refusé sans fuite de données.
 
@@ -783,6 +783,7 @@ Identifiants utilisés par les tests et les formulaires :
 - assignation PNJ ↔ scène : `#s-npcs` (sélecteur de PNJ du formulaire de scène), `[data-npc-option]` (case à cocher par PNJ, `value` = id), `[data-scene-npcs]` (pastille listant les PNJ assignés sur une carte de scène) ;
 - attributs de combat PNJ : `#n-max-hp`, `#n-current-hp`, `#n-resistances`, `#n-immunities`, `[data-add="abilities"]` (ajouter une capacité), `[data-rep="abilities"]` (conteneur du répéteur), `[data-ability-name]`, `[data-ability-description]`, `[data-remove]` (retirer une ligne) ; sur les cartes : `[data-npc-hp]` (PV courants / max et barre), `[data-npc-resistances]`, `[data-npc-immunities]`, `[data-npc-abilities]` ;
 - outils : `#dice-count`, `#dice-mod`, `[data-die]`, `.dice-total`, `#cat-roll`, `.cats-die`, `#init-party`, `#init-next`, `.init-row`, `.init-row.turn` ;
+- édition des scores : `.init-val[data-init-edit]` (champ numérique par ligne ; validation sur Entrée ou perte de focus, Échap annule, valeur vide ou invalide ignorée) ;
 - initiative PNJ : `#init-npc` (`[data-npc-picker]`, sélection d'un PNJ), `#init-add-npc` (`[data-add-npc]`), `.init-row[data-kind="npc"]`, `[data-npc-tag]` (badge PNJ), `[data-hp-minus]` / `[data-hp-plus]` (désactivés si « PV non suivis ») ;
 - boutons de sauvegarde de modale : `.modal [data-act="save"]`.
 
@@ -839,7 +840,7 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `invite.mjs` | QR usage unique et réutilisable, aperçu public, acceptation idempotente, expiration/révocation, proposition de fiche (accept/refuse) |
 | `player.mjs` | espace PJ, plusieurs fiches, fiche en lecture seule, notes du joueur, impossibilité de réassigner ou supprimer |
 | `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) |
-| `initiative.mjs` | PNJ dans l'initiative : sélecteur de la campagne, ajout avec PV, badge PNJ, doublon refusé, PV non suivis, persistance au rechargement, isolation par campagne |
+| `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne |
 
 Après une modification du frontend, reconstruire le bundle puis relancer les tests :
 
@@ -851,7 +852,7 @@ cd /tmp/gm-test
 node test-auth.mjs     # référence D&D 5e (serveur sur le port 8123)
 node flows-auth.mjs    # parcours complet, dont assignation PNJ ↔ scènes
 node npc-stats.mjs     # attributs de combat des PNJ (38/38, D&D 5e)
-node initiative.mjs    # PNJ dans l'initiative (24/24, seed complet)
+node initiative.mjs    # initiative et édition des scores (41/41, seed complet)
 node cats-auth.mjs     # non-régression D&C (seed complet)
 node auth.mjs
 node test.mjs
@@ -957,6 +958,12 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 54. L'écran d'initiative liste les PNJ de la campagne courante ; « + PNJ » ajoute le PNJ sélectionné avec ses PV (`current_hp`, sinon `max_hp`, sinon 0) et une initiative aléatoire de 1 à 20.
 55. Un même PNJ ne peut pas être ajouté deux fois ; son ajout est persisté dans l'état d'initiative de la campagne.
 56. La ligne d'un PNJ est identifiée (`data-kind="npc"`, badge `PNJ`) ; un PNJ sans PV affiche « PV non suivis » et ses boutons `−5`/`+5` sont désactivés. Changer de campagne isole l'initiative et ne propose que les PNJ de la campagne cible.
+
+**Scores d'initiative éditables**
+
+57. Chaque ligne d'initiative expose un champ numérique `.init-val[data-init-edit]` ; sa validation (Entrée ou perte de focus) met à jour le score, re-trie la liste et persiste l'état de la campagne.
+58. Une valeur vide ou non numérique est ignorée et le champ revient au score précédent ; les décimales sont tronquées et les entiers négatifs acceptés.
+59. Échap annule la saisie en cours ; le tour courant reste attaché au même combattant (`currentId`) après un re-tri.
 
 ## 9. Exploitation
 

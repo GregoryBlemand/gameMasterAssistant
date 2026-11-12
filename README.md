@@ -91,7 +91,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ### Outils du MJ
 - D&D 5e : lanceur de dés (d4 à d100, nombre de dés, modificateur, historique) et initiative calculée avec la Dextérité.
 - Donjons & Chatons : **jet de qualité 3D6** (2d6 désavantage, 4d6 avantage), un dé ≤ qualité = un succès, détection des triples (heureux imprévu), difficulté de 1 à 4 succès.
-- Suivi d'initiative commun : ajout du groupe en un clic, sélection d'un PNJ de la campagne (PV préremplis, badge PNJ, « PV non suivis » si aucun PV), initiative aléatoire, round et tour en cours, points de vie ou cœurs, combattants hors combat. L'état est conservé par campagne.
+- Suivi d'initiative commun : ajout du groupe en un clic, sélection d'un PNJ de la campagne (PV préremplis, badge PNJ, « PV non suivis » si aucun PV), initiative aléatoire, scores corrigeables en ligne (jets réalisés hors application), round et tour en cours, points de vie ou cœurs, combattants hors combat. L'état est conservé par campagne.
 
 ## Stack technique
 
@@ -537,11 +537,11 @@ cd /tmp/gm-test
 node test-auth.mjs  # rendu, formulaires, navigation, authentification (D&D 5e)
 node flows-auth.mjs # parcours complet, dont assignation des PNJ aux scènes (29/29)
 node npc-stats.mjs  # attributs de combat des PNJ : formulaire, API, cartes (38/38)
-node initiative.mjs # PNJ dans l'initiative : sélection, PV, persistance (24/24)
+node initiative.mjs # initiative : PNJ, édition des scores, persistance (41/41)
 node cats-auth.mjs  # non-régression Donjons & Chatons (seed complet)
 ```
 
-`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, la persistance au rechargement et l'isolation par campagne. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
+`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
 
 Les suites historiques restent disponibles mais doivent être migrées :
 
