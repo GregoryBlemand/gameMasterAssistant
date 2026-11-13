@@ -1,5 +1,4 @@
 Evolution à prévoir
-- Vérification d'email, réinitialisation de mot de passe et limitation de débit sur `login`/`register`.
 - Gestion des membres par le MJ (retirer un joueur, changer son rôle, réassigner une fiche). => une fiche personnage non-assignée peut être retirer de la campagne
 - Export/import de campagne au format JSON depuis l'interface.
 - Pagination ou recherche serveur si le volume de données augmente.

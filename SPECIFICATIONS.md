@@ -116,8 +116,10 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 ### 3.2 Authentification et autorisations
 
 - `Symfony SecurityBundle` gère l'authentification ; `JwtService` (implémentation HS256 maison, sans dépendance JWT externe) émet et vérifie les access tokens.
-- `POST /api/auth/register` crée un `User` avec mot de passe haché et retourne la paire access token / refresh token.
-- `POST /api/auth/login` vérifie les identifiants et retourne la même paire. L'access token vit 15 minutes ; le refresh token opaque vit 30 jours et est stocké sous forme d'empreinte SHA-256 (`refresh_tokens`).
+- `POST /api/auth/register` crée un `User` non vérifié, hache le mot de passe, envoie un email de vérification et retourne `201` **sans session** (`verification_required: true`).
+- `POST /api/auth/verify-email` consomme le jeton reçu par email, marque l'adresse comme vérifiée et retourne une paire de jetons (connexion immédiate). `POST /api/auth/resend-verification` émet un nouveau lien sans révéler l'existence du compte (`202` constant).
+- `POST /api/auth/login` vérifie les identifiants et retourne la paire access token / refresh token. Un compte dont l'email n'est pas vérifié reçoit `403` avec `code: "email_not_verified"`. L'access token vit 15 minutes ; le refresh token opaque vit 30 jours et est stocké sous forme d'empreinte SHA-256 (`refresh_tokens`).
+- `POST /api/auth/forgot-password` envoie un lien de réinitialisation (réponse `202` constante, sans énumération) ; `POST /api/auth/reset-password` consomme le jeton (1 heure, usage unique), révoque toutes les sessions de l'utilisateur et retourne une nouvelle paire (connexion immédiate).
 - `POST /api/auth/refresh` effectue une rotation : l'ancien refresh token est révoqué et remplacé. `POST /api/auth/logout` révoque la session (`sid`) et le refresh token transmis.
 - L'access token contient `sub` (identifiant utilisateur), `email`, `iat`, `exp`, `roles` (`ROLE_USER`) et `sid` (identifiant de la session de rafraîchissement). L'authentificateur refuse un token dont la session est révoquée ou expirée, ce qui rend la révocation serveur immédiate.
 - Les rôles métier (`gm`, `player`) ne sont **pas** figés dans le token : ils sont résolus à chaque requête via `Campaign.owner` et `CampaignMembership`, afin qu'une invitation ou un changement de campagne soit immédiatement pris en compte.
@@ -126,8 +128,10 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
   - `CharacterVoter` : `VIEW`, `EDIT`, `DELETE`, `PROPOSE`, `ACCEPT` ;
   - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement.
 - Les collections API sont filtrées côté serveur ; un PJ ne peut jamais lister les personnages d'un autre joueur, même en manipulant les paramètres de requête.
-- Les routes publiques sont limitées à `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` (idempotent, sans effet sans jeton valide) et `GET /api/invitations/{token}`.
+- Les routes publiques sont limitées à `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` (idempotent, sans effet sans jeton valide) et `GET /api/invitations/{token}`.
 - Les tokens d'invitation sont générés avec `random_bytes` (URL-safe), stockés avec leur date d'expiration et ne sont jamais réutilisables au-delà de leur quota.
+- **Limitation de débit** (`App\Security\RateLimiter`, cache applicatif à fenêtre fixe) : échecs de `login` comptés par IP + email (5 / 300 s) et par IP (20 / 300 s, remis à zéro après succès) ; `register` par IP (10 / 3 600 s) ; renvoi de vérification et mot de passe oublié par IP et par email (5 / 900 s) ; réinitialisation par IP (5 / 900 s). Le dépassement renvoie `429` avec `Retry-After`.
+- **Emails transactionnels** : `App\Mail\MailService` écrit des messages RFC 822 dans `var/mail/` (expéditeur `MAIL_FROM`, liens `{APP_URL}/#/...`) et les journalise ; aucun SMTP externe n'est requis pour un usage local.
 
 ### 3.3 Environnement de développement Docker
 
@@ -327,6 +331,9 @@ Règles du système 3D6 :
 | `password` | string(255) | jamais sérialisé | hash du mot de passe |
 | `displayName` | string(120) | `display_name` | nom affiché |
 | `roles` | JSON | `roles` | rôles techniques globaux (`ROLE_USER`, futurs `ROLE_ADMIN`) |
+| `emailVerifiedAt` | datetime nullable | `email_verified_at` | date de vérification de l'adresse email (`null` = non vérifiée) |
+| `emailVerificationTokenHash` | string(64) nullable | jamais sérialisé | empreinte SHA-256 du jeton de vérification en cours |
+| `emailVerificationExpiresAt` | datetime nullable | jamais sérialisé | expiration du jeton de vérification (24 h) |
 | `createdAt`, `updatedAt` | datetime | `created_at`, `updated_at` | audit |
 
 Règles :
@@ -334,6 +341,7 @@ Règles :
 - email unique et normalisé en minuscules ;
 - mot de passe haché avec `PasswordHasher` Symfony, jamais renvoyé par l'API ;
 - l'inscription est libre ; un utilisateur devient MJ en créant une campagne et PJ en acceptant une invitation ;
+- la connexion est refusée (`403`) tant que `emailVerifiedAt` est nul ; la vérification marque l'adresse et efface le jeton ;
 - les rôles métier ne sont pas stockés sur `User` : ils dépendent de la campagne.
 
 ### 4.10 `CampaignMembership` (table `campaign_memberships`)
@@ -388,7 +396,25 @@ Règles :
 - le jeton opaque (32 octets aléatoires, 64 caractères hexadécimaux) n'est jamais stocké en clair ;
 - l'access token porte `sid` = identifiant de la ligne ; une session révoquée ou expirée invalide immédiatement les access tokens associés ;
 - chaque `POST /api/auth/refresh` révoque l'ancien jeton et en crée un nouveau (rotation) ;
-- les jetons expirés ou révoqués depuis plus de 7 jours sont purgés à l'émission d'un nouveau jeton pour l'utilisateur.
+- les jetons expirés ou révoqués depuis plus de 7 jours sont purgés à l'émission d'un nouveau jeton pour l'utilisateur ;
+- `revokeAllForUser` révoque toutes les sessions actives lors d'une réinitialisation de mot de passe.
+
+### 4.13 `PasswordResetToken` (table `password_reset_tokens`)
+
+| Champ | Type | Rôle |
+| --- | --- | --- |
+| `user` | ManyToOne `User`, cascade | propriétaire du jeton |
+| `tokenHash` | string(64), unique | empreinte SHA-256 du jeton opaque |
+| `expiresAt` | datetime | expiration (1 heure) |
+| `usedAt` | datetime nullable | consommation du jeton (usage unique) |
+| `createdAt`, `updatedAt` | datetime | audit |
+
+Règles :
+
+- le jeton en clair (32 octets, 64 caractères hexadécimaux) est envoyé par email et jamais stocké ;
+- chaque nouvelle demande invalide les jetons encore actifs de l'utilisateur ;
+- un jeton expiré ou déjà utilisé est refusé (`400`) ;
+- la consommation réussie révoque toutes les sessions de l'utilisateur avant d'en ouvrir une nouvelle.
 
 ## 5. API HTTP
 
@@ -465,7 +491,7 @@ Le filtre est combiné à un scope utilisateur :
 
 ### 5.4 Endpoints personnalisés
 
-Sauf mention contraire, toutes les routes de cette section exigent un access token valide. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
+Sauf mention contraire, toutes les routes de cette section exigent un access token valide. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
 
 #### `POST /api/auth/register`
 
@@ -475,19 +501,34 @@ Corps :
 { "email": "pj@exemple.test", "password": "motdepasse", "display_name": "Camille" }
 ```
 
-Crée un compte (`ROLE_USER`), hache le mot de passe et retourne une session :
+Crée un compte (`ROLE_USER`) non vérifié, hache le mot de passe, écrit un email de vérification dans `var/mail/` et retourne `201` **sans session** :
 
 ```json
 {
-  "token": "<jwt>",
-  "expires_in": 900,
-  "refresh_token": "<64 caractères hexadécimaux>",
-  "refresh_expires_in": 2592000,
-  "user": { "id": 3, "email": "pj@exemple.test", "display_name": "Camille", "campaigns": [] }
+  "user": { "id": 3, "email": "pj@exemple.test", "display_name": "Camille", "email_verified": false, "campaigns": [] },
+  "email_verified": false,
+  "verification_required": true,
+  "message": "Un email de vérification a été envoyé. Consultez votre boîte pour activer votre compte."
 }
 ```
 
-Un email déjà utilisé renvoie `409` (ou `422` avec violation sur `email`). Un mot de passe trop court renvoie `422`.
+Un email déjà utilisé renvoie `409` (ou `422` avec violation sur `email`). Un mot de passe trop court renvoie `422`. Au-delà de 10 inscriptions par heure et par IP, la réponse est `429` avec `Retry-After`.
+
+#### `POST /api/auth/verify-email`
+
+Corps : `{ "token": "<jeton reçu par email>" }`. Valide le jeton (24 h, usage unique), marque l'adresse comme vérifiée et retourne une paire `token` / `refresh_token` avec `user` (`email_verified: true`) : la connexion est immédiate. Un jeton inconnu, expiré ou déjà consommé renvoie `400`.
+
+#### `POST /api/auth/resend-verification`
+
+Corps : `{ "email": "..." }`. Émet un nouveau lien pour un compte existant non vérifié. La réponse est toujours `202 { "ok": true, "message": "..." }`, qu'un compte corresponde ou non (pas d'énumération). Limitée à 5 demandes par IP et par email toutes les 15 minutes.
+
+#### `POST /api/auth/forgot-password`
+
+Corps : `{ "email": "..." }`. Émet un jeton de réinitialisation (1 heure, usage unique) et envoie le lien `#/reset-password/{token}`. La réponse est toujours `202 { "ok": true, "message": "..." }` pour ne pas révéler l'existence du compte. Limitée à 5 demandes par IP et par email toutes les 15 minutes.
+
+#### `POST /api/auth/reset-password`
+
+Corps : `{ "token": "<jeton reçu par email>", "password": "nouveaupass" }`. Consomme le jeton, remplace le mot de passe, révoque **toutes** les sessions de l'utilisateur puis retourne une nouvelle paire de jetons (auto-login). Un jeton inconnu, expiré ou déjà utilisé renvoie `400` ; un mot de passe trop court `422` ; au-delà de 5 tentatives par IP et par 15 minutes, `429`.
 
 #### `POST /api/auth/login`
 
@@ -497,7 +538,7 @@ Corps :
 { "email": "mj@exemple.test", "password": "motdepasse" }
 ```
 
-Réponse identique à l'inscription. Des identifiants invalides renvoient `401` avec un message générique, sans révéler si l'email existe.
+Réponse identique à une session (`token`, `refresh_token`, `user`). Des identifiants invalides renvoient `401` avec un message générique, sans révéler si l'email existe. Un compte non vérifié renvoie `403 { "code": "email_not_verified", "email": "..." }`. Le compteur d'échecs est remis à zéro après une connexion réussie ; au-delà de 5 échecs pour un couple IP + email (ou 20 pour une IP) en 5 minutes, la réponse est `429` avec `Retry-After`.
 
 #### `POST /api/auth/refresh`
 
@@ -710,6 +751,9 @@ Routage par hash :
 | --- | --- | --- |
 | `#/login` | Connexion | public |
 | `#/register` | Inscription | public |
+| `#/verify-email/{token}` | Vérification d'email et connexion | public |
+| `#/forgot-password` | Demande de réinitialisation | public |
+| `#/reset-password/{token}` | Choix d'un nouveau mot de passe | public |
 | `#/invite/{token}` | Aperçu et acceptation d'invitation | public (aperçu) / authentifié (acceptation) |
 | `#/campaigns` | Liste des campagnes de l'utilisateur | authentifié |
 | `#/dashboard` | Tableau de bord de la campagne | MJ propriétaire |
@@ -719,7 +763,9 @@ Routage par hash :
 | `#/adventure` | Aventure (trame, PNJ, quêtes, journal) | MJ propriétaire |
 | `#/tools` | Outils du MJ | MJ propriétaire |
 
-Sans token valide, toute route autre que `#/login`, `#/register` et `#/invite/{token}` redirige vers `#/login`. Sans campagne sélectionnée, `#/campaigns` sert d'écran d'accueil.
+Sans token valide, toute route autre que `#/login`, `#/register`, `#/verify-email/{token}`, `#/forgot-password`, `#/reset-password/{token}` et `#/invite/{token}` redirige vers `#/login`. Sans campagne sélectionnée, `#/campaigns` sert d'écran d'accueil.
+
+**Compte** : l'inscription affiche un écran « Vérifiez votre boîte mail » avec un bouton de renvoi ; une connexion sur un compte non vérifié (`403`) propose le même renvoi. Le lien de vérification ouvre une session. `#/forgot-password` affiche une confirmation identique que le compte existe ou non, et `#/reset-password/{token}` connecte l'utilisateur après validation.
 
 **Liste des campagnes** : deux sections si l'utilisateur cumule les rôles :
 
@@ -771,12 +817,15 @@ Le rendu dépend du système de la campagne :
 - Campagne sélectionnée : `localStorage["gamemaster.campaignId"]`, revalidée parmi les campagnes accessibles à l'utilisateur.
 - État d'initiative : conservé par campagne dans le navigateur (`localStorage["gamemaster.initiative.{campaignId}"]`), y compris les PNJ ajoutés (`kind: "npc"`, `npcId`, nom, PV, `hpTracked`). Changer de campagne charge l'initiative de la campagne cible et ne propose que ses PNJ. Le MJ peut corriger un score (jets réalisés hors application) ; la correction est persistée dans le même état.
 - Déconnexion : révocation serveur de la session et du refresh token, suppression des deux jetons et de la campagne sélectionnée, retour à `#/login`.
-- Réponse `401` : tentative de rafraîchissement ; en cas d'échec, purge des deux jetons et redirection vers `#/login`. Réponse `403` : message d'accès refusé sans fuite de données.
+- Réponse `401` : tentative de rafraîchissement ; en cas d'échec, purge des deux jetons et redirection vers `#/login`. Réponse `403` : message d'accès refusé sans fuite de données ; le code `email_not_verified` affiche le bouton de renvoi de l'email de vérification.
+- Vérification d'email : le jeton est consommé une seule fois (garde `useRef` contre la double exécution de `StrictMode`) ; la paire de jetons renvoyée est stockée puis l'utilisateur est redirigé vers `#/campaigns`.
+- Réinitialisation : le jeton est lu dans le fragment, jamais persisté ; la paire renvoyée remplace l'ancienne session (les autres sessions ont été révoquées côté serveur).
 
 ### 6.3 Organisation React
 
 - `frontend/src/App.jsx` : chargement de la session, des campagnes accessibles et du catalogue des systèmes, barre latérale, en-tête, sélection de campagne et routage. Le contexte expose `user`, `campaigns`, `systems`, `system`, `role`, `login`, `logout` et `refreshChrome`.
-- `frontend/src/views/AuthView.jsx` : connexion et inscription.
+- `frontend/src/views/AuthView.jsx` : connexion et inscription (écran de vérification, renvoi, accès au mot de passe oublié).
+- `frontend/src/views/VerifyEmailView.jsx`, `ForgotPasswordView.jsx`, `ResetPasswordView.jsx` : parcours de compte (activation, demande et choix d'un nouveau mot de passe).
 - `frontend/src/views/CampaignsView.jsx` : liste MJ/PJ, assistant de création et suppression.
 - `frontend/src/views/InviteView.jsx` : aperçu public et acceptation d'invitation.
 - `frontend/src/views/` : `DashboardView`, `CharactersView`, `AbilitiesView`, `AdventureView`, `ToolsView`, formulaires de création et éditeurs de sections (`CharacterSectionEditors.jsx`).
@@ -795,7 +844,7 @@ Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés 
 
 - Envoie `Accept: application/ld+json` sur toutes les requêtes.
 - Ajoute `Authorization: Bearer <token>` dès qu'un token est présent.
-- Expose `register()`, `login()`, `refresh()`, `me()`, `logout()` pour l'authentification.
+- Expose `register()`, `login()`, `verifyEmail()`, `resendVerification()`, `forgotPassword()`, `resetPassword()`, `refresh()`, `me()`, `logout()` pour l'authentification.
 - Enregistre la paire `token`/`refresh_token` (`setSession`) et rafraîchit automatiquement l'access token sur `401` avant de rejouer la requête ; en cas d'échec, purge la session et émet `auth:expired`.
 - Expose `invitation(token)`, `acceptInvitation(token)`, `createInvitation()`, `listInvitations()`, `revokeInvitation()`.
 - Expose `proposeCharacter()`, `acceptCharacter()`, `refuseCharacter()`.
@@ -836,6 +885,10 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 ### 7.1 Modèle de sécurité
 
 - **Authentification** : access token JWT Bearer signé en HS256 avec `JWT_SECRET`, durée de vie 15 min, claims `sub`, `email`, `iat`, `exp`, `roles` et `sid`. Refresh token opaque de 30 jours, stocké uniquement sous forme d'empreinte SHA-256, avec rotation à chaque rafraîchissement.
+- **Vérification d'email** : jeton aléatoire de 32 octets stocké en SHA-256 sur `User`, expiration 24 h, usage unique. Tant que l'adresse n'est pas vérifiée, la connexion est refusée (`403`). Les comptes antérieurs à la migration sont marqués vérifiés (`email_verified_at = created_at`).
+- **Réinitialisation** : jeton aléatoire de 32 octets stocké en SHA-256 (`password_reset_tokens`), expiration 1 h, usage unique ; chaque demande invalide les jetons actifs précédents et le succès révoque toutes les sessions.
+- **Limitation de débit** : compteur à fenêtre fixe sur `cache.app`, clé hachée (aucune donnée personnelle en clair dans le cache). En-tête `Retry-After` sur `429`. Les compteurs d'échecs de connexion sont remis à zéro après une authentification réussie.
+- **Emails** : écrits au format RFC 822 dans `var/mail/` (hors arborescence publique) avec l'expéditeur `MAIL_FROM` ; les jetons ne sont jamais journalisés.
 - **Révocation serveur** : l'authentificateur vérifie que la session `sid` existe encore, n'est ni révoquée ni expirée. Révoquer un refresh token (logout, rotation) invalide immédiatement les access tokens associés.
 - **Hachage** : `PasswordHasher` Symfony (Argon2id si disponible, sinon bcrypt). Aucun mot de passe n'est renvoyé par l'API ni journalisé.
 - **Autorisation** : calculée à chaque requête par des voters, jamais figée dans le token.
@@ -844,16 +897,17 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
   - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement réservés au MJ propriétaire.
 - **Filtrage des collections** : assuré côté serveur par Doctrine, pas seulement par l'interface. Un PJ ne peut pas lister les personnages des autres joueurs même en modifiant `campaignId`.
 - **Invitations** : token de 32 octets généré par `random_bytes`, URL-safe, unique, expirant (7 jours par défaut), avec quota `maxUses` (`1` ou `null`) et révocation.
-- **Routes publiques** : `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}`. Toutes les autres exigent un access token valide.
-- **Réponses** : `401` sans token ou token invalide/expiré, `403` pour un accès interdit, `410 Gone` pour une invitation épuisée/révoquée/expirée.
+- **Routes publiques** : `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}`. Toutes les autres exigent un access token valide.
+- **Réponses** : `401` sans token ou token invalide/expiré, `403` pour un accès interdit ou un email non vérifié, `429` (avec `Retry-After`) au-delà des limites de débit, `410 Gone` pour une invitation épuisée/révoquée/expirée.
 
 ### 7.2 Limites connues
 
 - Application prévue pour un usage local ou un réseau de confiance ; le serveur PHP intégré n'est pas destiné à une exposition publique.
 - Access token court (15 min) et refresh token de 30 jours avec rotation : une session multi-onglets peut rarement nécessiter une reconnexion si deux onglets rafraîchissent simultanément ; la rotation invalide l'ancien jeton.
 - Token stocké dans `localStorage`, donc exposé en cas de faille XSS ; le frontend n'injecte pas de HTML non échappé.
-- Pas de limitation de débit (rate limiting) sur `login`/`register` dans cette version.
-- Pas de vérification d'email ni de réinitialisation de mot de passe.
+- La limitation de débit utilise une fenêtre fixe sur le cache local (mono-serveur) : elle freine les attaques en ligne mais ne remplace pas un pare-feu ou un reverse proxy en production.
+- Les emails sont écrits dans `var/mail/` pour un usage local ; aucun envoi SMTP réel n'est configuré. Les liens utilisent `APP_URL`, à ajuster si le port ou l'hôte change.
+- Une panne du cache applicatif remet les compteurs à zéro ; un redémarrage du serveur PHP ne les efface pas (cache fichier).
 - Le QR code encode une URL d'invitation ; sa confidentialité dépend du canal de partage choisi par le MJ.
 - SQLite reste mono-serveur ; les accès concurrents importants ne sont pas couverts.
 - Les secrets de campagne (PNJ, notes MJ) sont protégés par les voters mais restent lisibles par tout MJ propriétaire.
@@ -886,7 +940,8 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne |
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` |
 | `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants |
-| `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription, rejeu automatique côté client et retour à la connexion sur refresh invalide |
+| `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide |
+| `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues |
 
 Après une modification du frontend, reconstruire le bundle puis relancer les tests :
 
@@ -902,6 +957,7 @@ node initiative.mjs    # initiative et édition des scores (41/41, seed complet)
 node cats-schema.mjs   # formulaire D&C généré depuis character_schema (46/46, seed complet)
 node campaign-touch.mjs # updated_at de la campagne rafraîchi par ses enfants (28/28)
 node auth-refresh.mjs # refresh tokens, rotation et révocation serveur (30/30)
+node auth-account.mjs # vérification d'email, mot de passe oublié, réinitialisation, 429 (57/57)
 node cats-auth.mjs     # non-régression D&C (seed complet)
 node auth.mjs
 node test.mjs
@@ -928,12 +984,25 @@ php bin/console app:seed --cats-box      # boîte de découverte seule
 **Authentification**
 
 1. Un visiteur non authentifié est redirigé vers `#/login` pour toute route protégée.
-2. `POST /api/auth/register` crée un compte, hache le mot de passe et retourne une paire access token (15 min) / refresh token (30 jours).
-3. `POST /api/auth/login` retourne une paire de jetons valide ; des identifiants incorrects renvoient `401` sans indiquer si l'email existe.
+2. `POST /api/auth/register` crée un compte non vérifié, hache le mot de passe, envoie un email de vérification et ne retourne **aucune session** (`201`, `verification_required: true`).
+3. `POST /api/auth/login` retourne une paire de jetons valide pour un compte vérifié ; des identifiants incorrects renvoient `401` sans indiquer si l'email existe ; un compte non vérifié renvoie `403` avec `code: "email_not_verified"`.
 4. Toute route protégée sans access token valide ou dont la session est révoquée renvoie `401`.
 5. `GET /api/me` retourne l'identité de l'utilisateur et ses campagnes avec leur rôle (`gm` ou `player`).
 6. La déconnexion révoque la session côté serveur, supprime les deux jetons côté client et ramène à `#/login`.
 7. Aucun mot de passe en clair n'est stocké, sérialisé ou journalisé.
+
+**Vérification d'email et réinitialisation**
+
+68. `POST /api/auth/verify-email` consomme un jeton valide (24 h, usage unique), marque l'adresse comme vérifiée et ouvre une session ; un jeton inconnu, expiré ou réutilisé renvoie `400`.
+69. `POST /api/auth/resend-verification` et `POST /api/auth/forgot-password` renvoient toujours `202` avec le même message, que le compte existe ou non ; aucun email n'est envoyé à un compte déjà vérifié.
+70. `POST /api/auth/reset-password` consomme un jeton valide (1 h, usage unique), remplace le mot de passe, révoque toutes les sessions existantes et ouvre une nouvelle session ; l'ancien mot de passe et l'ancien refresh token sont refusés.
+71. Les emails de vérification et de réinitialisation sont écrits dans `var/mail/` avec des liens `#/verify-email/{token}` et `#/reset-password/{token}`.
+72. Le frontend expose `#/verify-email/{token}`, `#/forgot-password` et `#/reset-password/{token}`, affiche l'écran « Vérifiez votre boîte mail » après inscription et propose un renvoi après un refus `403`.
+
+**Limitation de débit**
+
+73. La 6e tentative de connexion échouée pour un même couple IP + email en 5 minutes renvoie `429` avec `Retry-After` ; une connexion réussie remet le compteur à zéro.
+74. Les inscriptions sont limitées à 10 par heure et par IP ; les demandes de renvoi et de réinitialisation à 5 par 15 minutes et par IP/email ; les tentatives de réinitialisation à 5 par 15 minutes et par IP.
 
 **Jetons de rafraîchissement**
 
@@ -1041,7 +1110,16 @@ Variables d'environnement :
 # .env.local
 JWT_SECRET=<chaîne aléatoire de 64 caractères>
 APP_URL=http://127.0.0.1:8000
+MAIL_FROM="Table du Maître <no-reply@exemple.test>"
+LOGIN_RATE_LIMIT=5
+LOGIN_RATE_WINDOW=300
+REGISTER_RATE_LIMIT=10
+REGISTER_RATE_WINDOW=3600
+RECOVERY_RATE_LIMIT=5
+RECOVERY_RATE_WINDOW=900
 ```
+
+Les emails transactionnels sont écrits dans `var/mail/` (format `.eml`) : ouvrir le fichier le plus récent pour récupérer le lien de vérification ou de réinitialisation. Les compteurs de limitation de débit vivent dans `cache.app` ; `bin/console cache:pool:clear cache.app` les remet à zéro (utile avant de rejouer les tests).
 
 - `JWT_SECRET` signe les tokens HS256 ; il doit rester secret et être différent en production.
 - `APP_URL` construit les URL d'invitation (`{APP_URL}/#/invite/{token}`).
@@ -1129,7 +1207,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns   #
 ## 10. Évolutions possibles
 
 - Ajout d'autres rulepacks (ex. Powered by the Apocalypse, Blades in the Dark) via `GameSystemInterface`.
-- Vérification d'email, réinitialisation de mot de passe et limitation de débit sur `login`/`register`.
 - Gestion des membres par le MJ (retirer un joueur, changer son rôle, réassigner une fiche).
 - Export/import de campagne au format JSON depuis l'interface.
 - Pagination ou recherche serveur si le volume de données augmente.

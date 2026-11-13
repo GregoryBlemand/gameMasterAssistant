@@ -21,6 +21,10 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 
 ### Comptes, rôles et invités
 - **Inscription libre** et connexion par email + mot de passe ; access token JWT de 15 min et refresh token de 30 jours, renouvelé automatiquement.
+- **Vérification d'email obligatoire** : l'inscription envoie un lien d'activation (24 h) ; la connexion est refusée tant que l'adresse n'est pas vérifiée, avec renvoi possible du message.
+- **Mot de passe oublié** : lien de réinitialisation à usage unique (1 h) ; le changement révoque toutes les sessions ouvertes.
+- **Limitation de débit** sur la connexion (5 échecs / 5 min par IP + email), les inscriptions (10 / h) et les demandes de récupération (5 / 15 min), avec réponse `429` et `Retry-After`.
+- Les emails sont écrits localement dans `var/mail/` : aucun serveur SMTP n'est nécessaire pour développer.
 - **Rôles calculés par campagne** : un même compte peut être MJ d'une campagne et PJ d'une autre.
 - Les **MJ** voient la liste de leurs campagnes et ouvrent le tableau de bord d'un clic.
 - Les **PJ** voient uniquement les campagnes rejointes ; un clic ouvre directement leur fiche (ou la liste de leurs fiches).
@@ -161,13 +165,14 @@ Pour compiler le frontend et le servir depuis le port `8000` :
 docker compose run --rm frontend sh -c "npm install && npm run build"
 ```
 
-### Configuration JWT
+### Configuration de l'authentification
 
 L'API signe les tokens en HS256. Configurez un secret dans `.env.local` (ou dans l'environnement du conteneur) :
 
 ```dotenv
 JWT_SECRET=<chaîne aléatoire de 64 caractères>
 APP_URL=http://127.0.0.1:8000
+MAIL_FROM="Table du Maître <no-reply@exemple.test>"
 ```
 
 ```bash
@@ -176,10 +181,13 @@ openssl rand -hex 32
 ```
 
 - `JWT_SECRET` ne doit jamais être versionné ni partagé.
-- `APP_URL` sert à construire les liens d'invitation (`{APP_URL}/#/invite/{token}`).
+- `APP_URL` sert à construire les liens d'invitation (`{APP_URL}/#/invite/{token}`) et ceux des emails de vérification/réinitialisation.
+- `MAIL_FROM` est l'expéditeur des emails transactionnels, écrits au format RFC 822 dans `var/mail/` (ouvrir le fichier le plus récent pour récupérer le lien).
 - Les access tokens expirent après **15 min** ; le frontend les renouvelle automatiquement avec le refresh token (valable **30 jours**). Chaque rafraîchissement effectue une rotation : l'ancien refresh token est révoqué.
 - La déconnexion révoque la session côté serveur : l'access token et le refresh token associés ne sont plus acceptés, même s'ils n'ont pas encore expiré.
 - Les refresh tokens ne sont stockés qu'en empreinte SHA-256 dans la table `refresh_tokens` (migration `Version20261112181842`).
+- Les jetons de vérification et de réinitialisation ne sont stockés qu'en empreinte SHA-256 (`users`, `password_reset_tokens`).
+- Limites de débit configurables : `LOGIN_RATE_LIMIT`/`LOGIN_RATE_WINDOW`, `REGISTER_RATE_LIMIT`/`REGISTER_RATE_WINDOW`, `RECOVERY_RATE_LIMIT`/`RECOVERY_RATE_WINDOW`. Elles s'appuient sur `cache.app` ; vider le pool remet les compteurs à zéro.
 
 ### Première connexion
 
@@ -190,7 +198,7 @@ Après `app:seed`, utilisez un compte de démonstration :
 | `mj@exemple.test` | `motdepasse` | MJ propriétaire des trois campagnes |
 | `pj@exemple.test` | `motdepasse` | PJ membre des trois campagnes |
 
-Les autres personnages ne sont pas attribués : ils permettent de tester les propositions de fiches et les invitations.
+Les comptes de démonstration créés par le seed sont marqués comme vérifiés : ils se connectent directement. Un compte créé depuis l'interface doit d'abord ouvrir le lien reçu dans `var/mail/`. Les autres personnages ne sont pas attribués : ils permettent de tester les propositions de fiches et les invitations.
 
 ### Commandes utiles
 
@@ -324,7 +332,7 @@ Les scripts Composer `setup:local` et `start:local` utilisent déjà ce wrapper.
 
 Toutes les routes sont préfixées par `/api`. Les ressources API Platform utilisent **JSON-LD** : l'en-tête `Accept: application/ld+json` est obligatoire (une requête avec `Accept: application/json` renvoie `406`). Les endpoints personnalisés (`/api/health`, `/api/auth/*`, `/api/me`, `/overview`, `/full`, `/abilities`, `/reorder`, invitations) renvoient du JSON standard.
 
-L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
+L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
 
 ```bash
 # Connexion : renvoie un access token, un refresh token et l'utilisateur
@@ -350,7 +358,34 @@ curl -X POST http://127.0.0.1:8000/api/auth/logout \
   -d "{\"refresh_token\":\"$REFRESH\"}"
 ```
 
-Sans token valide — ou si la session a été révoquée — l'API renvoie `401` ; un accès interdit renvoie `403`. Le client peut alors appeler `/api/auth/refresh` pour obtenir une nouvelle paire.
+Sans token valide — ou si la session a été révoquée — l'API renvoie `401` ; un accès interdit renvoie `403` et un email non vérifié `403` avec `code: "email_not_verified"`. Le client peut alors appeler `/api/auth/refresh` pour obtenir une nouvelle paire. Au-delà des limites de débit, l'API renvoie `429` avec un en-tête `Retry-After`.
+
+Parcours de compte (les emails sont écrits dans `var/mail/`) :
+
+```bash
+# Inscription : 201 sans session, un email de vérification est écrit
+curl -X POST http://127.0.0.1:8000/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"nouveau@exemple.test","password":"motdepasse","display_name":"Nouveau"}'
+
+# Le lien du dernier email contient le jeton
+grep -o 'verify-email/[0-9a-f]*' var/mail/*.eml | tail -1
+
+# Vérification : ouvre directement une session
+curl -X POST http://127.0.0.1:8000/api/auth/verify-email \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"<jeton>"}'
+
+# Mot de passe oublié : réponse 202 constante
+curl -X POST http://127.0.0.1:8000/api/auth/forgot-password \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"nouveau@exemple.test"}'
+
+# Réinitialisation : révoque les autres sessions et ouvre une nouvelle paire
+curl -X POST http://127.0.0.1:8000/api/auth/reset-password \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"<jeton>","password":"nouveaupass"}'
+```
 
 ### Documentation
 
@@ -559,10 +594,11 @@ node initiative.mjs # initiative : PNJ, édition des scores, persistance (41/41)
 node cats-schema.mjs # formulaire D&C généré depuis character_schema (46/46, seed complet)
 node campaign-touch.mjs # updated_at de la campagne rafraîchi par ses enfants (28/28)
 node auth-refresh.mjs # refresh tokens, rotation et révocation serveur (30/30)
+node auth-account.mjs # vérification d'email, mot de passe oublié, réinitialisation, 429 (57/57)
 node cats-auth.mjs  # non-régression Donjons & Chatons (seed complet)
 ```
 
-`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
+`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription sans session, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `auth-account.mjs` couvre l'inscription sans session avec email écrit dans `var/mail/`, le refus `403` avant vérification, la vérification à usage unique avec auto-login, le renvoi sans énumération, le mot de passe oublié, la réinitialisation (jeton à usage unique, révocation de toutes les sessions, ancien mot de passe refusé), la limitation de débit (`429` + `Retry-After`) et les parcours frontend des vues `#/verify-email`, `#/forgot-password` et `#/reset-password`. Avant de relancer `auth-account.mjs`, vider `cache.app` pour réinitialiser les compteurs : `php bin/console cache:pool:clear cache.app`. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
 
 Les suites historiques restent disponibles mais doivent être migrées :
 
