@@ -2,16 +2,17 @@ import { useApp } from '../lib/app-context.js';
 import { CAMPAIGN_STATUS } from '../lib/labels.js';
 import { resolveSystem } from '../systems/index.js';
 
-function RoleBadge({ role }) {
-  return role === 'gm' ? (
-    <span className="pill gold">⚖ Maître du jeu</span>
+function RoleBadge({ role, owner }) {
+  if (role !== 'gm') return <span className="pill blue">🎲 Joueur·se</span>;
+  return owner ? (
+    <span className="pill gold">⚖ MJ propriétaire</span>
   ) : (
-    <span className="pill blue">🎲 Joueur·se</span>
+    <span className="pill gold">⚖ Co-MJ</span>
   );
 }
 
 export function CampaignsView() {
-  const { campaigns, systems, roleFor, openCampaign, openInvite, openCreate, user } = useApp();
+  const { campaigns, systems, roleFor, openCampaign, openInvite, openMembers, openCreate, user } = useApp();
 
   return (
     <div className="campaigns-view">
@@ -46,12 +47,14 @@ export function CampaignsView() {
         <div className="campaign-grid">
           {campaigns.map((campaign) => {
             const role = roleFor(campaign.id);
+            const owner = user?.campaigns?.find((item) => item.id === campaign.id)?.owner === true;
             const system = resolveSystem(systems, campaign.system);
             const status = CAMPAIGN_STATUS[campaign.status];
             return (
               <article
                 key={campaign.id}
                 className={`campaign-card ${role === 'gm' ? 'is-gm' : 'is-player'}`}
+                data-campaign-id={campaign.id}
                 style={{ '--campaign-color': role === 'gm' ? '#d9b25e' : '#7aa8d9' }}
               >
                 <button className="campaign-card-main" type="button" onClick={() => openCampaign(campaign)}>
@@ -68,7 +71,7 @@ export function CampaignsView() {
                     {campaign.description || 'Aucune description pour le moment.'}
                   </p>
                   <div className="campaign-meta">
-                    <RoleBadge role={role} />
+                    <RoleBadge role={role} owner={owner} />
                     {status ? <span className={`pill ${status.css}`}>{status.label}</span> : null}
                     {campaign.setting ? <span className="pill">📍 {campaign.setting}</span> : null}
                     {campaign.level_range ? <span className="pill">⚔ {campaign.level_range}</span> : null}
@@ -79,9 +82,14 @@ export function CampaignsView() {
                     {role === 'gm' ? 'Ouvrir la table' : 'Voir mes fiches'}
                   </button>
                   {role === 'gm' ? (
-                    <button className="btn btn-ghost btn-sm" type="button" onClick={() => openInvite(campaign)}>
-                      🔗 Inviter
-                    </button>
+                    <>
+                      <button className="btn btn-ghost btn-sm" data-act="open-members" type="button" onClick={() => openMembers(campaign)}>
+                        👥 Membres
+                      </button>
+                      <button className="btn btn-ghost btn-sm" type="button" onClick={() => openInvite(campaign)}>
+                        🔗 Inviter
+                      </button>
+                    </>
                   ) : null}
                 </div>
               </article>

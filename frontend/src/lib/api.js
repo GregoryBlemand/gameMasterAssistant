@@ -183,6 +183,12 @@ export const api = {
   // Membres et propositions de fiches
   campaignMembers: (campaignId) =>
     request(`/campaigns/${campaignId}/members`, { collection: true }),
+  updateMemberRole: (campaignId, userId, role) =>
+    request(`/campaigns/${campaignId}/members/${userId}`, { method: 'PATCH', body: { role } }),
+  removeMember: (campaignId, userId) =>
+    request(`/campaigns/${campaignId}/members/${userId}`, { method: 'DELETE' }),
+  assignCharacter: (characterId, userId) =>
+    request(`/characters/${characterId}/assign`, { method: 'POST', body: { user_id: userId } }),
   proposeCharacter: (characterId, userId) =>
     request(`/characters/${characterId}/propose`, { method: 'POST', body: { user_id: userId } }),
   acceptCharacter: (characterId) =>

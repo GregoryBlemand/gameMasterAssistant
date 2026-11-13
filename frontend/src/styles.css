@@ -2077,6 +2077,65 @@ details > summary::-webkit-details-marker { color: var(--gold); }
   color: var(--crimson-soft);
 }
 
+/* --------------------------------------------------- Membres & fiches */
+
+.member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.02);
+  flex-wrap: wrap;
+}
+
+.member-id {
+  flex: 1 1 170px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.member-id strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.member-row select {
+  min-width: 130px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #17130e;
+  border: 1px solid var(--border-soft);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.member-row select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* --------------------------------------------------- Espace joueur / propositions */
 
 .section-heading {

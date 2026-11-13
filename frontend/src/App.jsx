@@ -6,6 +6,7 @@ import { initials } from './lib/utils.js';
 import { useToast } from './components/ToastProvider.jsx';
 import { CampaignForm } from './components/CampaignForm.jsx';
 import { InviteModal } from './components/InviteModal.jsx';
+import { MembersModal } from './components/MembersModal.jsx';
 import { AuthView } from './views/AuthView.jsx';
 import { VerifyEmailView } from './views/VerifyEmailView.jsx';
 import { ForgotPasswordView } from './views/ForgotPasswordView.jsx';
@@ -68,6 +69,7 @@ export function App() {
   const [header, setHeader] = useState({ title: 'Table du Maître', subtitle: '', actions: null });
   const [campaignModal, setCampaignModal] = useState(null);
   const [inviteCampaign, setInviteCampaign] = useState(null);
+  const [membersCampaign, setMembersCampaign] = useState(null);
   const [invitationPreview, setInvitationPreview] = useState(null);
   const [pendingInvite, setPendingInvite] = useState(() => sessionStorage.getItem(PENDING_INVITE_KEY) || '');
   const [navOpen, setNavOpen] = useState(false);
@@ -465,6 +467,7 @@ export function App() {
     navigate,
     openCampaign,
     openInvite: (item) => setInviteCampaign(item),
+    openMembers: (item) => setMembersCampaign(item),
     openCreate: () => setCampaignModal({ campaign: null }),
     refresh,
     refreshChrome,
@@ -696,6 +699,10 @@ export function App() {
 
       {inviteCampaign ? (
         <InviteModal campaign={inviteCampaign} onClose={() => setInviteCampaign(null)} />
+      ) : null}
+
+      {membersCampaign ? (
+        <MembersModal campaign={membersCampaign} onClose={() => setMembersCampaign(null)} />
       ) : null}
     </AppContext.Provider>
   );
