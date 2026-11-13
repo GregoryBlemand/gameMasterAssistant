@@ -45,7 +45,7 @@ Contraintes :
 | QR code | npm `qrcode`, génération locale sans service externe |
 | Documentation API | OpenAPI 3.1, Swagger UI, ReDoc |
 | Développement | Docker Compose, PHP 8.5 CLI, Node 26 |
-| Tests UI | harnais jsdom externe (`/tmp/gm-test`, non versionné) |
+| Tests | suites end-to-end versionnées (`tests/e2e`, jsdom + runner Node) |
 
 Extensions PHP nécessaires : `ctype`, `iconv`, `pdo_sqlite`, `sqlite3`, `xml`, `dom`, `simplexml`, `xmlreader`, `xmlwriter`, `curl`, `mbstring`. L'extension `openssl` est requise si l'algorithme JWT retenu est asymétrique ; l'implémentation de référence utilise HS256 avec `JWT_SECRET`.
 
@@ -916,7 +916,7 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 
 ### 8.1 Suites existantes
 
-Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit local ou Docker. Les suites existantes s'authentifient d'abord avec le compte MJ de démonstration.
+Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir §8.2) ; il démarre lui-même le serveur PHP sur un port libre. Les anciennes suites historiques, conservées hors dépôt dans `/tmp/gm-test`, ciblaient `http://127.0.0.1:8000` et s'authentifient d'abord avec le compte MJ de démonstration.
 
 | Suite | Couverture | Résultat attendu |
 | --- | --- | --- |
@@ -925,59 +925,36 @@ Le harnais jsdom externe cible `http://127.0.0.1:8000`, que le serveur soit loca
 | `detail.mjs` | fiche personnage, PV, emplacements de sorts | 7/7 |
 | `cats.mjs` | parcours D&C : dashboard, fiches, talents, miagie, jet de qualité, verrouillage, CRUD chaton | 37/37 |
 
-> **État des suites historiques.** Ces quatre suites précèdent l'ajout de l'authentification JWT (7 novembre) : elles n'injectent pas de token et échouent donc à la connexion. Les variantes auth-injectées font référence : `test-auth.mjs`, `flows-auth.mjs` et `cats-auth.mjs`, lancées contre un serveur local sur le port `8123` avec connexion via `/api/auth/login`. `flows-auth.mjs` couvre le parcours complet, y compris l'assignation des PNJ aux scènes (29/29). Les suites historiques restent à migrer ; leur échec n'est pas une régression applicative. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
+> **État des suites historiques.** Ces quatre suites précèdent l'ajout de l'authentification JWT (7 novembre) : elles n'injectent pas de token et échouent donc à la connexion. Elles restent à migrer ; leur échec n'est pas une régression applicative. Des variantes auth-injectées ont servi de référence (`test-auth.mjs`, `flows-auth.mjs`, `cats-auth.mjs`) ; `flows-auth.mjs` est désormais versionnée dans `tests/e2e/suites`. `test-auth.mjs` et `cats-auth.mjs` butent encore sur l'ancien bouton `[data-act="edit"]`, remplacé par l'édition de fiche par sections (dérive du harnais, pas du produit).
 
 ### 8.2 Nouvelles suites
 
-| Suite | Couverture |
-| --- | --- |
-| `auth.mjs` | inscription, connexion, `GET /api/me`, `401`, déconnexion, mot de passe non exposé |
-| `roles.mjs` | listes MJ/PJ, `403` PJ sur dashboard/PNJ/scènes/quêtes/notes, filtrage des personnages |
-| `campaigns.mjs` | assistant système d'abord, création, suppression d'une campagne `active`, refus `403` d'un non-propriétaire |
-| `invite.mjs` | QR usage unique et réutilisable, aperçu public, acceptation idempotente, expiration/révocation, proposition de fiche (accept/refuse) |
-| `player.mjs` | espace PJ, plusieurs fiches, fiche en lecture seule, notes du joueur, impossibilité de réassigner ou supprimer |
-| `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) |
-| `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne |
-| `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` |
-| `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants |
-| `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide |
-| `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues |
+Les sept suites suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (269 assertions au total) :
 
-Après une modification du frontend, reconstruire le bundle puis relancer les tests :
+| Suite | Couverture | Assertions |
+| --- | --- | --- |
+| `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) | 38 |
+| `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne | 41 |
+| `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` | 46 |
+| `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants | 28 |
+| `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide | 30 |
+| `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 57 |
+| `flows-auth.mjs` | parcours complet authentifié : création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 29 |
 
-```bash
-cd frontend
-npm run build
-cp ../public/build/app.js /tmp/gm-test/app.bundle.js
-cd /tmp/gm-test
-node test-auth.mjs     # référence D&D 5e (serveur sur le port 8123)
-node flows-auth.mjs    # parcours complet, dont assignation PNJ ↔ scènes
-node npc-stats.mjs     # attributs de combat des PNJ (38/38, D&D 5e)
-node initiative.mjs    # initiative et édition des scores (41/41, seed complet)
-node cats-schema.mjs   # formulaire D&C généré depuis character_schema (46/46, seed complet)
-node campaign-touch.mjs # updated_at de la campagne rafraîchi par ses enfants (28/28)
-node auth-refresh.mjs # refresh tokens, rotation et révocation serveur (30/30)
-node auth-account.mjs # vérification d'email, mot de passe oublié, réinitialisation, 429 (57/57)
-node cats-auth.mjs     # non-régression D&C (seed complet)
-node auth.mjs
-node test.mjs
-node flows.mjs
-node detail.mjs
-node roles.mjs
-node campaigns.mjs
-node invite.mjs
-node player.mjs
-node cats.mjs
-```
+Après une modification du frontend, reconstruire le bundle avant de lancer les tests. Les suites de référence sont versionnées dans `tests/e2e` : le runner démarre un serveur PHP sur un port libre, purge `cache.app`, applique le seed attendu par chaque suite puis exécute les fichiers de `tests/e2e/suites` séquentiellement.
 
-Le seed des tests doit être rejoué avant les suites qui attendent un état précis :
+Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19, `npm install` à la racine et bundle frontend construit. Les seeds `--force` réinitialisent les campagnes d'exemple (les comptes utilisateurs sont conservés) ; les tests utilisent donc la base locale et non une base dédiée.
 
 ```bash
-php bin/console app:seed --dnd --force   # test.mjs, detail.mjs, flows.mjs, flows-auth.mjs, npc-stats.mjs
-php bin/console app:seed --force         # initiative.mjs (bascule entre campagnes), cats-auth.mjs
-php bin/console app:seed --cats          # cats.mjs (les deux campagnes D&C)
-php bin/console app:seed --cats-box      # boîte de découverte seule
+npm install              # jsdom (une fois)
+npm run test:e2e:build   # construit le frontend puis lance les 7 suites
+npm test                 # bundle déjà construit
+node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 ```
+
+Le runner affiche le détail de chaque assertion, le journal du serveur dans `var/log/e2e-server.log` et un code de sortie non nul en cas d'échec. `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite ; une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`.
+
+Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`) : `app:seed --force` pour `campaign-touch`, `initiative` et `cats-schema`, `app:seed --dnd --force` pour `auth-refresh`, `npc-stats` et `flows-auth`, aucune réinitialisation pour `auth-account` (qui purge seulement le cache et `var/mail`).
 
 ### 8.3 Critères d'acceptation
 
@@ -1177,6 +1154,12 @@ php bin/console app:seed --force    # recharge les trois campagnes
 
 # Cache
 php bin/console cache:clear
+
+# Tests end-to-end (Node ≥ 20, jsdom à la racine, bundle construit)
+npm install
+npm run test:e2e:build   # reconstruit le frontend puis exécute les 7 suites
+npm test                 # bundle déjà construit
+node tests/e2e/run.mjs --only=auth
 ```
 
 Avec le wrapper local :
@@ -1210,5 +1193,4 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns   #
 - Gestion des membres par le MJ (retirer un joueur, changer son rôle, réassigner une fiche).
 - Export/import de campagne au format JSON depuis l'interface.
 - Pagination ou recherche serveur si le volume de données augmente.
-- Tests automatisés versionnés dans le dépôt.
 - Application mobile ou client tiers s'appuyant sur l'API JWT.
