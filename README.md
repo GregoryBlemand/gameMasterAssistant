@@ -25,8 +25,9 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - **Mot de passe oublié** : lien de réinitialisation à usage unique (1 h) ; le changement révoque toutes les sessions ouvertes.
 - **Limitation de débit** sur la connexion (5 échecs / 5 min par IP + email), les inscriptions (10 / h) et les demandes de récupération (5 / 15 min), avec réponse `429` et `Retry-After`.
 - Les emails sont écrits localement dans `var/mail/` : aucun serveur SMTP n'est nécessaire pour développer.
-- **Rôles calculés par campagne** : un même compte peut être MJ d'une campagne et PJ d'une autre.
+- **Rôles calculés par campagne** : un même compte peut être MJ d'une campagne et PJ d'une autre. Le propriétaire peut promouvoir un membre en **co-MJ** : celui-ci gère alors tout le contenu (fiches, PNJ, scènes, quêtes, notes, invitations), mais seul le propriétaire supprime la campagne et gère les membres.
 - Les **MJ** voient la liste de leurs campagnes et ouvrent le tableau de bord d'un clic.
+- **Gestion des membres** : depuis la carte de campagne, le propriétaire ouvre « Membres & fiches » pour changer un rôle, retirer un joueur, assigner ou libérer une fiche, et supprimer une fiche non assignée. Le retrait d'un membre libère ses fiches et ses propositions sans les supprimer.
 - Les **PJ** voient uniquement les campagnes rejointes ; un clic ouvre directement leur fiche (ou la liste de leurs fiches).
 - **Invitation par QR code** : le MJ génère un lien à usage unique ou réutilisable, expirant après 7 jours par défaut, avec aperçu public de la campagne et révocation.
 - Après acceptation, le PJ peut **créer sa fiche** ou accepter une fiche **proposée par le MJ**.
@@ -406,30 +407,33 @@ curl -H 'Accept: application/vnd.openapi+json' http://127.0.0.1:8000/api/docs
 | POST | `/api/auth/refresh` | Renouveler l'access token (rotation du refresh token) | public |
 | POST | `/api/auth/logout` | Révoquer la session et le refresh token (idempotent) | public |
 | GET | `/api/me` | Identité et campagnes de l'utilisateur | authentifié |
-| GET / POST | `/api/campaigns` | Lister ses campagnes / créer une campagne | authentifié (le créateur devient MJ) |
-| GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer | MJ propriétaire (lecture aussi pour les PJ membres) |
+| GET / POST | `/api/campaigns` | Lister ses campagnes / créer une campagne | authentifié (le créateur devient MJ propriétaire) |
+| GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer | lecture : membres ; modification : MJ ou co-MJ ; suppression : propriétaire |
 | GET | `/api/game-systems` | Catalogue des systèmes de jeu | authentifié |
 | GET | `/api/game-systems/{id}` | Détail d'un système (`dnd5e`, `cats`) | authentifié |
-| GET | `/api/campaigns/{id}/overview` | Données du tableau de bord | MJ propriétaire |
-| GET | `/api/campaigns/{id}/full` | Export complet (JSON) | MJ propriétaire |
-| GET | `/api/campaigns/{id}/abilities` | Capacités et sorts agrégés | MJ propriétaire |
-| GET / POST | `/api/characters?campaignId={id}` | Personnages de la campagne | MJ : tous ; PJ : ses fiches et propositions |
-| GET / PATCH / DELETE | `/api/characters/{id}` | Fiche d'un personnage | MJ, ou PJ propriétaire (suppression MJ) |
-| POST | `/api/characters/{id}/propose` | Proposer une fiche à un PJ | MJ propriétaire |
+| GET | `/api/campaigns/{id}/overview` | Données du tableau de bord | MJ ou co-MJ |
+| GET | `/api/campaigns/{id}/full` | Export complet (JSON) | MJ ou co-MJ |
+| GET | `/api/campaigns/{id}/abilities` | Capacités et sorts agrégés | MJ ou co-MJ |
+| GET | `/api/campaigns/{id}/members` | Membres de la campagne | MJ ou co-MJ |
+| PATCH / DELETE | `/api/campaigns/{id}/members/{userId}` | Changer le rôle / retirer un membre | propriétaire (le propriétaire est protégé) |
+| GET / POST | `/api/characters?campaignId={id}` | Personnages de la campagne | MJ ou co-MJ : tous ; PJ : ses fiches et propositions |
+| GET / PATCH / DELETE | `/api/characters/{id}` | Fiche d'un personnage | MJ ou co-MJ, ou PJ propriétaire (suppression MJ) |
+| POST | `/api/characters/{id}/propose` | Proposer une fiche à un PJ | MJ ou co-MJ |
+| POST | `/api/characters/{id}/assign` | Assigner ou libérer une fiche (`user_id: null`) | MJ ou co-MJ |
 | POST | `/api/characters/{id}/accept` | Accepter une fiche proposée | PJ destinataire |
 | POST | `/api/characters/{id}/refuse` | Refuser une fiche proposée | PJ destinataire |
-| GET / POST | `/api/npcs?campaignId={id}` | PNJ | MJ propriétaire |
-| GET / PATCH / DELETE | `/api/npcs/{id}` | Fiche d'un PNJ | MJ propriétaire |
-| GET / POST | `/api/scenes?campaignId={id}` | Scènes | MJ propriétaire |
-| GET / PATCH / DELETE | `/api/scenes/{id}` | Fiche d'une scène | MJ propriétaire |
-| POST | `/api/scenes/reorder` | Réordonner la trame | MJ propriétaire |
-| GET / POST | `/api/quests?campaignId={id}` | Quêtes | MJ propriétaire |
-| GET / PATCH / DELETE | `/api/quests/{id}` | Fiche d'une quête | MJ propriétaire |
-| GET / POST | `/api/notes?campaignId={id}` | Notes de session | MJ propriétaire |
-| GET / PATCH / DELETE | `/api/notes/{id}` | Fiche d'une note | MJ propriétaire |
-| POST | `/api/campaigns/{id}/invitations` | Créer une invitation (QR) | MJ propriétaire |
-| GET | `/api/campaigns/{id}/invitations` | Lister les invitations | MJ propriétaire |
-| DELETE | `/api/campaigns/{id}/invitations/{invitationId}` | Révoquer une invitation | MJ propriétaire |
+| GET / POST | `/api/npcs?campaignId={id}` | PNJ | MJ ou co-MJ |
+| GET / PATCH / DELETE | `/api/npcs/{id}` | Fiche d'un PNJ | MJ ou co-MJ |
+| GET / POST | `/api/scenes?campaignId={id}` | Scènes | MJ ou co-MJ |
+| GET / PATCH / DELETE | `/api/scenes/{id}` | Fiche d'une scène | MJ ou co-MJ |
+| POST | `/api/scenes/reorder` | Réordonner la trame | MJ ou co-MJ |
+| GET / POST | `/api/quests?campaignId={id}` | Quêtes | MJ ou co-MJ |
+| GET / PATCH / DELETE | `/api/quests/{id}` | Fiche d'une quête | MJ ou co-MJ |
+| GET / POST | `/api/notes?campaignId={id}` | Notes de session | MJ ou co-MJ |
+| GET / PATCH / DELETE | `/api/notes/{id}` | Fiche d'une note | MJ ou co-MJ |
+| POST | `/api/campaigns/{id}/invitations` | Créer une invitation (QR) | MJ ou co-MJ |
+| GET | `/api/campaigns/{id}/invitations` | Lister les invitations | MJ ou co-MJ |
+| DELETE | `/api/campaigns/{id}/invitations/{invitationId}` | Révoquer une invitation | MJ ou co-MJ |
 | GET | `/api/invitations/{token}` | Aperçu public d'une invitation | public |
 | POST | `/api/invitations/{token}/accept` | Rejoindre la campagne | authentifié |
 | GET | `/api/health` | État du serveur | public |
@@ -581,7 +585,7 @@ Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemp
 
 ## Vérifications et tests
 
-Les suites end-to-end sont versionnées dans `tests/e2e`. Le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis exécute les sept suites séquentiellement. La suite complète dure environ 40 s et totalise 269 assertions.
+Les suites end-to-end sont versionnées dans `tests/e2e`. Le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis exécute les huit suites séquentiellement. La suite complète dure environ 45 s et totalise 325 assertions.
 
 Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19 pour lancer les suites, et bundle frontend construit (`public/build/app.js`).
 
@@ -601,10 +605,11 @@ node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 | `initiative.mjs` | initiative : PNJ, édition des scores, persistance | 41 |
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` | 46 |
 | `campaign-touch.mjs` | `updated_at` de la campagne rafraîchi par ses enfants | 28 |
+| `members.mjs` | rôles et co-MJ, retrait d'un membre, assignation/libération et suppression de fiches, modale « Membres & fiches » | 56 |
 
 > Les seeds du runner utilisent `--force` : ils réinitialisent les campagnes d'exemple (les comptes utilisateurs sont conservés). Ne lancez pas les tests sur une base dont vous voulez préserver les campagnes. Le journal du serveur est écrit dans `var/log/e2e-server.log` ; `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite. Une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`.
 
-`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription sans session, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `auth-account.mjs` couvre l'inscription sans session avec email écrit dans `var/mail/`, le refus `403` avant vérification, la vérification à usage unique avec auto-login, le renvoi sans énumération, le mot de passe oublié, la réinitialisation (jeton à usage unique, révocation de toutes les sessions, ancien mot de passe refusé), la limitation de débit (`429` + `Retry-After`) et les parcours frontend des vues `#/verify-email`, `#/forgot-password` et `#/reset-password`. Le runner purge `cache.app` avant chaque suite, ce qui réinitialise les compteurs de limitation de débit. Les anciennes suites historiques (rendu D&D 5e, rôles, invitations) restent hors dépôt dans `/tmp/gm-test` ; elles précèdent l'authentification JWT et ne font pas partie de la couverture versionnée.
+`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription sans session, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `auth-account.mjs` couvre l'inscription sans session avec email écrit dans `var/mail/`, le refus `403` avant vérification, la vérification à usage unique avec auto-login, le renvoi sans énumération, le mot de passe oublié, la réinitialisation (jeton à usage unique, révocation de toutes les sessions, ancien mot de passe refusé), la limitation de débit (`429` + `Retry-After`) et les parcours frontend des vues `#/verify-email`, `#/forgot-password` et `#/reset-password`. Le runner purge `cache.app` avant chaque suite, ce qui réinitialise les compteurs de limitation de débit. Les anciennes suites historiques (rendu D&D 5e, rôles, invitations) restent hors dépôt dans `/tmp/gm-test` ; elles précèdent l'authentification JWT et ne font pas partie de la couverture versionnée. `members.mjs` couvre les droits du propriétaire et des co-MJ, la protection du propriétaire (`422`), l'assignation immédiate et la libération d'une fiche, le retrait d'un membre avec libération de ses fiches et propositions, la suppression d'une fiche libre, puis le parcours complet de la modale « Membres & fiches » (rôle, assignation, retrait, confirmation).
 
 Vérification manuelle minimale :
 

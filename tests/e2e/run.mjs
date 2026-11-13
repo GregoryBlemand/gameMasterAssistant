@@ -36,7 +36,8 @@ const SUITES = [
   { file: 'cats-schema.mjs', seed: [] },
   { file: 'auth-refresh.mjs', seed: ['--dnd'] },
   { file: 'npc-stats.mjs', seed: ['--dnd'] },
-  { file: 'flows-auth.mjs', seed: ['--dnd'] }
+  { file: 'flows-auth.mjs', seed: ['--dnd'] },
+  { file: 'members.mjs', seed: [] }
 ];
 
 const argv = process.argv.slice(2);

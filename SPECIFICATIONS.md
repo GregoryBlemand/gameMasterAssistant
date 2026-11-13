@@ -5,12 +5,13 @@
 Application locale multi-utilisateurs d'assistance au Maître de jeu, multi-systèmes. Chaque campagne choisit un système de jeu qui détermine les fiches de personnage, les capacités, le vocabulaire et les outils de table.
 Elle permet de gérer plusieurs campagnes, leurs personnages joueurs, PNJ, scènes, quêtes et notes de session, ainsi que des outils de table (dés, initiative).
 
-Deux rôles existent **par campagne** :
+Trois rôles existent **par campagne** :
 
-- **MJ propriétaire** : il possède la campagne, accède au tableau de bord complet, gère les ressources et invite des joueurs ;
+- **MJ propriétaire** : il possède la campagne, accède au tableau de bord complet, gère le contenu, invite des joueurs et gère les membres (rôles, retrait) ;
+- **Co-MJ** : membre promu par le propriétaire, il accède au même contenu que lui (fiches, PNJ, scènes, quêtes, notes, invitations, assignation de fiches) mais ne peut ni supprimer la campagne, ni gérer les membres ;
 - **PJ membre** : il accède uniquement aux campagnes qu'il a rejointes et aux fiches de personnage qui lui appartiennent ou qui lui sont proposées.
 
-Un même compte peut être MJ d'une campagne et PJ d'une autre. L'accès est toujours calculé pour la campagne concernée.
+Un même compte peut être MJ d'une campagne et PJ d'une autre. L'accès est toujours calculé pour la campagne concernée. Le propriétaire est protégé : son rôle ne peut pas changer et il ne peut pas être retiré de sa propre campagne.
 
 Systèmes pris en charge :
 
@@ -172,7 +173,7 @@ Un abonné Doctrine (`CampaignTouchSubscriber`, événement `onFlush`) rafraîch
 | `system` | string(50) | `system` | `dnd5e` |
 | `owner` | ManyToOne `User` | `owner` | obligatoire |
 
-`owner` est le MJ propriétaire de la campagne. Il reçoit automatiquement une membership `gm` et est le seul autorisé à modifier, supprimer ou inviter.
+`owner` est le MJ propriétaire de la campagne. Il reçoit automatiquement une membership `gm` ; il peut modifier et supprimer la campagne et gérer les membres. Un membre promu `gm` (co-MJ) peut modifier la campagne et inviter, mais ne peut ni la supprimer ni gérer les membres.
 
 `system` identifie le rulepack de la campagne (`dnd5e` ou `cats`). Il est validé par le registre et verrouillé dès qu'un personnage existe.
 
@@ -233,15 +234,15 @@ Règles métier :
 - Pour `dnd5e`, les colonnes historiques restent la source de vérité ; `system_data` reste vide.
 - Pour `cats`, les données de fiche vivent dans `system_data` ; les colonnes legacy ne sont pas utilisées (seuls `name`, `player_name`, `color`, `notes`, `player_notes` et les textes de personnalité sont partagés).
 - Les données système sont validées à l'écriture par `GameSystemInterface::validateCharacterData()`.
-- Chaque sort ou capacité peut porter `used` (`true` = utilisé). Le joueur propriétaire de la fiche peut passer l'état à `true` (« Utiliser ») ; seul le MJ propriétaire de la campagne peut le repasser à `false` (« Recharger »). Une tentative de rechargement par un PJ renvoie `403`. Pour D&C, l'état vit dans `system_data.spells[].used`.
+- Chaque sort ou capacité peut porter `used` (`true` = utilisé). Le joueur propriétaire de la fiche peut passer l'état à `true` (« Utiliser ») ; seul le MJ propriétaire ou un co-MJ peut le repasser à `false` (« Recharger »). Une tentative de rechargement par un PJ renvoie `403`. Pour D&C, l'état vit dans `system_data.spells[].used`.
 - La initiative affichée est calculée à partir du modificateur de Dextérité ; `initiative_bonus` reste un bonus additionnel (0 par défaut dans les données d'exemple). Pour D&C, l'initiative est un d20 sans modificateur de caractéristique.
 - Les modificateurs de caractéristiques et le bonus d'attaque sont calculés côté client.
 - `setMaxHp()` initialise `current_hp` à la nouvelle valeur si les PV courants n'ont pas été explicitement modifiés lors de la création ou de la mise à jour.
-- Le `player` d'une fiche doit être membre de la campagne (`CampaignMembership`) ; le MJ peut attribuer ou retirer un joueur.
+- Le `player` d'une fiche doit être membre de la campagne (`CampaignMembership`) ; le MJ ou un co-MJ peut attribuer ou retirer un joueur, ou assigner immédiatement une fiche.
 - Un PJ peut créer ses propres fiches. Dans l'interface, sa fiche est en **lecture seule** à l'exception de la section « Notes du joueur » (`player_notes`) ; il ne peut ni changer la campagne, ni réassigner la fiche, ni la supprimer.
-- `notes` (notes du MJ) n'est lisible que par le MJ propriétaire de la campagne (`CHARACTER_GM_NOTES`). `player_notes` est lisible par le MJ et par le joueur propriétaire (`CHARACTER_PLAYER_NOTES`), mais seul ce dernier peut l'écrire (`CHARACTER_PLAYER_NOTES_WRITE`).
+- `notes` (notes du MJ) n'est lisible que par le MJ propriétaire ou un co-MJ (`CHARACTER_GM_NOTES`). `player_notes` est lisible par le MJ/co-MJ et par le joueur propriétaire (`CHARACTER_PLAYER_NOTES`), mais seul ce dernier peut l'écrire (`CHARACTER_PLAYER_NOTES_WRITE`).
 - Une fiche avec `proposedTo` est visible par le PJ destinataire, qui peut l'accepter (`player` = `proposedTo`, puis `proposedTo` = `null`) ou la refuser (`proposedTo` = `null`).
-- La suppression d'une fiche est réservée au MJ propriétaire de la campagne. Les campagnes et personnages sont filtrés côté serveur selon l'utilisateur authentifié.
+- La suppression d'une fiche est réservée au MJ propriétaire ou à un co-MJ. Les campagnes et personnages sont filtrés côté serveur selon l'utilisateur authentifié.
 
 ### 4.4 `Npc` (table `npcs`)
 
@@ -358,6 +359,9 @@ Contraintes et règles :
 - `UNIQUE(campaign_id, user_id)` ;
 - le propriétaire reçoit automatiquement une membership `gm` ;
 - une invitation acceptée crée une membership `player` ;
+- le propriétaire peut promouvoir un membre en `gm` (co-MJ) ou le rétrograder en `player` ; son propre rôle est immuable (`422`) ;
+- le propriétaire peut retirer un membre (`DELETE`) ; le retrait libère ses fiches (`player = null`) et annule les propositions qui lui étaient destinées (`proposed_to = null`) sans supprimer les fiches ;
+- le propriétaire ne peut pas être retiré de sa campagne (`422`) ;
 - l'acceptation est idempotente si l'utilisateur est déjà membre ;
 - une membership est supprimée avec la campagne ou le compte.
 
@@ -450,12 +454,12 @@ Chaque ressource expose `GetCollection`, `Post`, `Get`, `Patch`, `Delete`, avec 
 
 | Ressource | Collection | Filtre | Accès |
 | --- | --- | --- | --- |
-| Campaign | `/api/campaigns` | selon owner/membership | MJ : propriétaire ; PJ : lecture des campagnes rejointes |
-| Character | `/api/characters` | `?campaignId={id}` + scope utilisateur | MJ : tous ceux de ses campagnes ; PJ : ses fiches et propositions |
-| Npc | `/api/npcs` | `?campaignId={id}` | MJ propriétaire uniquement |
-| Scene | `/api/scenes` | `?campaignId={id}` | MJ propriétaire uniquement |
-| Quest | `/api/quests` | `?campaignId={id}` | MJ propriétaire uniquement |
-| Note | `/api/notes` | `?campaignId={id}` | MJ propriétaire uniquement |
+| Campaign | `/api/campaigns` | selon owner/membership | MJ propriétaire et co-MJ : leurs campagnes ; PJ : lecture des campagnes rejointes |
+| Character | `/api/characters` | `?campaignId={id}` + scope utilisateur | MJ/co-MJ : tous ceux de leurs campagnes ; PJ : ses fiches et propositions |
+| Npc | `/api/npcs` | `?campaignId={id}` | MJ propriétaire ou co-MJ |
+| Scene | `/api/scenes` | `?campaignId={id}` | MJ propriétaire ou co-MJ |
+| Quest | `/api/quests` | `?campaignId={id}` | MJ propriétaire ou co-MJ |
+| Note | `/api/notes` | `?campaignId={id}` | MJ propriétaire ou co-MJ |
 
 Ordres par défaut :
 
@@ -466,12 +470,12 @@ Ordres par défaut :
 
 Règles d'écriture :
 
-- `Campaign` : création par tout utilisateur authentifié (il devient owner) ; modification et suppression par le owner uniquement.
-- `Character` : création par le MJ ou par un PJ pour lui-même ; modification par le MJ ou par le `player` ; suppression par le MJ. L'interface réserve l'édition des sections au MJ ; le PJ ne dispose que de l'édition de `player_notes`.
-- `Npc`, `Scene`, `Quest`, `Note` : MJ propriétaire uniquement.
+- `Campaign` : création par tout utilisateur authentifié (il devient owner) ; modification par le propriétaire ou un co-MJ ; suppression par le propriétaire uniquement.
+- `Character` : création par le MJ/co-MJ ou par un PJ pour lui-même ; modification par le MJ/co-MJ ou par le `player` ; suppression par le MJ/co-MJ. L'interface réserve l'édition des sections au MJ/co-MJ ; le PJ ne dispose que de l'édition de `player_notes`.
+- `Npc`, `Scene`, `Quest`, `Note` : MJ propriétaire ou co-MJ.
 - `Npc` (attributs de combat) : `max_hp` et `current_hp` sont des entiers positifs ou nuls ; une valeur négative renvoie `422` sur le champ concerné. Si les deux sont renseignés, `current_hp` ne peut pas dépasser `max_hp` (`422` sur `current_hp`). `abilities`, `resistances` et `immunities` s'écrivent en JSON et sont nettoyées côté entité. Comme pour toute propriété `null`, API Platform omet `max_hp` et `current_hp` de la réponse lorsqu'ils valent `null`.
 - `Scene::$npcs` : la relation s'écrit sous la clé `npcs`, avec une liste d'IRI JSON-LD (`"npcs": ["/api/npcs/5", "/api/npcs/7"]`), comme toute relation API Platform. Un tableau vide (`"npcs": []`) retire toutes les assignations ; l'omettre laisse la relation inchangée. Si un PNJ référencé appartient à une autre campagne, la requête est rejetée en `422` avec une violation sur la propriété `npcs` (`Le PNJ « … » n'appartient pas à la même campagne que la scène.`).
-- Les changements de `player` ou de `proposedTo` sont réservés au MJ (ou via les endpoints d'acceptation/refus pour le PJ destinataire).
+- Les changements de `player` ou de `proposedTo` sont réservés au MJ/co-MJ (ou via les endpoints d'acceptation/refus et d'assignation pour les cas prévus).
 
 ### 5.3 Filtre campagne et portée utilisateur
 
@@ -483,8 +487,8 @@ IDENTITY(root.campaign) = :campaignId
 
 Le filtre est combiné à un scope utilisateur :
 
-- un MJ ne voit que les campagnes dont il est `owner` ;
-- un PJ ne voit que les campagnes où il possède une `CampaignMembership` ;
+- un MJ propriétaire ou un co-MJ voit les campagnes où il possède une `CampaignMembership` avec le rôle `gm` ;
+- un PJ ne voit que les campagnes où il possède une `CampaignMembership` avec le rôle `player` ;
 - pour `Character`, le PJ est en plus restreint à `player = utilisateur` ou `proposed_to = utilisateur` ;
 - sans `campaignId`, la collection reste limitée à ce périmètre ;
 - une requête sur une campagne inaccessible renvoie `403` (ou une collection vide selon l'opération de collection), jamais les données d'une autre campagne.
@@ -564,13 +568,13 @@ Retourne l'utilisateur connecté et ses appartenances :
   "email": "mj@exemple.test",
   "display_name": "Maître de jeu",
   "campaigns": [
-    { "id": 1, "title": "Les Ombres de Valmore", "role": "gm" },
-    { "id": 2, "title": "Sur les toits de Ronceval", "role": "player" }
+    { "id": 1, "title": "Les Ombres de Valmore", "role": "gm", "owner": true },
+    { "id": 2, "title": "Sur les toits de Ronceval", "role": "player", "owner": false }
   ]
 }
 ```
 
-`campaigns[].role` vaut `gm` pour les campagnes possédées et `player` pour les campagnes rejointes. Un utilisateur peut cumuler les deux rôles sur des campagnes différentes.
+`campaigns[].role` vaut `gm` pour le propriétaire et les co-MJ, `player` pour les campagnes rejointes. `campaigns[].owner` distingue le propriétaire (`true`) d'un co-MJ (`false`). Un utilisateur peut cumuler les rôles sur des campagnes différentes.
 
 #### `GET /api/game-systems`
 
@@ -590,7 +594,7 @@ Route publique. Réponse :
 
 #### `GET /api/campaigns/{id}/overview`
 
-Réservé au MJ propriétaire de la campagne (`403` sinon). Réponse :
+Réservé au MJ propriétaire ou à un co-MJ (`403` sinon). Réponse :
 
 ```json
 {
@@ -615,7 +619,7 @@ Réservé au MJ propriétaire de la campagne (`403` sinon). Réponse :
 
 #### `GET /api/campaigns/{id}/full`
 
-Réservé au MJ propriétaire. Export complet :
+Réservé au MJ propriétaire ou à un co-MJ. Export complet :
 
 ```json
 {
@@ -630,11 +634,11 @@ Réservé au MJ propriétaire. Export complet :
 
 #### `GET /api/campaigns/{id}/abilities`
 
-Réservé au MJ propriétaire. Renvoie un tableau agrégé des capacités et sorts de tous les personnages de la campagne. Les types dépendent du système (`ability_kinds`) : `feature`/`spell` pour D&D 5e, `talent`/`spell` pour Donjons & Chatons. Chaque entrée contient les informations de la capacité ou du sort, plus `character_id`, `character_name`, `character_color` et `level`. Les capacités et sorts D&D portent `used` ; pour D&C, les entrées de type `talent` portent `source`, et les sorts portent `voie`, `quality`, `difficulty` et `used`.
+Réservé au MJ propriétaire ou à un co-MJ. Renvoie un tableau agrégé des capacités et sorts de tous les personnages de la campagne. Les types dépendent du système (`ability_kinds`) : `feature`/`spell` pour D&D 5e, `talent`/`spell` pour Donjons & Chatons. Chaque entrée contient les informations de la capacité ou du sort, plus `character_id`, `character_name`, `character_color` et `level`. Les capacités et sorts D&D portent `used` ; pour D&C, les entrées de type `talent` portent `source`, et les sorts portent `voie`, `quality`, `difficulty` et `used`.
 
 #### `POST /api/scenes/reorder`
 
-Réservé au MJ propriétaire. Corps :
+Réservé au MJ propriétaire ou à un co-MJ. Corps :
 
 ```json
 { "order": [3, 1, 2] }
@@ -642,13 +646,34 @@ Réservé au MJ propriétaire. Corps :
 
 Chaque identifiant reçoit `order_index` selon sa position dans le tableau. Les campagnes concernées voient leur `updated_at` rafraîchi. Réponse : `{ "ok": true }`. Un corps invalide renvoie `400`.
 
+#### Membres de campagne
+
+| Méthode | Route | Accès |
+| --- | --- | --- |
+| `GET` | `/api/campaigns/{id}/members` | MJ propriétaire ou co-MJ |
+| `PATCH` | `/api/campaigns/{id}/members/{userId}` | MJ propriétaire |
+| `DELETE` | `/api/campaigns/{id}/members/{userId}` | MJ propriétaire |
+
+La liste retourne un tableau de membres :
+
+```json
+[
+  { "id": 1, "display_name": "Maître de jeu", "email": "mj@exemple.test", "role": "gm", "is_owner": true },
+  { "id": 2, "display_name": "Camille", "email": "pj@exemple.test", "role": "player", "is_owner": false }
+]
+```
+
+Le propriétaire figure toujours en tête avec `is_owner: true`, même si sa membership manque. Un co-MJ consulte la liste mais reçoit `403` sur `PATCH` et `DELETE`.
+
+`PATCH` attend `{ "role": "gm" }` ou `{ "role": "player" }`. Un rôle inconnu renvoie `422`. Le rôle du propriétaire est immuable (`422`), de même que son retrait. `DELETE` retire la membership (`204`), libère ses fiches (`player = null`) et annule les propositions qui lui étaient destinées (`proposed_to = null`) sans supprimer les fiches.
+
 #### Invitations de campagne
 
 | Méthode | Route | Accès |
 | --- | --- | --- |
-| `POST` | `/api/campaigns/{id}/invitations` | MJ propriétaire |
-| `GET` | `/api/campaigns/{id}/invitations` | MJ propriétaire |
-| `DELETE` | `/api/campaigns/{id}/invitations/{invitationId}` | MJ propriétaire |
+| `POST` | `/api/campaigns/{id}/invitations` | MJ propriétaire ou co-MJ |
+| `GET` | `/api/campaigns/{id}/invitations` | MJ propriétaire ou co-MJ |
+| `DELETE` | `/api/campaigns/{id}/invitations/{invitationId}` | MJ propriétaire ou co-MJ |
 | `GET` | `/api/invitations/{token}` | public |
 | `POST` | `/api/invitations/{token}/accept` | authentifié |
 
@@ -689,11 +714,12 @@ L'aperçu ne révèle ni les PNJ, ni les notes, ni les personnages. Une invitati
 
 Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incrémente `used_count` et retourne la campagne. L'opération est idempotente : un utilisateur déjà membre n'obtient pas de doublon. Une invitation invalide renvoie `410 Gone` (ou `403` selon l'implémentation) avec un message explicite.
 
-#### Propositions de fiches
+#### Propositions et assignation de fiches
 
 | Méthode | Route | Accès |
 | --- | --- | --- |
-| `POST` | `/api/characters/{id}/propose` | MJ propriétaire |
+| `POST` | `/api/characters/{id}/propose` | MJ propriétaire ou co-MJ |
+| `POST` | `/api/characters/{id}/assign` | MJ propriétaire ou co-MJ |
 | `POST` | `/api/characters/{id}/accept` | PJ destinataire (`proposedTo`) |
 | `POST` | `/api/characters/{id}/refuse` | PJ destinataire (`proposedTo`) |
 
@@ -701,6 +727,7 @@ Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incr
 - `accept` assigne `player = proposedTo`, efface `proposedTo` et retourne la fiche.
 - `refuse` efface `proposedTo` et laisse la fiche libre pour le MJ.
 - Une fiche déjà attribuée ne peut pas être proposée sans que le MJ la libère au préalable.
+- `assign` attribue immédiatement la fiche, sans acceptation du joueur : corps `{ "user_id": 2 }`, ou `{ "user_id": null }` pour la libérer. La cible doit être membre de la campagne (`422` sinon, `404` si le compte n'existe pas) et `user_id` est requis (`422`). L'assignation efface toute proposition en attente ; la libération efface `player` et `proposedTo`. La réponse contient `id`, `name`, `player_id`, `player_display_name` et `proposed_to_id`.
 
 ### 5.5 Données d'exemple et seed
 
@@ -756,12 +783,12 @@ Routage par hash :
 | `#/reset-password/{token}` | Choix d'un nouveau mot de passe | public |
 | `#/invite/{token}` | Aperçu et acceptation d'invitation | public (aperçu) / authentifié (acceptation) |
 | `#/campaigns` | Liste des campagnes de l'utilisateur | authentifié |
-| `#/dashboard` | Tableau de bord de la campagne | MJ propriétaire |
+| `#/dashboard` | Tableau de bord de la campagne | MJ ou co-MJ |
 | `#/characters` | Personnages (MJ) ou mes fiches (PJ) | authentifié |
-| `#/characters/{id}` | Fiche personnage | MJ ou PJ propriétaire/destinataire |
-| `#/abilities` | Capacités et sorts | MJ propriétaire |
-| `#/adventure` | Aventure (trame, PNJ, quêtes, journal) | MJ propriétaire |
-| `#/tools` | Outils du MJ | MJ propriétaire |
+| `#/characters/{id}` | Fiche personnage | MJ, co-MJ ou PJ propriétaire/destinataire |
+| `#/abilities` | Capacités et sorts | MJ ou co-MJ |
+| `#/adventure` | Aventure (trame, PNJ, quêtes, journal) | MJ ou co-MJ |
+| `#/tools` | Outils du MJ | MJ ou co-MJ |
 
 Sans token valide, toute route autre que `#/login`, `#/register`, `#/verify-email/{token}`, `#/forgot-password`, `#/reset-password/{token}` et `#/invite/{token}` redirige vers `#/login`. Sans campagne sélectionnée, `#/campaigns` sert d'écran d'accueil.
 
@@ -772,7 +799,7 @@ Sans token valide, toute route autre que `#/login`, `#/register`, `#/verify-emai
 - « Mes campagnes de MJ » : chaque ligne ouvre le tableau de bord (`#/dashboard`) ;
 - « Campagnes où je joue » : chaque ligne ouvre les fiches du joueur (`#/characters` ou `#/characters/{id}`).
 
-Un clic sur une campagne MJ sélectionne la campagne et affiche le tableau de bord actuel. Un clic sur une campagne PJ sélectionne la campagne et affiche directement la fiche unique du joueur, ou la liste de ses fiches s'il en possède plusieurs.
+Chaque carte de campagne de MJ porte un badge « MJ propriétaire » ou « Co-MJ ». Un clic sur une campagne MJ sélectionne la campagne et affiche le tableau de bord actuel. Un clic sur une campagne PJ sélectionne la campagne et affiche directement la fiche unique du joueur, ou la liste de ses fiches s'il en possède plusieurs.
 
 **Assistant de création de campagne (MJ)** : bouton « Nouvelle campagne » sur `#/campaigns`, en deux étapes obligatoires :
 
@@ -784,6 +811,12 @@ La campagne créée appartient à l'utilisateur (`owner`) et s'ouvre sur son tab
 **Suppression MJ** : action disponible sur chaque campagne possédée, avec confirmation explicite rappelant le titre et le statut. La suppression est autorisée même si la campagne est `active`.
 
 **Invitation MJ** : modale accessible depuis le tableau de bord. Le MJ choisit l'usage (`1` utilisation ou lien réutilisable), la durée (7 jours par défaut), puis obtient un QR code, un lien copiable, la date d'expiration et la liste des invitations actives avec révocation.
+
+**Membres & fiches** : modale accessible depuis chaque carte de campagne de MJ (propriétaire ou co-MJ) par le bouton « 👥 Membres ». Elle liste les membres (nom, email, badge de rôle) et les fiches de la campagne (assignation courante, proposition en attente ou « Non assignée »).
+
+- Le propriétaire peut changer le rôle d'un membre (joueur·se / co-MJ) et le retirer après confirmation ; son propre rôle n'est pas modifiable et il ne peut pas se retirer.
+- Un co-MJ consulte la liste mais ne voit ni sélecteur de rôle ni bouton de retrait ; un rappel indique que seul le propriétaire gère les membres.
+- Tout MJ/co-MJ peut assigner une fiche à un membre ou la libérer (« Non assignée »), et supprimer une fiche libre après confirmation. La suppression d'une fiche non assignée la retire définitivement de la campagne.
 
 **Espace PJ** :
 
@@ -832,7 +865,7 @@ Le rendu dépend du système de la campagne :
 - `frontend/src/views/player/` : espace PJ (liste de fiches, fiche, création, propositions).
 - `frontend/src/views/cats/` : `CatsCharactersView` (liste + fiche complète), `CatsCharacterForm` (création D&C pilotée par `character_schema`) et `CatsSectionEditors.jsx` (éditeurs de sections), avec variantes MJ/PJ.
 - `frontend/src/systems/` : registre local (`index.js`), `dnd5e.js`, `cats.js` (qualités, talents, voies, enfances, `character_defaults`/`character_schema` et helpers de calcul des maximums).
-- `frontend/src/components/` : modale, toasts, confirmation, formulaire de campagne, assistant système, modale d'invitation QR, barre de PV, état vide, `CharacterSchemaFields.jsx` (rendu générique des champs du schéma).
+- `frontend/src/components/` : modale, toasts, confirmation, formulaire de campagne, assistant système, modale d'invitation QR, modale « Membres & fiches » (`MembersModal.jsx`), barre de PV, état vide, `CharacterSchemaFields.jsx` (rendu générique des champs du schéma).
 - `frontend/src/lib/api.js` : client HTTP JSON-LD authentifié.
 - `frontend/src/lib/hash.js` : routage par fragment.
 - `frontend/src/lib/labels.js` et `utils.js` : libellés métier et calculs D&D.
@@ -847,7 +880,7 @@ Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés 
 - Expose `register()`, `login()`, `verifyEmail()`, `resendVerification()`, `forgotPassword()`, `resetPassword()`, `refresh()`, `me()`, `logout()` pour l'authentification.
 - Enregistre la paire `token`/`refresh_token` (`setSession`) et rafraîchit automatiquement l'access token sur `401` avant de rejouer la requête ; en cas d'échec, purge la session et émet `auth:expired`.
 - Expose `invitation(token)`, `acceptInvitation(token)`, `createInvitation()`, `listInvitations()`, `revokeInvitation()`.
-- Expose `proposeCharacter()`, `acceptCharacter()`, `refuseCharacter()`.
+- Expose `proposeCharacter()`, `acceptCharacter()`, `refuseCharacter()`, `assignCharacter()`, `campaignMembers()`, `updateMemberRole()`, `removeMember()`.
 - Normalise les collections `hydra:member` ou `member`.
 - Déduit `id` depuis `@id` (`/api/characters/12` → `12`).
 - Injecte automatiquement `campaign: "/api/campaigns/{id}"` à la création d'une ressource liée.
@@ -861,7 +894,8 @@ Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés 
 Identifiants utilisés par les tests et les formulaires :
 
 - authentification : `#auth-form`, `#auth-email`, `#auth-password`, `#auth-display-name`, `[data-auth="login"]`, `[data-auth="register"]`, `#auth-logout` ;
-- campagnes : `#campaigns-view`, `[data-campaign-id]`, `[data-role="gm"]`, `[data-role="player"]`, `[data-act="new-campaign"]`, `#campaign-system-picker`, `#c-system-option-{id}`, `#campaign-form`, `#c-system` (sélection), `#c-system-locked` (verrouillage), `#campaign-select` ;
+- campagnes : `#campaigns-view`, `[data-campaign-id]`, `[data-role="gm"]`, `[data-role="player"]`, `[data-act="new-campaign"]`, `[data-act="open-members"]`, `#campaign-system-picker`, `#c-system-option-{id}`, `#campaign-form`, `#c-system` (sélection), `#c-system-locked` (verrouillage), `#campaign-select` ;
+- membres : `.member-row[data-member-id]`, `[data-act="member-role"]` (sélecteur de rôle), `[data-act="member-remove"]` (retirer un membre), `.member-row[data-character-id]`, `[data-act="character-assign"]` (assigner/libérer une fiche), `[data-role="character-owner"]` (libellé d'assignation), `[data-act="character-remove"]` (supprimer une fiche libre) ;
 - suppression : `[data-act="delete-campaign"]`, `.modal [data-act="confirm"]` ;
 - invitations : `#invitation-modal`, `#invite-max-uses`, `#invite-expires-days`, `#invite-qr`, `#invite-link`, `[data-act="copy-invite"]`, `[data-act="revoke-invite"]`, `#invite-accept`, `#invite-refuse` ;
 - espace PJ : `#player-campaigns`, `#player-characters`, `[data-character-id]`, `[data-act="new-player-character"]`, `[data-act="propose-character"]`, `#proposal-actions` ;
@@ -892,9 +926,9 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 - **Révocation serveur** : l'authentificateur vérifie que la session `sid` existe encore, n'est ni révoquée ni expirée. Révoquer un refresh token (logout, rotation) invalide immédiatement les access tokens associés.
 - **Hachage** : `PasswordHasher` Symfony (Argon2id si disponible, sinon bcrypt). Aucun mot de passe n'est renvoyé par l'API ni journalisé.
 - **Autorisation** : calculée à chaque requête par des voters, jamais figée dans le token.
-  - `CampaignVoter` : `VIEW` (owner ou membre), `EDIT`/`DELETE`/`INVITE`/`MANAGE_MEMBERS` (owner uniquement) ;
-  - `CharacterVoter` : `VIEW`/`EDIT` (MJ, `player` ou `proposedTo`), `DELETE`/`PROPOSE` (MJ), `ACCEPT`/`REFUSE` (`proposedTo`), `GM_NOTES` (MJ), `PLAYER_NOTES` (MJ ou `player`), `PLAYER_NOTES_WRITE` (`player` uniquement) ;
-  - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement réservés au MJ propriétaire.
+  - `CampaignVoter` : `VIEW` (owner ou membre), `EDIT`/`INVITE`/`VIEW_MEMBERS` (owner ou co-MJ), `DELETE`/`MANAGE_MEMBERS` (owner uniquement) ;
+  - `CharacterVoter` : `VIEW`/`EDIT` (MJ/co-MJ, `player` ou `proposedTo`), `DELETE`/`PROPOSE`/`ASSIGN` (MJ/co-MJ), `ACCEPT`/`REFUSE` (`proposedTo`), `GM_NOTES` (MJ/co-MJ), `PLAYER_NOTES` (MJ/co-MJ ou `player`), `PLAYER_NOTES_WRITE` (`player` uniquement) ;
+  - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement réservés au MJ propriétaire ou à un co-MJ.
 - **Filtrage des collections** : assuré côté serveur par Doctrine, pas seulement par l'interface. Un PJ ne peut pas lister les personnages des autres joueurs même en modifiant `campaignId`.
 - **Invitations** : token de 32 octets généré par `random_bytes`, URL-safe, unique, expirant (7 jours par défaut), avec quota `maxUses` (`1` ou `null`) et révocation.
 - **Routes publiques** : `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}`. Toutes les autres exigent un access token valide.
@@ -910,7 +944,7 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 - Une panne du cache applicatif remet les compteurs à zéro ; un redémarrage du serveur PHP ne les efface pas (cache fichier).
 - Le QR code encode une URL d'invitation ; sa confidentialité dépend du canal de partage choisi par le MJ.
 - SQLite reste mono-serveur ; les accès concurrents importants ne sont pas couverts.
-- Les secrets de campagne (PNJ, notes MJ) sont protégés par les voters mais restent lisibles par tout MJ propriétaire.
+- Les secrets de campagne (PNJ, notes MJ) sont protégés par les voters mais restent lisibles par le MJ propriétaire et ses co-MJ.
 
 ## 8. Tests et critères d'acceptation
 
@@ -929,7 +963,7 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les sept suites suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (269 assertions au total) :
+Les huit suites suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (325 assertions au total) :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
@@ -940,6 +974,7 @@ Les sept suites suivantes sont **versionnées dans `tests/e2e/suites`** et lanc�
 | `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide | 30 |
 | `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 57 |
 | `flows-auth.mjs` | parcours complet authentifié : création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 29 |
+| `members.mjs` | membres et fiches : droits du propriétaire et du co-MJ, protection du propriétaire, assignation/libération, retrait d'un membre avec libération des fiches et propositions, suppression d'une fiche libre, modale « Membres & fiches » | 56 |
 
 Après une modification du frontend, reconstruire le bundle avant de lancer les tests. Les suites de référence sont versionnées dans `tests/e2e` : le runner démarre un serveur PHP sur un port libre, purge `cache.app`, applique le seed attendu par chaque suite puis exécute les fichiers de `tests/e2e/suites` séquentiellement.
 
@@ -947,14 +982,14 @@ Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19, `n
 
 ```bash
 npm install              # jsdom (une fois)
-npm run test:e2e:build   # construit le frontend puis lance les 7 suites
+npm run test:e2e:build   # construit le frontend puis lance les 8 suites
 npm test                 # bundle déjà construit
 node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 ```
 
 Le runner affiche le détail de chaque assertion, le journal du serveur dans `var/log/e2e-server.log` et un code de sortie non nul en cas d'échec. `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite ; une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`.
 
-Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`) : `app:seed --force` pour `campaign-touch`, `initiative` et `cats-schema`, `app:seed --dnd --force` pour `auth-refresh`, `npc-stats` et `flows-auth`, aucune réinitialisation pour `auth-account` (qui purge seulement le cache et `var/mail`).
+Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`) : `app:seed --force` pour `campaign-touch`, `initiative`, `cats-schema` et `members`, `app:seed --dnd --force` pour `auth-refresh`, `npc-stats` et `flows-auth`, aucune réinitialisation pour `auth-account` (qui purge seulement le cache et `var/mail`).
 
 ### 8.3 Critères d'acceptation
 
@@ -998,6 +1033,17 @@ Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`
 14. Les collections API sont filtrées côté serveur : un PJ ne peut pas lister les personnages des autres.
 15. Un PJ reçoit `403` sur le tableau de bord, les PNJ, scènes, quêtes, notes, exports et réordonnancement.
 16. Un même compte peut être MJ d'une campagne et PJ d'une autre.
+
+**Gestion des membres et des fiches**
+
+75. `GET /api/me` expose `owner: true` pour une campagne possédée et `owner: false` pour une campagne rejointe, avec `role: "gm"` pour le propriétaire comme pour un co-MJ.
+76. Le propriétaire et les co-MJ peuvent lister les membres (`GET /api/campaigns/{id}/members`) ; un PJ reçoit `403`.
+77. Un co-MJ accède au contenu de la campagne (dashboard, PNJ, scènes, quêtes, notes, invitations, assignation et suppression de fiches) sans pouvoir gérer les membres.
+78. Seul le propriétaire change un rôle (`PATCH`) ou retire un membre (`DELETE`) ; un co-MJ reçoit `403`. Le rôle du propriétaire est immuable et son retrait est refusé (`422`).
+79. Un rôle autre que `gm` ou `player` renvoie `422` ; une promotion en co-MJ est immédiatement visible dans `/api/me` et les droits associés.
+80. `POST /api/characters/{id}/assign` assigne immédiatement une fiche à un membre (`200`), libère la fiche avec `user_id: null`, refuse une cible non membre et exige `user_id`.
+81. Le retrait d'un membre libère ses fiches (`player = null`) et annule les propositions qui lui étaient destinées (`proposed_to = null`) sans supprimer les fiches ; le membre perd l'accès à la campagne.
+82. Depuis la modale « Membres & fiches », le propriétaire change un rôle, retire un membre, assigne ou libère une fiche, et supprime une fiche libre après confirmation ; un co-MJ voit la liste sans les contrôles de gestion des membres ; aucune erreur JavaScript n'est émise.
 
 **Espace PJ**
 
@@ -1157,7 +1203,7 @@ php bin/console cache:clear
 
 # Tests end-to-end (Node ≥ 20, jsdom à la racine, bundle construit)
 npm install
-npm run test:e2e:build   # reconstruit le frontend puis exécute les 7 suites
+npm run test:e2e:build   # reconstruit le frontend puis exécute les 8 suites
 npm test                 # bundle déjà construit
 node tests/e2e/run.mjs --only=auth
 ```
@@ -1190,7 +1236,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns   #
 ## 10. Évolutions possibles
 
 - Ajout d'autres rulepacks (ex. Powered by the Apocalypse, Blades in the Dark) via `GameSystemInterface`.
-- Gestion des membres par le MJ (retirer un joueur, changer son rôle, réassigner une fiche).
 - Export/import de campagne au format JSON depuis l'interface.
 - Pagination ou recherche serveur si le volume de données augmente.
 - Application mobile ou client tiers s'appuyant sur l'API JWT.
