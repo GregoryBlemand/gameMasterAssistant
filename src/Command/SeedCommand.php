@@ -27,7 +27,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 #[AsCommand(
     name: 'app:seed',
-    description: 'Charge les campagnes d’exemple (D&D 5e et Donjons & Chatons, boîte de découverte incluse).'
+    description: 'Charge les campagnes d’exemple (D&D 5e, Donjons & Chatons et Cyberpunk RED).'
 )]
 final class SeedCommand extends Command
 {
@@ -48,6 +48,7 @@ final class SeedCommand extends Command
         $this->addOption('cats', null, InputOption::VALUE_NONE, 'Charge les exemples Donjons & Chatons (campagne libre et boîte de découverte).');
         $this->addOption('cats-box', null, InputOption::VALUE_NONE, 'Charge uniquement la boîte de découverte Donjons & Chatons.');
         $this->addOption('dnd', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple D&D 5e.');
+        $this->addOption('cyberpunk', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple Cyberpunk RED.');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -56,10 +57,11 @@ final class SeedCommand extends Command
         $isCats = (bool) $input->getOption('cats');
         $isCatsBox = (bool) $input->getOption('cats-box');
         $isDnd = (bool) $input->getOption('dnd');
+        $isCyberpunk = (bool) $input->getOption('cyberpunk');
         $force = (bool) $input->getOption('force');
 
-        if ((int) $isCats + (int) $isCatsBox + (int) $isDnd > 1) {
-            $io->error('Les options --cats, --cats-box et --dnd sont incompatibles : choisissez un seul chargement ou aucune pour tout charger.');
+        if ((int) $isCats + (int) $isCatsBox + (int) $isDnd + (int) $isCyberpunk > 1) {
+            $io->error('Les options --cats, --cats-box, --dnd et --cyberpunk sont incompatibles : choisissez un seul chargement ou aucune pour tout charger.');
 
             return Command::FAILURE;
         }
@@ -70,7 +72,8 @@ final class SeedCommand extends Command
             $isCats => ['seed-cats.json', 'seed-cats-box.json'],
             $isCatsBox => ['seed-cats-box.json'],
             $isDnd => ['seed.json'],
-            default => ['seed.json', 'seed-cats.json', 'seed-cats-box.json'],
+            $isCyberpunk => ['seed-cyberpunk.json'],
+            default => ['seed.json', 'seed-cats.json', 'seed-cats-box.json', 'seed-cyberpunk.json'],
         };
 
         $seeds = [];

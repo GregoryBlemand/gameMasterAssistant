@@ -1,0 +1,314 @@
+{
+  "campaign": {
+    "title": "Nuit rouge à Night City",
+    "system": "cyberpunk",
+    "description": "Un convoi de données volé doit traverser les quartiers de Night City avant l’aube. Entre les fixers, les corpos et les gangs, l’équipe devra choisir ses alliés et survivre à une nuit qui sent la pluie acide et le sang.",
+    "setting": "Night City, secteur de Watson",
+    "level_range": "Streetrat à vétéran",
+    "status": "active"
+  },
+  "assigned_character": "Vex « V » Nakamura",
+  "characters": [
+    {
+      "name": "Vex « V » Nakamura",
+      "player_name": "Camille",
+      "race": "Humain",
+      "class": "Solo",
+      "subclass": "",
+      "level": 1,
+      "background": "Ancien agent de sécurité corpo",
+      "alignment": "",
+      "xp": 0,
+      "color": "#e05a5a",
+      "appearance": "Une silhouette sèche, une veste blindée rouge et une cicatrice qui lui barre la mâchoire. Ses yeux Kiroshi virent au rouge quand elle passe en mode combat.",
+      "personality": "Directe, loyale envers son équipe et incapable de laisser un contrat inachevé. Elle parle peu, mais chaque mot porte.",
+      "backstory": "Vex a quitté Arasaka après avoir découvert que son unité servait de chair à canon. Depuis, elle vend ses talents au plus offrant, à condition que la cible ne soit pas un innocent.",
+      "notes": "Utiliser ses anciens contacts corpo pour créer des dilemmes moraux.",
+      "system_data": {
+        "int": 6,
+        "ref": 8,
+        "dex": 7,
+        "tech": 5,
+        "cool": 6,
+        "will": 7,
+        "luck": 5,
+        "move": 6,
+        "body": 7,
+        "emp": 5,
+        "hp_current": 30,
+        "humanity_current": 42,
+        "armor": 12,
+        "eurobucks": 1250,
+        "improvement_points": 3,
+        "role": "Solo",
+        "role_ability_notes": "Sens du combat : +2 aux jets d’initiative et +1 aux attaques contre un adversaire désigné.",
+        "skills": [
+          { "name": "Armes de poing", "level": 6, "notes": "Prédilection pour le Malorian Arms 3516." },
+          { "name": "Armes longues", "level": 4, "notes": "" },
+          { "name": "Athlétisme", "level": 5, "notes": "" },
+          { "name": "Discrétion", "level": 4, "notes": "" },
+          { "name": "Intimidation", "level": 5, "notes": "" },
+          { "name": "Perception", "level": 5, "notes": "" }
+        ],
+        "weapons": [
+          {
+            "name": "Malorian Arms 3516",
+            "damage": "5d6",
+            "range": "50 m",
+            "notes": "Pistolet lourd, deux mains, très bruyant."
+          },
+          {
+            "name": "Lame monofilament",
+            "damage": "3d6",
+            "range": "Corps à corps",
+            "notes": "Ignore 4 points d’armure."
+          }
+        ],
+        "cyberware": [
+          {
+            "name": "Implant oculaire Kiroshi",
+            "humanity_cost": 3,
+            "notes": "Vision nocturne, zoom et interface d’analyse."
+          },
+          {
+            "name": "Bras cybernétique",
+            "humanity_cost": 5,
+            "notes": "Force augmentée et logement pour une arme intégrée."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Iris Chen",
+      "player_name": "Nora",
+      "race": "Humain",
+      "class": "Netrunner",
+      "subclass": "",
+      "level": 1,
+      "background": "Enfant des réseaux de Pacifica",
+      "alignment": "",
+      "xp": 0,
+      "color": "#4fb3d9",
+      "appearance": "Cheveux bleu électrique, combinaison à fibres optiques et un deck vissé dans la nuque. Elle garde toujours un câble enroulé autour du poignet.",
+      "personality": "Curieuse, bavarde quand elle est nerveuse et incapable de résister à un système mal protégé. Elle considère les règles comme des suggestions.",
+      "backstory": "Iris a appris à surfer la Matrice dans les cybercafés clandestins de Pacifica. Elle cherche le programme qui a effacé les souvenirs de sa sœur.",
+      "notes": "Faire de la Matrice un lieu narratif : décrire les ICE comme des créatures.",
+      "system_data": {
+        "int": 8,
+        "ref": 6,
+        "dex": 6,
+        "tech": 7,
+        "cool": 5,
+        "will": 6,
+        "luck": 7,
+        "move": 5,
+        "body": 4,
+        "emp": 6,
+        "hp_current": 20,
+        "humanity_current": 48,
+        "armor": 7,
+        "eurobucks": 620,
+        "improvement_points": 2,
+        "role": "Netrunner",
+        "role_ability_notes": "Interface : accès à la Matrice et +2 aux actions de piratage lorsqu’elle a préparé le terrain.",
+        "skills": [
+          { "name": "Informatique", "level": 7, "notes": "Spécialiste des architectures corpo." },
+          { "name": "Électronique", "level": 5, "notes": "" },
+          { "name": "Crochetage", "level": 4, "notes": "" },
+          { "name": "Discrétion", "level": 4, "notes": "" },
+          { "name": "Perception", "level": 5, "notes": "" },
+          { "name": "Persuasion", "level": 3, "notes": "" }
+        ],
+        "weapons": [
+          {
+            "name": "Pistolet léger",
+            "damage": "2d6",
+            "range": "25 m",
+            "notes": "Arme de secours, discrète."
+          }
+        ],
+        "cyberware": [
+          {
+            "name": "Cyberdeck Raven Microcyber",
+            "humanity_cost": 4,
+            "notes": "Deck de netrunner, 5 emplacements de programmes."
+          },
+          {
+            "name": "Interface neurale",
+            "humanity_cost": 2,
+            "notes": "Connexion sans câble aux réseaux locaux."
+          }
+        ]
+      }
+    },
+    {
+      "name": "Dante Ortiz",
+      "player_name": "Malik",
+      "race": "Humain",
+      "class": "Medtech",
+      "subclass": "",
+      "level": 1,
+      "background": "Chirurgien de rue de Heywood",
+      "alignment": "",
+      "xp": 0,
+      "color": "#7bc47f",
+      "appearance": "Grand, les mains couvertes de tatouages anatomiques, une sacoche médicale usée en bandoulière. Il porte une blouse sous une veste coupe-vent.",
+      "personality": "Calme, patient et doté d’un humour sec. Il refuse de laisser quelqu’un mourir s’il peut l’éviter, même un ennemi.",
+      "backstory": "Dante a tenu une clinique gratuite à Heywood jusqu’à ce qu’un gang la brûle. Il soigne désormais les gens de la rue en échange de favours et d’informations.",
+      "notes": "Ses dettes médicales peuvent servir de levier narratif.",
+      "system_data": {
+        "int": 7,
+        "ref": 5,
+        "dex": 6,
+        "tech": 8,
+        "cool": 6,
+        "will": 7,
+        "luck": 4,
+        "move": 5,
+        "body": 5,
+        "emp": 7,
+        "hp_current": 25,
+        "humanity_current": 54,
+        "armor": 9,
+        "eurobucks": 880,
+        "improvement_points": 1,
+        "role": "Medtech",
+        "role_ability_notes": "Médecine : soigne 15 points de vie par heure avec une trousse médicale et stabilise automatiquement un blessé grave.",
+        "skills": [
+          { "name": "Premiers secours", "level": 7, "notes": "Trousse médicale toujours prête." },
+          { "name": "Électronique", "level": 5, "notes": "" },
+          { "name": "Expertise", "level": 6, "notes": "Médecine de rue et anatomie." },
+          { "name": "Perception", "level": 5, "notes": "" },
+          { "name": "Persuasion", "level": 4, "notes": "" },
+          { "name": "Résistance", "level": 4, "notes": "" }
+        ],
+        "weapons": [
+          {
+            "name": "Pistolet-mitrailleur compact",
+            "damage": "2d6",
+            "range": "30 m",
+            "notes": "Rafale de 3 balles possible."
+          }
+        ],
+        "cyberware": [
+          {
+            "name": "Doigts médicaux",
+            "humanity_cost": 2,
+            "notes": "Instruments rétractables et analyse chimique au toucher."
+          }
+        ]
+      }
+    }
+  ],
+  "npcs": [
+    {
+      "name": "Rosa « Mama » Delgado",
+      "role": "Fixer du marché noir",
+      "description": "Une femme âgée aux cheveux argentés, toujours entourée de gardes du corps et de fumée de cigare.",
+      "secret": "Elle finance secrètement une clinique pour les sans-abri, ce qui la rend vulnérable aux chantages des corpos.",
+      "attitude": "neutre",
+      "location": "Marché de Watson",
+      "max_hp": 20,
+      "current_hp": 20,
+      "abilities": [
+        {
+          "name": "Réseau de contacts",
+          "description": "Peut fournir un contact fiable dans n’importe quel quartier en une heure."
+        }
+      ]
+    },
+    {
+      "name": "Sergent Kwan",
+      "role": "Officier du NCPD",
+      "description": "Un policier fatigué, droit dans ses bottes, qui connaît trop bien les compromis de Night City.",
+      "secret": "Il accepte des pots-de-vin pour protéger sa fille malade.",
+      "attitude": "méfiant",
+      "location": "Commissariat de Watson",
+      "max_hp": 28,
+      "current_hp": 24,
+      "abilities": [
+        {
+          "name": "Renforts",
+          "description": "Appelle une unité de police en 1d6 rounds."
+        }
+      ],
+      "resistances": [
+        "intimidation"
+      ]
+    },
+    {
+      "name": "Glitch",
+      "role": "Netrunner rival",
+      "description": "Un adolescent masqué qui communique uniquement par messages cryptés et se déplace dans les ombres numériques.",
+      "secret": "Il travaille pour la même corpo que celle qui a effacé les souvenirs de la sœur d’Iris.",
+      "attitude": "hostile",
+      "location": "Réseau local de Watson",
+      "max_hp": 18,
+      "current_hp": 18,
+      "abilities": [
+        {
+          "name": "Icebreaker",
+          "description": "Attaque de la Matrice : 3d6 de dégâts au deck adverse."
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "title": "Le convoi de données",
+      "summary": "Rosa confie à l’équipe une mallette de données à livrer avant l’aube.",
+      "content": "Le marché de Watson grouille de monde. Rosa Delgado attend l’équipe dans l’arrière-salle d’un bar à nouilles. Elle pose une mallette noire sur la table :\n\n« Un client très pressé veut ces données avant le lever du soleil. Le convoi officiel a été attaqué. Vous êtes le convoi officieux. »\n\nElle prévient que trois factions connaissent l’existence de la mallette.",
+      "status": "active",
+      "location": "Marché de Watson",
+      "order_index": 0,
+      "npcs": [
+        "Rosa « Mama » Delgado"
+      ]
+    },
+    {
+      "title": "Le barrage du NCPD",
+      "summary": "Le convoi doit traverser un barrage policier sans éveiller les soupçons.",
+      "content": "Des drones du NCPD flottent au-dessus de l’avenue. Le sergent Kwan supervise le contrôle. Les données de la mallette sont assez compromettantes pour que la police les confisque.\n\nPlusieurs approches : négocier, créer une diversion ou emprunter les égouts.",
+      "status": "planned",
+      "location": "Avenue de Watson",
+      "order_index": 1,
+      "npcs": [
+        "Sergent Kwan"
+      ]
+    },
+    {
+      "title": "La tour de verre",
+      "summary": "La livraison finale a lieu dans une tour corpo protégée par des ICE noirs.",
+      "content": "La tour de verre se dresse au-dessus de Watson. Glitch surveille les réseaux depuis l’ombre. La mallette doit être branchée au serveur du 47e étage.\n\nDernière scène : combat, infiltration ou négociation, selon les choix de l’équipe.",
+      "status": "planned",
+      "location": "Tour Arasaka",
+      "order_index": 2,
+      "npcs": [
+        "Glitch"
+      ]
+    }
+  ],
+  "quests": [
+    {
+      "title": "Livrer la mallette avant l’aube",
+      "description": "Le convoi de données doit atteindre la tour de verre avant 6 h du matin.",
+      "status": "active",
+      "reward": "5 000 eurobucks et un favor de Rosa",
+      "notes": "Trois factions sont sur la piste : un gang de Watson, le NCPD et une équipe corpo."
+    },
+    {
+      "title": "Retrouver le programme d’Iris",
+      "description": "Iris cherche le programme qui a effacé les souvenirs de sa sœur.",
+      "status": "open",
+      "reward": "Un accès permanent à la Matrice de Pacifica",
+      "notes": "Glitch pourrait détenir une copie du programme."
+    }
+  ],
+  "notes": [
+    {
+      "title": "Session 0 — Bienvenue à Night City",
+      "content": "Création de l’équipe et des liens.\n- Vex et Dante se sont rencontrés lors d’un contrat qui a mal tourné.\n- Iris a piraté le deck de Vex pour prouver qu’elle pouvait le faire ; depuis, elles se respectent.\n- Rosa est la seule fixer qui accepte encore de travailler avec eux.\n\nTon : urbain, tendu, avec des moments de solidarité.",
+      "session_date": "2026-03-14"
+    }
+  ]
+}
