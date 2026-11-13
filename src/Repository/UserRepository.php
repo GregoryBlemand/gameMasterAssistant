@@ -22,4 +22,9 @@ class UserRepository extends ServiceEntityRepository
     {
         return $this->findOneBy(['email' => mb_strtolower(trim($email))]);
     }
+
+    public function findOneByEmailVerificationToken(string $plainToken): ?User
+    {
+        return $this->findOneBy(['emailVerificationTokenHash' => hash('sha256', $plainToken)]);
+    }
 }

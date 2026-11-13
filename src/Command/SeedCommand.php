@@ -159,6 +159,9 @@ final class SeedCommand extends Command
             $mj->setPassword($this->passwordHasher->hashPassword($mj, self::DEMO_PASSWORD));
             $this->entityManager->persist($mj);
         }
+        if (!$mj->isEmailVerified()) {
+            $mj->markEmailVerified();
+        }
 
         $pj = $this->users->findOneByEmail('pj@exemple.test');
         if (null === $pj) {
@@ -167,6 +170,9 @@ final class SeedCommand extends Command
             $pj->setDisplayName('Joueuse de démonstration');
             $pj->setPassword($this->passwordHasher->hashPassword($pj, self::DEMO_PASSWORD));
             $this->entityManager->persist($pj);
+        }
+        if (!$pj->isEmailVerified()) {
+            $pj->markEmailVerified();
         }
 
         $this->entityManager->flush();

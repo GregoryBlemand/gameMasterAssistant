@@ -46,4 +46,20 @@ class RefreshTokenRepository extends ServiceEntityRepository
             ->getQuery()
             ->execute();
     }
+
+    /** Révoque toutes les sessions actives d'un utilisateur (ex. changement de mot de passe). */
+    public function revokeAllForUser(User $user, ?\DateTimeImmutable $now = null): int
+    {
+        $now ??= new \DateTimeImmutable();
+
+        return $this->createQueryBuilder('token')
+            ->update()
+            ->set('token.revokedAt', ':now')
+            ->where('token.user = :user')
+            ->andWhere('token.revokedAt IS NULL')
+            ->setParameter('user', $user)
+            ->setParameter('now', $now)
+            ->getQuery()
+            ->execute();
+    }
 }

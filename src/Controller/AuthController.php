@@ -5,15 +5,23 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\User;
+use App\Mail\MailService;
 use App\Repository\CampaignMembershipRepository;
 use App\Repository\CampaignRepository;
 use App\Repository\UserRepository;
+use App\Security\EmailVerificationService;
 use App\Security\JwtException;
 use App\Security\JwtService;
+use App\Security\PasswordResetException;
+use App\Security\PasswordResetService;
+use App\Security\RateLimit;
+use App\Security\RateLimiter;
 use App\Security\RefreshTokenException;
 use App\Security\RefreshTokenService;
+use App\Security\VerificationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,13 +38,38 @@ final class AuthController extends AbstractController
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly JwtService $jwt,
         private readonly RefreshTokenService $refreshTokens,
+        private readonly EmailVerificationService $emailVerification,
+        private readonly PasswordResetService $passwordResets,
+        private readonly MailService $mailer,
+        private readonly RateLimiter $rateLimiter,
         private readonly EntityManagerInterface $entityManager,
+        #[Autowire('%env(int:LOGIN_RATE_LIMIT)%')]
+        private readonly int $loginLimit = 5,
+        #[Autowire('%env(int:LOGIN_RATE_WINDOW)%')]
+        private readonly int $loginWindow = 300,
+        #[Autowire('%env(int:REGISTER_RATE_LIMIT)%')]
+        private readonly int $registerLimit = 10,
+        #[Autowire('%env(int:REGISTER_RATE_WINDOW)%')]
+        private readonly int $registerWindow = 3600,
+        #[Autowire('%env(int:RECOVERY_RATE_LIMIT)%')]
+        private readonly int $recoveryLimit = 5,
+        #[Autowire('%env(int:RECOVERY_RATE_WINDOW)%')]
+        private readonly int $recoveryWindow = 900,
     ) {
     }
 
     #[Route('/api/auth/register', name: 'api_auth_register', methods: ['POST'])]
     public function register(Request $request): JsonResponse
     {
+        $limit = $this->rateLimiter->hit(
+            'register:' . $this->clientIp($request),
+            $this->registerLimit,
+            $this->registerWindow
+        );
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+
         $payload = $this->payload($request);
         $email = trim((string) ($payload['email'] ?? ''));
         $password = (string) ($payload['password'] ?? '');
@@ -64,18 +97,42 @@ final class AuthController extends AbstractController
         $user->setDisplayName('' !== $displayName ? $displayName : $this->defaultDisplayName($email));
         $user->setPassword($this->passwordHasher->hashPassword($user, $password));
 
+        $verificationToken = $this->emailVerification->issue($user);
+
         $this->entityManager->persist($user);
         $this->entityManager->flush();
 
-        return $this->tokenResponse($user, Response::HTTP_CREATED);
+        $this->sendVerificationEmail($user, $verificationToken);
+
+        return new JsonResponse([
+            'user' => $this->userPayload($user),
+            'email_verified' => false,
+            'verification_required' => true,
+            'message' => 'Un email de vérification a été envoyé. Consultez votre boîte pour activer votre compte.',
+        ], Response::HTTP_CREATED);
     }
 
     #[Route('/api/auth/login', name: 'api_auth_login', methods: ['POST'])]
     public function login(Request $request): JsonResponse
     {
         $payload = $this->payload($request);
-        $email = trim((string) ($payload['email'] ?? ''));
+        $email = mb_strtolower(trim((string) ($payload['email'] ?? '')));
         $password = (string) ($payload['password'] ?? '');
+
+        $ip = $this->clientIp($request);
+        $pairLimit = $this->rateLimiter->hit(
+            'login:' . $ip . ':' . $email,
+            $this->loginLimit,
+            $this->loginWindow
+        );
+        $ipLimit = $this->rateLimiter->hit(
+            'login-ip:' . $ip,
+            $this->loginLimit * 4,
+            $this->loginWindow
+        );
+        if (!$pairLimit->allowed || !$ipLimit->allowed) {
+            return $this->tooManyRequests($pairLimit->allowed ? $ipLimit : $pairLimit);
+        }
 
         $user = $this->users->findOneByEmail($email);
         if (null === $user || !$this->passwordHasher->isPasswordValid($user, $password)) {
@@ -83,6 +140,116 @@ final class AuthController extends AbstractController
                 'error' => 'Identifiants invalides.',
             ], Response::HTTP_UNAUTHORIZED);
         }
+
+        // Identifiants corrects : on remet les compteurs à zéro.
+        $this->rateLimiter->reset('login:' . $ip . ':' . $email, $this->loginWindow);
+        $this->rateLimiter->reset('login-ip:' . $ip, $this->loginWindow);
+
+        if (!$user->isEmailVerified()) {
+            return new JsonResponse([
+                'error' => 'Votre adresse email n’est pas encore vérifiée. Consultez le message envoyé à l’inscription.',
+                'code' => 'email_not_verified',
+                'email' => $user->getEmail(),
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        return $this->tokenResponse($user);
+    }
+
+    #[Route('/api/auth/verify-email', name: 'api_auth_verify_email', methods: ['POST'])]
+    public function verifyEmail(Request $request): JsonResponse
+    {
+        $payload = $this->payload($request);
+        $token = (string) ($payload['token'] ?? '');
+
+        try {
+            $user = $this->emailVerification->verify($token);
+        } catch (VerificationException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
+
+        $this->entityManager->flush();
+
+        return $this->tokenResponse($user);
+    }
+
+    #[Route('/api/auth/resend-verification', name: 'api_auth_resend_verification', methods: ['POST'])]
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $payload = $this->payload($request);
+        $email = mb_strtolower(trim((string) ($payload['email'] ?? '')));
+
+        $limit = $this->recoveryLimit($request, $email, 'resend');
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+
+        $user = '' !== $email ? $this->users->findOneByEmail($email) : null;
+        if (null !== $user && !$user->isEmailVerified()) {
+            $token = $this->emailVerification->issue($user);
+            $this->entityManager->flush();
+            $this->sendVerificationEmail($user, $token);
+        }
+
+        return new JsonResponse([
+            'ok' => true,
+            'message' => 'Si un compte non vérifié existe pour cette adresse, un email vient d’être envoyé.',
+        ], Response::HTTP_ACCEPTED);
+    }
+
+    #[Route('/api/auth/forgot-password', name: 'api_auth_forgot_password', methods: ['POST'])]
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $payload = $this->payload($request);
+        $email = mb_strtolower(trim((string) ($payload['email'] ?? '')));
+
+        $limit = $this->recoveryLimit($request, $email, 'forgot');
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+
+        $user = '' !== $email ? $this->users->findOneByEmail($email) : null;
+        if (null !== $user) {
+            $token = $this->passwordResets->issue($user);
+            $this->entityManager->flush();
+            $this->sendPasswordResetEmail($user, $token);
+        }
+
+        return new JsonResponse([
+            'ok' => true,
+            'message' => 'Si un compte existe pour cette adresse, un lien de réinitialisation vient d’être envoyé.',
+        ], Response::HTTP_ACCEPTED);
+    }
+
+    #[Route('/api/auth/reset-password', name: 'api_auth_reset_password', methods: ['POST'])]
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $limit = $this->rateLimiter->hit(
+            'reset:' . $this->clientIp($request),
+            $this->recoveryLimit,
+            $this->recoveryWindow
+        );
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+
+        $payload = $this->payload($request);
+        $token = (string) ($payload['token'] ?? '');
+        $password = (string) ($payload['password'] ?? '');
+
+        if (\strlen($password) < 8) {
+            return $this->validationError(['Le mot de passe doit contenir au moins 8 caractères.']);
+        }
+
+        try {
+            $user = $this->passwordResets->consume($token);
+        } catch (PasswordResetException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
+
+        $user->setPassword($this->passwordHasher->hashPassword($user, $password));
+        $this->refreshTokens->revokeAllForUser($user);
+        $this->entityManager->flush();
 
         return $this->tokenResponse($user);
     }
@@ -139,6 +306,32 @@ final class AuthController extends AbstractController
     public function me(#[CurrentUser] User $user): JsonResponse
     {
         return new JsonResponse($this->userPayload($user));
+    }
+
+    private function sendVerificationEmail(User $user, string $token): void
+    {
+        $link = $this->mailer->link('verify-email/' . $token);
+        $this->mailer->send(
+            $user->getEmail(),
+            'Vérifiez votre adresse email',
+            "Bonjour {$user->getDisplayName()},\n\n"
+            . "Confirmez votre adresse email pour activer votre compte Table du Maître :\n\n"
+            . $link . "\n\n"
+            . "Ce lien expire dans 24 heures. Si vous n'êtes pas à l'origine de cette inscription, ignorez ce message.\n"
+        );
+    }
+
+    private function sendPasswordResetEmail(User $user, string $token): void
+    {
+        $link = $this->mailer->link('reset-password/' . $token);
+        $this->mailer->send(
+            $user->getEmail(),
+            'Réinitialisation de votre mot de passe',
+            "Bonjour {$user->getDisplayName()},\n\n"
+            . "Pour choisir un nouveau mot de passe, ouvrez ce lien :\n\n"
+            . $link . "\n\n"
+            . "Ce lien expire dans 1 heure et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n"
+        );
     }
 
     private function tokenResponse(User $user, int $status = Response::HTTP_OK): JsonResponse
@@ -201,6 +394,7 @@ final class AuthController extends AbstractController
             'id' => $user->getId(),
             'email' => $user->getEmail(),
             'display_name' => $user->getDisplayName(),
+            'email_verified' => $user->isEmailVerified(),
             'campaigns' => array_values($campaigns),
         ];
     }
@@ -215,6 +409,39 @@ final class AuthController extends AbstractController
         }
 
         return \is_array($payload) ? $payload : [];
+    }
+
+    private function recoveryLimit(Request $request, string $email, string $scope): RateLimit
+    {
+        $ipLimit = $this->rateLimiter->hit(
+            $scope . '-ip:' . $this->clientIp($request),
+            $this->recoveryLimit,
+            $this->recoveryWindow
+        );
+        if (!$ipLimit->allowed) {
+            return $ipLimit;
+        }
+
+        return $this->rateLimiter->hit(
+            $scope . ':' . $email,
+            $this->recoveryLimit,
+            $this->recoveryWindow
+        );
+    }
+
+    private function clientIp(Request $request): string
+    {
+        return $request->getClientIp() ?? 'inconnu';
+    }
+
+    private function tooManyRequests(RateLimit $limit): JsonResponse
+    {
+        $response = new JsonResponse([
+            'error' => 'Trop de tentatives. Patientez quelques instants avant de réessayer.',
+        ], Response::HTTP_TOO_MANY_REQUESTS);
+        $response->headers->set('Retry-After', (string) $limit->retryAfter);
+
+        return $response;
     }
 
     /** @param list<string> $errors */

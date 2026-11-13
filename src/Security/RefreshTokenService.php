@@ -101,4 +101,10 @@ final class RefreshTokenService
             $this->tokens->findOneByPlainToken($plainToken)?->revoke();
         }
     }
+
+    /** Révoque toutes les sessions d'un utilisateur (changement de mot de passe). */
+    public function revokeAllForUser(User $user): void
+    {
+        $this->tokens->revokeAllForUser($user);
+    }
 }

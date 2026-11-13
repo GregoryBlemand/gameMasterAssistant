@@ -34,6 +34,17 @@ class User extends BaseEntity implements UserInterface, PasswordAuthenticatedUse
     #[ORM\Column(type: 'json')]
     private array $roles = ['ROLE_USER'];
 
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[SerializedName('email_verified_at')]
+    #[Groups(['user:read'])]
+    private ?\DateTimeImmutable $emailVerifiedAt = null;
+
+    #[ORM\Column(type: 'string', length: 64, nullable: true)]
+    private ?string $emailVerificationTokenHash = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $emailVerificationExpiresAt = null;
+
     public function getEmail(): string
     {
         return $this->email;
@@ -97,6 +108,54 @@ class User extends BaseEntity implements UserInterface, PasswordAuthenticatedUse
         // Aucun secret en clair n’est conservé sur l’entité.
     }
 
+    public function isEmailVerified(): bool
+    {
+        return null !== $this->emailVerifiedAt;
+    }
+
+    public function getEmailVerifiedAt(): ?\DateTimeImmutable
+    {
+        return $this->emailVerifiedAt;
+    }
+
+    public function markEmailVerified(): void
+    {
+        $this->emailVerifiedAt = new \DateTimeImmutable();
+        $this->clearEmailVerification();
+    }
+
+    public function getEmailVerificationTokenHash(): ?string
+    {
+        return $this->emailVerificationTokenHash;
+    }
+
+    public function getEmailVerificationExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->emailVerificationExpiresAt;
+    }
+
+    public function startEmailVerification(string $tokenHash, \DateTimeImmutable $expiresAt): void
+    {
+        $this->emailVerificationTokenHash = $tokenHash;
+        $this->emailVerificationExpiresAt = $expiresAt;
+    }
+
+    public function clearEmailVerification(): void
+    {
+        $this->emailVerificationTokenHash = null;
+        $this->emailVerificationExpiresAt = null;
+    }
+
+    public function hasValidEmailVerification(string $tokenHash, ?\DateTimeImmutable $now = null): bool
+    {
+        $now ??= new \DateTimeImmutable();
+
+        return null !== $this->emailVerificationExpiresAt
+            && $this->emailVerificationExpiresAt > $now
+            && null !== $this->emailVerificationTokenHash
+            && hash_equals($this->emailVerificationTokenHash, $tokenHash);
+    }
+
     /** @return array<string, mixed> */
     public function toPublicArray(): array
     {
@@ -104,6 +163,7 @@ class User extends BaseEntity implements UserInterface, PasswordAuthenticatedUse
             'id' => $this->getId(),
             'email' => $this->email,
             'display_name' => $this->displayName,
+            'email_verified' => $this->isEmailVerified(),
         ];
     }
 }
