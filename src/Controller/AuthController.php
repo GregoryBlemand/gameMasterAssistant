@@ -373,6 +373,7 @@ final class AuthController extends AbstractController
                 'title' => $campaign->getTitle(),
                 'system' => $campaign->getSystem(),
                 'role' => 'gm',
+                'owner' => true,
             ];
         }
 
@@ -387,6 +388,7 @@ final class AuthController extends AbstractController
                 'title' => $campaign->getTitle(),
                 'system' => $campaign->getSystem(),
                 'role' => $membership->getRole(),
+                'owner' => false,
             ];
         }
 

@@ -63,8 +63,8 @@ final class SecurityEntitySubscriber
         }
 
         $campaign = $entity->getCampaign();
-        $isOwner = null !== $campaign && $campaign->getOwner()?->getId() === $user->getId();
-        if ($isOwner) {
+        $isGm = null !== $campaign && $this->memberships->isGameMaster($campaign, $user);
+        if ($isGm) {
             return;
         }
 
@@ -144,7 +144,7 @@ final class SecurityEntitySubscriber
             return;
         }
 
-        if ($campaign->getOwner()?->getId() === $user->getId()) {
+        if ($this->memberships->isGameMaster($campaign, $user)) {
             return;
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Entity\Character;
+use App\Entity\CampaignMembership;
 use App\Entity\User;
 use App\Repository\CampaignMembershipRepository;
 use App\Repository\CharacterRepository;
@@ -56,9 +57,9 @@ final class CharacterProposalController extends AbstractController
             return new JsonResponse(['error' => 'Joueur introuvable.'], Response::HTTP_NOT_FOUND);
         }
 
-        if ($campaign->getOwner()?->getId() === $user->getId() || !$this->memberships->hasMembership($campaign, $user)) {
+        if (CampaignMembership::ROLE_PLAYER !== $this->memberships->roleFor($campaign, $user)) {
             return new JsonResponse([
-                'error' => 'Ce joueur n’est pas membre de la campagne.',
+                'error' => 'Ce joueur n’est pas un joueur de la campagne.',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 

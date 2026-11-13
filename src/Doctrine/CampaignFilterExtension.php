@@ -70,8 +70,8 @@ final class CampaignFilterExtension implements QueryCollectionExtensionInterface
                 return;
             }
 
-            $isOwner = $campaign->getOwner()?->getId() === $user->getId();
-            if (!$isOwner) {
+            $isGm = $this->memberships->isGameMaster($campaign, $user);
+            if (!$isGm) {
                 if (!$isCharacter || !$this->memberships->hasMembership($campaign, $user)) {
                     throw new AccessDeniedHttpException('Accès refusé à cette campagne.');
                 }
@@ -82,7 +82,7 @@ final class CampaignFilterExtension implements QueryCollectionExtensionInterface
                 ->andWhere(sprintf('IDENTITY(%s.campaign) = :%s', $rootAlias, $campaignParameter))
                 ->setParameter($campaignParameter, $campaignId);
 
-            if ($isCharacter && !$isOwner) {
+            if ($isCharacter && !$isGm) {
                 $this->restrictCharactersToPlayer($queryBuilder, $queryNameGenerator, $rootAlias, $user);
             }
 
@@ -95,16 +95,26 @@ final class CampaignFilterExtension implements QueryCollectionExtensionInterface
             return;
         }
 
-        $ownerCampaigns = $queryBuilder->getEntityManager()
+        $gmCampaigns = $queryBuilder->getEntityManager()
             ->createQueryBuilder()
             ->select('owned.id')
             ->from(Campaign::class, 'owned')
             ->where('owned.owner = :scope_owner')
             ->getDQL();
 
+        $coGmCampaigns = $queryBuilder->getEntityManager()
+            ->createQueryBuilder()
+            ->select('IDENTITY(co_gm.campaign)')
+            ->from(CampaignMembership::class, 'co_gm')
+            ->where('co_gm.user = :scope_co_gm')
+            ->andWhere('co_gm.role = :scope_co_gm_role')
+            ->getDQL();
+
         $queryBuilder
-            ->andWhere(sprintf('IDENTITY(%s.campaign) IN (%s)', $rootAlias, $ownerCampaigns))
-            ->setParameter('scope_owner', $user);
+            ->andWhere(sprintf('IDENTITY(%s.campaign) IN (%s) OR IDENTITY(%s.campaign) IN (%s)', $rootAlias, $gmCampaigns, $rootAlias, $coGmCampaigns))
+            ->setParameter('scope_owner', $user)
+            ->setParameter('scope_co_gm', $user)
+            ->setParameter('scope_co_gm_role', CampaignMembership::ROLE_GM);
     }
 
     private function restrictCampaigns(
@@ -151,15 +161,25 @@ final class CampaignFilterExtension implements QueryCollectionExtensionInterface
             ->where('membership.user = :scope_member')
             ->getDQL();
 
+        $gmCampaigns = $queryBuilder->getEntityManager()
+            ->createQueryBuilder()
+            ->select('IDENTITY(gm_membership.campaign)')
+            ->from(CampaignMembership::class, 'gm_membership')
+            ->where('gm_membership.user = :scope_member')
+            ->andWhere('gm_membership.role = :scope_gm_role')
+            ->getDQL();
+
         $queryBuilder
             ->andWhere(sprintf(
-                '(IDENTITY(%1$s.campaign) IN (%2$s) OR (IDENTITY(%1$s.campaign) IN (%3$s) AND (%1$s.player = :scope_owner OR %1$s.proposedTo = :scope_owner)))',
+                '(IDENTITY(%1$s.campaign) IN (%2$s) OR IDENTITY(%1$s.campaign) IN (%3$s) OR (IDENTITY(%1$s.campaign) IN (%4$s) AND (%1$s.player = :scope_owner OR %1$s.proposedTo = :scope_owner)))',
                 $rootAlias,
                 $ownedCampaigns,
+                $gmCampaigns,
                 $memberCampaigns
             ))
             ->setParameter('scope_owner', $user)
-            ->setParameter('scope_member', $user);
+            ->setParameter('scope_member', $user)
+            ->setParameter('scope_gm_role', CampaignMembership::ROLE_GM);
     }
 
     private function restrictCharactersToPlayer(

@@ -43,7 +43,13 @@ final class CampaignVoter extends Voter
         }
 
         if (self::VIEW === $attribute) {
-            return $this->memberships->hasMembership($campaign, $user);
+            return null !== $this->memberships->roleFor($campaign, $user);
+        }
+
+        // Un co-MJ (membre avec le rôle `gm`) gère le contenu de la campagne,
+        // mais seul le propriétaire peut la supprimer ou gérer les membres.
+        if (\in_array($attribute, [self::EDIT, self::INVITE], true)) {
+            return $this->memberships->isGameMaster($campaign, $user);
         }
 
         return false;
