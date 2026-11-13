@@ -11,10 +11,14 @@ export function AuthView({ mode = 'login', invitation = null, onAuthenticated, o
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resending, setResending] = useState(false);
 
   const submit = async (event) => {
     event.preventDefault();
     setError(null);
+    setNeedsVerification(false);
 
     if (isRegister && password !== confirm) {
       setError('Les deux mots de passe ne correspondent pas.');
@@ -26,14 +30,36 @@ export function AuthView({ mode = 'login', invitation = null, onAuthenticated, o
       const payload = isRegister
         ? { email: email.trim(), password, display_name: displayName.trim() }
         : { email: email.trim(), password };
-      const data = isRegister ? await api.register(payload) : await api.login(payload);
-      setSession(data);
-      toast(isRegister ? 'Bienvenue ! Votre compte est créé.' : 'Heureux de vous revoir !');
-      onAuthenticated?.(data.user);
+      if (isRegister) {
+        await api.register(payload);
+        setPassword('');
+        setConfirm('');
+        setSent(true);
+        toast('Compte créé. Consultez votre email pour l’activer.');
+      } else {
+        const data = await api.login(payload);
+        setSession(data);
+        toast('Heureux de vous revoir !');
+        onAuthenticated?.(data.user);
+      }
     } catch (err) {
+      setNeedsVerification(err.data?.code === 'email_not_verified');
       setError(err.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const resend = async () => {
+    setResending(true);
+    setError(null);
+    try {
+      await api.resendVerification(email.trim());
+      toast('Si le compte existe, un nouvel email de vérification a été envoyé.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setResending(false);
     }
   };
 
@@ -61,84 +87,126 @@ export function AuthView({ mode = 'login', invitation = null, onAuthenticated, o
           </div>
         ) : null}
 
-        <h1>{isRegister ? 'Créer un compte' : 'Se connecter'}</h1>
+        <h1>{sent ? 'Vérifiez votre boîte mail' : isRegister ? 'Créer un compte' : 'Se connecter'}</h1>
         <p className="muted">
-          {isRegister
-            ? 'Un seul compte pour jouer ou maîtriser plusieurs campagnes.'
-            : 'Retrouvez vos campagnes, vos fiches et votre table.'}
+          {sent
+            ? 'Dernière étape : activez votre compte depuis le lien reçu.'
+            : isRegister
+              ? 'Un seul compte pour jouer ou maîtriser plusieurs campagnes.'
+              : 'Retrouvez vos campagnes, vos fiches et votre table.'}
         </p>
 
-        <form className="auth-form" onSubmit={submit}>
-          {isRegister ? (
-            <div className="field">
-              <label htmlFor="auth-name">Nom affiché</label>
-              <input
-                id="auth-name"
-                name="display_name"
-                autoComplete="nickname"
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-                placeholder="Ex. Alex, la rôliste"
-              />
-            </div>
-          ) : null}
-
-          <div className="field">
-            <label htmlFor="auth-email">Adresse email *</label>
-            <input
-              id="auth-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              autoFocus={!isRegister}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="vous@exemple.test"
-            />
+        {sent ? (
+          <div className="form-notice" id="auth-verification-sent">
+            <p>
+              Un email de vérification a été envoyé à <strong>{email}</strong>.
+            </p>
+            <p className="tiny muted">
+              En développement, les messages sont écrits dans <code>var/mail/</code> : ouvrez le
+              dernier fichier pour suivre le lien.
+            </p>
+            <button
+              className="btn btn-ghost btn-block"
+              id="auth-resend"
+              type="button"
+              disabled={resending}
+              onClick={resend}
+            >
+              {resending ? 'Envoi…' : 'Renvoyer l’email de vérification'}
+            </button>
           </div>
+        ) : (
+          <form className="auth-form" onSubmit={submit}>
+            {isRegister ? (
+              <div className="field">
+                <label htmlFor="auth-name">Nom affiché</label>
+                <input
+                  id="auth-name"
+                  name="display_name"
+                  autoComplete="nickname"
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  placeholder="Ex. Alex, la rôliste"
+                />
+              </div>
+            ) : null}
 
-          <div className="field">
-            <label htmlFor="auth-password">Mot de passe *</label>
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              autoComplete={isRegister ? 'new-password' : 'current-password'}
-              required
-              minLength={isRegister ? 8 : undefined}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder={isRegister ? '8 caractères minimum' : 'Votre mot de passe'}
-            />
-          </div>
-
-          {isRegister ? (
             <div className="field">
-              <label htmlFor="auth-confirm">Confirmer le mot de passe *</label>
+              <label htmlFor="auth-email">Adresse email *</label>
               <input
-                id="auth-confirm"
-                name="confirm"
-                type="password"
-                autoComplete="new-password"
+                id="auth-email"
+                name="email"
+                type="email"
+                autoComplete="email"
                 required
-                minLength={8}
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                placeholder="Retapez votre mot de passe"
+                autoFocus={!isRegister}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="vous@exemple.test"
               />
             </div>
-          ) : null}
 
-          {error ? <div className="form-error">{error}</div> : null}
+            <div className="field">
+              <label htmlFor="auth-password">Mot de passe *</label>
+              <input
+                id="auth-password"
+                name="password"
+                type="password"
+                autoComplete={isRegister ? 'new-password' : 'current-password'}
+                required
+                minLength={isRegister ? 8 : undefined}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={isRegister ? '8 caractères minimum' : 'Votre mot de passe'}
+              />
+            </div>
 
-          <button className="btn btn-primary btn-block" type="submit" disabled={saving}>
-            {saving ? 'Un instant…' : isRegister ? 'Créer mon compte' : 'Entrer à la table'}
-          </button>
-        </form>
+            {isRegister ? (
+              <div className="field">
+                <label htmlFor="auth-confirm">Confirmer le mot de passe *</label>
+                <input
+                  id="auth-confirm"
+                  name="confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={confirm}
+                  onChange={(event) => setConfirm(event.target.value)}
+                  placeholder="Retapez votre mot de passe"
+                />
+              </div>
+            ) : null}
+
+            {error ? <div className="form-error">{error}</div> : null}
+
+            {needsVerification ? (
+              <button
+                className="btn btn-ghost btn-block"
+                id="auth-resend"
+                type="button"
+                disabled={resending}
+                onClick={resend}
+              >
+                {resending ? 'Envoi…' : 'Renvoyer l’email de vérification'}
+              </button>
+            ) : null}
+
+            <button className="btn btn-primary btn-block" type="submit" disabled={saving}>
+              {saving ? 'Un instant…' : isRegister ? 'Créer mon compte' : 'Entrer à la table'}
+            </button>
+          </form>
+        )}
 
         <div className="auth-switch">
-          {isRegister ? (
+          {sent ? (
+            <>
+              Déjà vérifié ?{' '}
+              <button className="link-btn" type="button" onClick={() => onSwitch?.('login')}>
+                Se connecter
+              </button>
+            </>
+          ) : isRegister ? (
             <>
               Déjà un compte ?{' '}
               <button className="link-btn" type="button" onClick={() => onSwitch?.('login')}>
@@ -151,11 +219,21 @@ export function AuthView({ mode = 'login', invitation = null, onAuthenticated, o
               <button className="link-btn" type="button" onClick={() => onSwitch?.('register')}>
                 Créer un compte
               </button>
+              <div style={{ marginTop: 8 }}>
+                <button
+                  className="link-btn"
+                  id="auth-forgot"
+                  type="button"
+                  onClick={() => onSwitch?.('forgot-password')}
+                >
+                  Mot de passe oublié ?
+                </button>
+              </div>
             </>
           )}
         </div>
 
-        {!isRegister ? (
+        {!isRegister && !sent ? (
           <div className="demo-hint">
             <div className="tiny muted">Comptes de démonstration</div>
             <code>mj@exemple.test</code> · <code>pj@exemple.test</code>

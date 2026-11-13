@@ -7,6 +7,9 @@ import { useToast } from './components/ToastProvider.jsx';
 import { CampaignForm } from './components/CampaignForm.jsx';
 import { InviteModal } from './components/InviteModal.jsx';
 import { AuthView } from './views/AuthView.jsx';
+import { VerifyEmailView } from './views/VerifyEmailView.jsx';
+import { ForgotPasswordView } from './views/ForgotPasswordView.jsx';
+import { ResetPasswordView } from './views/ResetPasswordView.jsx';
 import { CampaignsView } from './views/CampaignsView.jsx';
 import { InviteView } from './views/InviteView.jsx';
 import { DashboardView } from './views/DashboardView.jsx';
@@ -242,6 +245,8 @@ export function App() {
   // Redirections de confort selon le rôle et la route.
   useEffect(() => {
     if (!user) return;
+    // Les parcours de compte restent accessibles même connecté (lien d’email).
+    if (['verify-email', 'forgot-password', 'reset-password'].includes(route.name)) return;
     if (route.name === 'login' || route.name === 'register') {
       window.location.hash = pendingInvite ? `#/invite/${pendingInvite}` : '#/campaigns';
       return;
@@ -387,6 +392,31 @@ export function App() {
           <div className="empty-title">Chargement de la table…</div>
         </div>
       </div>
+    );
+  }
+
+  // --- Parcours de compte (accessibles avec ou sans session) -----------------
+  if (route.name === 'verify-email') {
+    return (
+      <VerifyEmailView
+        token={route.params[0]}
+        onAuthenticated={handleAuthenticated}
+        onGoLogin={() => navigate('login')}
+      />
+    );
+  }
+
+  if (route.name === 'forgot-password') {
+    return <ForgotPasswordView onGoLogin={() => navigate('login')} />;
+  }
+
+  if (route.name === 'reset-password') {
+    return (
+      <ResetPasswordView
+        token={route.params[0]}
+        onAuthenticated={handleAuthenticated}
+        onGoLogin={() => navigate('login')}
+      />
     );
   }
 

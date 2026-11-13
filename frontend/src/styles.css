@@ -1696,6 +1696,21 @@ details > summary::-webkit-details-marker { color: var(--gold); }
   font-size: 12.5px;
 }
 
+.form-notice {
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(111, 174, 124, 0.4);
+  background: rgba(111, 174, 124, 0.1);
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+.form-notice p { margin: 0 0 8px; }
+.form-notice p:last-of-type { margin-bottom: 0; }
+.form-notice code { color: var(--gold-strong); }
+.form-notice .btn { margin-top: 10px; }
+
 .demo-hint {
   margin-top: 16px;
   padding: 12px 14px;
