@@ -35,7 +35,7 @@ final class CampaignMembersController extends AbstractController
             return $this->notFound('Campagne introuvable.');
         }
 
-        $this->denyAccessUnlessGranted('CAMPAIGN_MANAGE_MEMBERS', $campaign);
+        $this->denyAccessUnlessGranted('CAMPAIGN_VIEW_MEMBERS', $campaign);
 
         $members = [];
         $owner = $campaign->getOwner();

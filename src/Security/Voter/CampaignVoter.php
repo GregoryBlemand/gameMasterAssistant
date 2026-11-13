@@ -17,6 +17,7 @@ final class CampaignVoter extends Voter
     public const DELETE = 'CAMPAIGN_DELETE';
     public const INVITE = 'CAMPAIGN_INVITE';
     public const MANAGE_MEMBERS = 'CAMPAIGN_MANAGE_MEMBERS';
+    public const VIEW_MEMBERS = 'CAMPAIGN_VIEW_MEMBERS';
 
     public function __construct(private readonly CampaignMembershipRepository $memberships)
     {
@@ -25,7 +26,7 @@ final class CampaignVoter extends Voter
     protected function supports(string $attribute, mixed $subject): bool
     {
         return $subject instanceof Campaign
-            && \in_array($attribute, [self::VIEW, self::EDIT, self::DELETE, self::INVITE, self::MANAGE_MEMBERS], true);
+            && \in_array($attribute, [self::VIEW, self::EDIT, self::DELETE, self::INVITE, self::MANAGE_MEMBERS, self::VIEW_MEMBERS], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token): bool
@@ -48,7 +49,7 @@ final class CampaignVoter extends Voter
 
         // Un co-MJ (membre avec le rôle `gm`) gère le contenu de la campagne,
         // mais seul le propriétaire peut la supprimer ou gérer les membres.
-        if (\in_array($attribute, [self::EDIT, self::INVITE], true)) {
+        if (\in_array($attribute, [self::EDIT, self::INVITE, self::VIEW_MEMBERS], true)) {
             return $this->memberships->isGameMaster($campaign, $user);
         }
 
