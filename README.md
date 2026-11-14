@@ -11,11 +11,12 @@ Elle regroupe sur un seul écran tout ce qu'il faut pour animer une partie :
 Systèmes pris en charge :
 
 - **Donjons & Dragons 5e** (`dnd5e`) — fiches complètes D&D 5e ;
-- **Donjons & Chatons** (`cats`) — système 3D6, qualités, cœurs, amitié, talents et miagie.
+- **Donjons & Chatons** (`cats`) — système 3D6, qualités, cœurs, amitié, talents et miagie ;
+- **Cyberpunk RED** (`cyberpunk`) — rôles, compétences, jets de d10 explosifs, humanité et cyberware.
 
-Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Trois campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons) et « La Boîte de découverte » (Donjons & Chatons), avec des comptes de démonstration.
+Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Quatre campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons), « La Boîte de découverte » (Donjons & Chatons) et « Nuit rouge à Night City » (Cyberpunk RED), avec des comptes de démonstration.
 
-![D&D 5e](https://img.shields.io/badge/D%26D-5e-c9a227) ![Donjons %26 Chatons](https://img.shields.io/badge/Donjons%20%26%20Chatons-3D6-e8a33d) ![Symfony](https://img.shields.io/badge/Symfony-7.4-000000) ![API Platform](https://img.shields.io/badge/API%20Platform-4.1-38a3d1) ![PHP](https://img.shields.io/badge/PHP-8.5-777bb4) ![React](https://img.shields.io/badge/React-19-61dafb) ![Vite](https://img.shields.io/badge/Vite-8-646cff) ![Node](https://img.shields.io/badge/Node-26-339933)
+![D&D 5e](https://img.shields.io/badge/D%26D-5e-c9a227) ![Donjons %26 Chatons](https://img.shields.io/badge/Donjons%20%26%20Chatons-3D6-e8a33d) ![Cyberpunk RED](https://img.shields.io/badge/Cyberpunk-RED-e2231a) ![Symfony](https://img.shields.io/badge/Symfony-7.4-000000) ![API Platform](https://img.shields.io/badge/API%20Platform-4.1-38a3d1) ![PHP](https://img.shields.io/badge/PHP-8.5-777bb4) ![React](https://img.shields.io/badge/React-19-61dafb) ![Vite](https://img.shields.io/badge/Vite-8-646cff) ![Node](https://img.shields.io/badge/Node-26-339933)
 
 ## Fonctionnalités
 
@@ -55,7 +56,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - Vue d'ensemble de la campagne (résumé, lieu, niveaux).
 - Rappel du système de jeu de la campagne.
 - Compteurs : personnages, PNJ, scènes jouées, quêtes actives.
-- Scène en cours, groupe et points de vie (ou cœurs et amitié pour D&C), quêtes ouvertes, dernière note de session.
+- Scène en cours, groupe et points de vie (ou cœurs et amitié pour D&C, PV / humanité / armure pour Cyberpunk), quêtes ouvertes, dernière note de session.
 
 ### Fiches de personnages (D&D 5e)
 - Identité : joueur, race, classe, sous-classe, niveau, historique, alignement, XP.
@@ -85,8 +86,18 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - Création via formulaire, édition par section réservée au MJ, suppression et impression de la fiche.
 - Les capacités de D&C sont agrégées comme des **talents** et des **sorts de miagie** dans la vue commune.
 
+### Fiches de personnages (Cyberpunk RED)
+- Identité : joueur, nom de rue, rôle (Solo, Netrunner, Technicien, Medtech, Média, Agent de la loi, Cadre, Fixer, Nomade, Rockerboy) et capacité de rôle.
+- **Dix caractéristiques** (INT, REF, DEX, TECH, COOL, WILL, LUCK, MOVE, BODY, EMP) de 1 à 10.
+- **Points de vie** (maximum `10 + 5 × ceil(BODY / 2)`), **humanité** (maximum `EMP × 10`, réduite par le cyberware), **armure** (SP), **eurobucks** et **points d'amélioration**, ajustables par le MJ et le PJ propriétaire.
+- **Compétences** (23 compétences rattachées à une caractéristique, niveau 0 à 10), **armes** (dégâts, portée, notes) et **cyberware** (coût d'humanité, notes).
+- Apparence, personnalité, historique, notes du MJ et notes du joueur.
+- **Formulaire de création et d'édition piloté par `character_schema`** : les sections Identité, État, Caractéristiques, Compétences, Combat et Cyberware sont générées depuis le schéma du système, avec les bornes `min`/`max` et les maximums dynamiques de PV et d'humanité recalculés à la saisie.
+- **Édition via une modale complète** réservée au MJ/co-MJ ; le PJ consulte sa fiche en lecture seule (hors notes du joueur) et peut ajuster ses PV et son humanité.
+- Les capacités de rôle et le cyberware sont agrégés dans la vue commune « Capacités & cyberware ».
+
 ### Capacités & sorts (MJ)
-- Vue agrégée de tout le groupe, filtrable par personnage, par type (capacité / sort ou talent / miagie) et par recherche.
+- Vue agrégée de tout le groupe, filtrable par personnage, par type (capacité / sort, talent / miagie, capacité de rôle / cyberware) et par recherche.
 - Détail des sorts D&D (niveau, école, incantation, portée, concentration, rituel) et des sorts de miagie (voie, qualité, difficulté, disponibilité). L'état « utilisé / disponible » est reflété pour les sorts et capacités D&D comme pour les sorts de miagie.
 
 ### Aventure (MJ)
@@ -98,7 +109,8 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ### Outils du MJ
 - D&D 5e : lanceur de dés (d4 à d100, nombre de dés, modificateur, historique) et initiative calculée avec la Dextérité.
 - Donjons & Chatons : **jet de qualité 3D6** (2d6 désavantage, 4d6 avantage), un dé ≤ qualité = un succès, détection des triples (heureux imprévu), difficulté de 1 à 4 succès.
-- Suivi d'initiative commun : ajout du groupe en un clic, sélection d'un PNJ de la campagne (PV préremplis, badge PNJ, « PV non suivis » si aucun PV), initiative aléatoire, scores corrigeables en ligne (jets réalisés hors application), round et tour en cours, points de vie ou cœurs, combattants hors combat. L'état est conservé par campagne.
+- Cyberpunk RED : **jet de compétence d10 + caractéristique + compétence** contre une difficulté (DV), critique explosif sur 10 (relance et addition), échec critique sur 1 (second d10 soustrait). L'initiative se calcule en **d10 + REF** et les PV initiaux viennent de `hp_current`.
+- Suivi d'initiative commun : ajout du groupe en un clic, sélection d'un PNJ de la campagne (PV préremplis, badge PNJ, « PV non suivis » si aucun PV), initiative aléatoire, scores corrigeables en ligne (jets réalisés hors application), round et tour en cours, points de vie, cœurs ou humanité, combattants hors combat. L'état est conservé par campagne.
 
 ## Stack technique
 
@@ -196,8 +208,8 @@ Après `app:seed`, utilisez un compte de démonstration :
 
 | Compte | Mot de passe | Rôle |
 | --- | --- | --- |
-| `mj@exemple.test` | `motdepasse` | MJ propriétaire des trois campagnes |
-| `pj@exemple.test` | `motdepasse` | PJ membre des trois campagnes |
+| `mj@exemple.test` | `motdepasse` | MJ propriétaire des quatre campagnes |
+| `pj@exemple.test` | `motdepasse` | PJ membre des quatre campagnes |
 
 Les comptes de démonstration créés par le seed sont marqués comme vérifiés : ils se connectent directement. Un compte créé depuis l'interface doit d'abord ouvrir le lien reçu dans `var/mail/`. Les autres personnages ne sont pas attribués : ils permettent de tester les propositions de fiches et les invitations.
 
@@ -208,10 +220,11 @@ docker compose logs -f app                    # logs backend
 docker compose logs -f frontend               # logs Vite
 docker compose exec app sh                    # shell dans le conteneur PHP
 docker compose exec frontend sh               # shell dans le conteneur Node
-docker compose exec app php bin/console app:seed --force          # D&D 5e + D&C (dont la boîte)
+docker compose exec app php bin/console app:seed --force          # D&D 5e + D&C + Cyberpunk RED
 docker compose exec app php bin/console app:seed --dnd --force    # D&D 5e seul
 docker compose exec app php bin/console app:seed --cats           # les deux campagnes D&C (ajout)
 docker compose exec app php bin/console app:seed --cats-box       # boîte de découverte seule (ajout)
+docker compose exec app php bin/console app:seed --cyberpunk      # campagne Cyberpunk RED (ajout)
 docker compose exec app php bin/console doctrine:migrations:migrate -n
 docker compose exec app composer require ...  # si le conteneur tourne
 docker compose run --rm app composer install  # sans conteneur actif
@@ -269,10 +282,11 @@ APP_URL=http://127.0.0.1:8000
 ```bash
 mkdir -p data
 php bin/console doctrine:migrations:migrate --no-interaction
-php bin/console app:seed           # D&D 5e + Donjons & Chatons (dont la boîte)
+php bin/console app:seed           # D&D 5e + Donjons & Chatons (dont la boîte) + Cyberpunk RED
 php bin/console app:seed --dnd     # D&D 5e uniquement
 php bin/console app:seed --cats    # les deux campagnes Donjons & Chatons
 php bin/console app:seed --cats-box # boîte de découverte Donjons & Chatons uniquement
+php bin/console app:seed --cyberpunk # campagne Cyberpunk RED uniquement
 ```
 
 Ou, en une commande :
@@ -410,7 +424,7 @@ curl -H 'Accept: application/vnd.openapi+json' http://127.0.0.1:8000/api/docs
 | GET / POST | `/api/campaigns` | Lister ses campagnes / créer une campagne | authentifié (le créateur devient MJ propriétaire) |
 | GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer | lecture : membres ; modification : MJ ou co-MJ ; suppression : propriétaire |
 | GET | `/api/game-systems` | Catalogue des systèmes de jeu | authentifié |
-| GET | `/api/game-systems/{id}` | Détail d'un système (`dnd5e`, `cats`) | authentifié |
+| GET | `/api/game-systems/{id}` | Détail d'un système (`dnd5e`, `cats`, `cyberpunk`) | authentifié |
 | GET | `/api/campaigns/{id}/overview` | Données du tableau de bord | MJ ou co-MJ |
 | GET | `/api/campaigns/{id}/full` | Export complet (JSON) | MJ ou co-MJ |
 | GET | `/api/campaigns/{id}/abilities` | Capacités et sorts agrégés | MJ ou co-MJ |
@@ -442,7 +456,7 @@ La pagination est désactivée : les collections sont retournées intégralement
 
 ### Systèmes de jeu
 
-Chaque campagne porte un champ `system` (`dnd5e` par défaut, ou `cats`). Chaque personnage porte un champ `system_data` (JSON) pour les données propres au système ; les colonnes historiques D&D restent disponibles et sont utilisées par le système `dnd5e`.
+Chaque campagne porte un champ `system` (`dnd5e` par défaut, `cats` ou `cyberpunk`). Chaque personnage porte un champ `system_data` (JSON) pour les données propres au système ; les colonnes historiques D&D restent disponibles et sont utilisées par le système `dnd5e`.
 
 ```bash
 curl -H 'Accept: application/ld+json' \
@@ -452,7 +466,7 @@ curl -H "Authorization: Bearer $TOKEN" \
   http://127.0.0.1:8000/api/game-systems/cats
 ```
 
-Le catalogue renvoie pour chaque système : `id`, `label`, `short_label`, `description`, `icon`, `ability_kinds`, `character_defaults`, `character_schema` et, pour D&C, des `meta` (qualités, talents, enfances, voies).
+Le catalogue renvoie pour chaque système : `id`, `label`, `short_label`, `description`, `icon`, `ability_kinds`, `character_defaults`, `character_schema` et, pour D&C et Cyberpunk RED, des `meta` (qualités, talents, enfances, voies ; caractéristiques, rôles, compétences).
 
 Règles de validation appliquées par l'API (réponse `422`) :
 
@@ -517,6 +531,7 @@ gameMasterAssistant/
 │   ├── seed.json              # Données d'exemple D&D 5e
 │   ├── seed-cats.json         # Données d'exemple Donjons & Chatons
 │   ├── seed-cats-box.json     # Boîte de découverte Donjons & Chatons
+│   ├── seed-cyberpunk.json    # Données d'exemple Cyberpunk RED
 │   ├── gamemaster.db          # Base SQLite (non versionnée)
 │   └── legacy-node.db         # Ancienne base Node (archive)
 ├── frontend/
@@ -528,10 +543,11 @@ gameMasterAssistant/
 │       ├── App.jsx            # Session, routage, navigation, barre latérale
 │       ├── components/        # Modale, toasts, confirmations, QR, formulaires
 │       ├── lib/               # Client API authentifié, labels, utilitaires, hash
-│       ├── systems/           # Registre local, dnd5e.js, cats.js
+│       ├── systems/           # Registre local, dnd5e.js, cats.js, cyberpunk.js
 │       ├── styles.css         # CSS de l'application
 │       └── views/             # Auth, campagnes, dashboard, personnages, etc.
 │           ├── cats/          # Liste, fiche et formulaire Donjons & Chatons
+│           ├── cyberpunk/     # Liste, fiche et formulaire Cyberpunk RED
 │           └── player/        # Espace PJ : fiches et propositions
 ├── migrations/                # Migrations Doctrine
 ├── public/
@@ -539,12 +555,12 @@ gameMasterAssistant/
 │   ├── index.html             # Coquille HTML du build React
 │   └── build/                 # app.js + app.css générés par Vite (non versionnés)
 ├── src/
-│   ├── Command/               # SeedCommand (app:seed, --dnd, --cats, --cats-box)
+│   ├── Command/               # SeedCommand (app:seed, --dnd, --cats, --cats-box, --cyberpunk)
 │   ├── Controller/            # Accueil, santé, auth, invitations, statistiques...
 │   ├── Doctrine/              # Filtre campaignId + portée utilisateur
 │   ├── Entity/                # Campaign, Character, Npc, Scene, Quest, Note, User...
 │   ├── EventSubscriber/       # Validation des systèmes et verrouillage
-│   ├── GameSystem/            # Interface, registre, Dnd5eSystem, CatsSystem
+│   ├── GameSystem/            # Interface, registre, Dnd5eSystem, CatsSystem, CyberpunkSystem
 │   ├── Repository/
 │   └── Security/              # Voters Campaign, Character, CampaignResource
 ├── templates/                 # Templates Twig (Swagger UI)
@@ -566,26 +582,32 @@ php bin/console app:seed --dnd --force
 php bin/console app:seed --cats --force
 # uniquement la boîte de découverte Donjons & Chatons
 php bin/console app:seed --cats-box --force
+# uniquement la campagne Cyberpunk RED
+php bin/console app:seed --cyberpunk --force
 # ajouter les campagnes Donjons & Chatons sans toucher aux autres
 php bin/console app:seed --cats
 # ajouter uniquement la boîte de découverte
 php bin/console app:seed --cats-box
+# ajouter uniquement la campagne Cyberpunk RED
+php bin/console app:seed --cyberpunk
 # ou, avec Docker :
 docker compose exec app php bin/console app:seed --force
 docker compose exec app php bin/console app:seed --dnd --force
 docker compose exec app php bin/console app:seed --cats --force
 docker compose exec app php bin/console app:seed --cats-box --force
+docker compose exec app php bin/console app:seed --cyberpunk --force
 docker compose exec app php bin/console app:seed --cats
 docker compose exec app php bin/console app:seed --cats-box
+docker compose exec app php bin/console app:seed --cyberpunk
 ```
 
-Par défaut, `app:seed` charge **les trois campagnes d'exemple** : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons) et « La Boîte de découverte » (Donjons & Chatons). L'option `--dnd` limite le chargement à D&D 5e ; `--cats` charge les deux campagnes Donjons & Chatons ; `--cats-box` ne charge que la boîte de découverte. Ces options sont incompatibles entre elles. L'option `--force` supprime d'abord toutes les campagnes existantes, remet les identifiants SQLite à zéro, puis recharge la sélection. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà.
+Par défaut, `app:seed` charge **les quatre campagnes d'exemple** : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons), « La Boîte de découverte » (Donjons & Chatons) et « Nuit rouge à Night City » (Cyberpunk RED). L'option `--dnd` limite le chargement à D&D 5e ; `--cats` charge les deux campagnes Donjons & Chatons ; `--cats-box` ne charge que la boîte de découverte ; `--cyberpunk` ne charge que la campagne Cyberpunk RED. Ces options sont incompatibles entre elles. L'option `--force` supprime d'abord toutes les campagnes existantes, remet les identifiants SQLite à zéro, puis recharge la sélection. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà.
 
-Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemple.test` (mot de passe `motdepasse`) s'ils n'existent pas. `mj@exemple.test` est propriétaire des trois campagnes ; `pj@exemple.test` est membre et rattaché à un personnage de chaque campagne (Étincelle pour la boîte de découverte). `--force` recharge les campagnes mais **ne supprime pas les comptes**.
+Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemple.test` (mot de passe `motdepasse`) s'ils n'existent pas. `mj@exemple.test` est propriétaire des quatre campagnes ; `pj@exemple.test` est membre et rattaché à un personnage de chaque campagne (Étincelle pour la boîte de découverte, Vex « V » Nakamura pour Cyberpunk RED). `--force` recharge les campagnes mais **ne supprime pas les comptes**.
 
 ## Vérifications et tests
 
-Les suites end-to-end sont versionnées dans `tests/e2e`. Le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis exécute les huit suites séquentiellement. La suite complète dure environ 45 s et totalise 325 assertions.
+Les suites end-to-end sont versionnées dans `tests/e2e`. Le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis exécute les neuf suites séquentiellement. La suite complète dure environ 1 à 2 min et totalise 407 assertions.
 
 Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19 pour lancer les suites, et bundle frontend construit (`public/build/app.js`).
 
@@ -604,12 +626,13 @@ node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 | `npc-stats.mjs` | attributs de combat des PNJ : formulaire, API, cartes | 38 |
 | `initiative.mjs` | initiative : PNJ, édition des scores, persistance | 41 |
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` | 46 |
+| `cyberpunk.mjs` | rulepack Cyberpunk RED : descripteur, validation, formulaire généré, fiche, jets d10, outils, espace PJ | 82 |
 | `campaign-touch.mjs` | `updated_at` de la campagne rafraîchi par ses enfants | 28 |
 | `members.mjs` | rôles et co-MJ, retrait d'un membre, assignation/libération et suppression de fiches, modale « Membres & fiches » | 56 |
 
 > Les seeds du runner utilisent `--force` : ils réinitialisent les campagnes d'exemple (les comptes utilisateurs sont conservés). Ne lancez pas les tests sur une base dont vous voulez préserver les campagnes. Le journal du serveur est écrit dans `var/log/e2e-server.log` ; `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite. Une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`.
 
-`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription sans session, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `auth-account.mjs` couvre l'inscription sans session avec email écrit dans `var/mail/`, le refus `403` avant vérification, la vérification à usage unique avec auto-login, le renvoi sans énumération, le mot de passe oublié, la réinitialisation (jeton à usage unique, révocation de toutes les sessions, ancien mot de passe refusé), la limitation de débit (`429` + `Retry-After`) et les parcours frontend des vues `#/verify-email`, `#/forgot-password` et `#/reset-password`. Le runner purge `cache.app` avant chaque suite, ce qui réinitialise les compteurs de limitation de débit. Les anciennes suites historiques (rendu D&D 5e, rôles, invitations) restent hors dépôt dans `/tmp/gm-test` ; elles précèdent l'authentification JWT et ne font pas partie de la couverture versionnée. `members.mjs` couvre les droits du propriétaire et des co-MJ, la protection du propriétaire (`422`), l'assignation immédiate et la libération d'une fiche, le retrait d'un membre avec libération de ses fiches et propositions, la suppression d'une fiche libre, puis le parcours complet de la modale « Membres & fiches » (rôle, assignation, retrait, confirmation).
+`flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `cyberpunk.mjs` couvre le rulepack Cyberpunk RED : descripteur exposé par l'API (dix caractéristiques, dix rôles, 23 compétences, types de capacités), validation des `system_data` (caractéristique hors bornes, humanité au-delà du maximum, compétence inconnue), formulaire généré depuis le schéma (sections, bornes, répéteurs, formules de PV et d'humanité recalculées), création complète et persistance, fiche détaillée (caractéristiques, compétences, armes, cyberware, capacité de rôle), ajustement des PV, vues capacités et tableau de bord, jet d10 + caractéristique + compétence, puis parcours PJ (fiche en lecture seule, notes du MJ masquées, PV ajustables). `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription sans session, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `auth-account.mjs` couvre l'inscription sans session avec email écrit dans `var/mail/`, le refus `403` avant vérification, la vérification à usage unique avec auto-login, le renvoi sans énumération, le mot de passe oublié, la réinitialisation (jeton à usage unique, révocation de toutes les sessions, ancien mot de passe refusé), la limitation de débit (`429` + `Retry-After`) et les parcours frontend des vues `#/verify-email`, `#/forgot-password` et `#/reset-password`. Le runner purge `cache.app` avant chaque suite, ce qui réinitialise les compteurs de limitation de débit. Les anciennes suites historiques (rendu D&D 5e, rôles, invitations) restent hors dépôt dans `/tmp/gm-test` ; elles précèdent l'authentification JWT et ne font pas partie de la couverture versionnée. `members.mjs` couvre les droits du propriétaire et des co-MJ, la protection du propriétaire (`422`), l'assignation immédiate et la libération d'une fiche, le retrait d'un membre avec libération de ses fiches et propositions, la suppression d'une fiche libre, puis le parcours complet de la modale « Membres & fiches » (rôle, assignation, retrait, confirmation).
 
 Vérification manuelle minimale :
 
@@ -651,4 +674,4 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns
 
 ## Licence
 
-MIT. Les règles de Donjons & Dragons 5e appartiennent à Wizards of the Coast et celles de Donjons & Chatons à leurs auteurs ; cette application est un outil d'assistance non officiel, sans contenu de règle reproduit au-delà de ce qui est nécessaire au jeu.
+MIT. Les règles de Donjons & Dragons 5e appartiennent à Wizards of the Coast, celles de Donjons & Chatons à leurs auteurs et celles de Cyberpunk RED à R. Talsorian Games ; cette application est un outil d'assistance non officiel, sans contenu de règle reproduit au-delà de ce qui est nécessaire au jeu.

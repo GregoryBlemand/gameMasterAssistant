@@ -16,7 +16,8 @@ Un même compte peut être MJ d'une campagne et PJ d'une autre. L'accès est tou
 Systèmes pris en charge :
 
 - **Donjons & Dragons 5e** (`dnd5e`) : système historique, qui conserve les colonnes dédiées de `Character` ;
-- **Donjons & Chatons** (`cats`) : système 3D6, qualités, cœurs, amitié, talents et miagie, stocké dans `Character::systemData`.
+- **Donjons & Chatons** (`cats`) : système 3D6, qualités, cœurs, amitié, talents et miagie, stocké dans `Character::systemData` ;
+- **Cyberpunk RED** (`cyberpunk`) : rôles, dix caractéristiques, compétences, jets de d10, humanité et cyberware, stocké dans `Character::systemData`.
 
 Le backend a été migré de Node.js/Express vers **Symfony 7.4 LTS + API Platform 4.1**. Le frontend est une application **React 19** construite avec **Vite 8** ; elle consomme l'API HTTP JSON-LD protégée par JWT.
 
@@ -89,6 +90,7 @@ src/GameSystem/
 ├── AbstractGameSystem.php    # implémentations par défaut
 ├── Dnd5eSystem.php           # D&D 5e (colonnes legacy)
 ├── CatsSystem.php            # Donjons & Chatons (system_data)
+├── CyberpunkSystem.php       # Cyberpunk RED (system_data)
 └── GameSystemRegistry.php    # catalogue ordonné, défaut dnd5e
 ```
 
@@ -97,7 +99,7 @@ src/GameSystem/
 | Méthode | Rôle |
 | --- | --- |
 | `getId()` / `getLabel()` / `getShortLabel()` / `getDescription()` / `getIcon()` | identité du système |
-| `getAbilityKinds()` | types d'entrées de la vue agrégée (`feature`/`spell`, `talent`/`spell`) |
+| `getAbilityKinds()` | types d'entrées de la vue agrégée (`feature`/`spell`, `talent`/`spell`, `role_ability`/`cyberware`) |
 | `getCharacterDefaults()` | valeurs par défaut des données système |
 | `getCharacterSchema()` | schéma déclaratif de la fiche |
 | `validateCharacterData(array $data)` | validation métier, retourne une liste de messages |
@@ -112,7 +114,7 @@ Le registre est injecté par autoconfiguration Symfony (`GameSystemInterface`), 
 - valide `Character::systemData` avec le rulepack de la campagne ;
 - refuse le changement de système d'une campagne dès qu'elle contient au moins un personnage.
 
-Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.js`, `dnd5e.js`, `cats.js`) pour adapter la navigation, les libellés et les formulaires sans aller-retour API à chaque rendu. Les métadonnées complètes restent servies par l'API.
+Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.js`, `dnd5e.js`, `cats.js`, `cyberpunk.js`) pour adapter la navigation, les libellés et les formulaires sans aller-retour API à chaque rendu. Les métadonnées complètes restent servies par l'API.
 
 ### 3.2 Authentification et autorisations
 
@@ -175,7 +177,7 @@ Un abonné Doctrine (`CampaignTouchSubscriber`, événement `onFlush`) rafraîch
 
 `owner` est le MJ propriétaire de la campagne. Il reçoit automatiquement une membership `gm` ; il peut modifier et supprimer la campagne et gérer les membres. Un membre promu `gm` (co-MJ) peut modifier la campagne et inviter, mais ne peut ni la supprimer ni gérer les membres.
 
-`system` identifie le rulepack de la campagne (`dnd5e` ou `cats`). Il est validé par le registre et verrouillé dès qu'un personnage existe.
+`system` identifie le rulepack de la campagne (`dnd5e`, `cats` ou `cyberpunk`). Il est validé par le registre et verrouillé dès qu'un personnage existe.
 
 Relations : `owner` (`ManyToOne`), `characters`, `npcs`, `scenes`, `quests`, `notes`, `memberships`, `invitations` en `OneToMany`, avec `cascade: ['remove']` et `orphanRemoval: true`. La suppression d'une campagne supprime donc ses données liées **et** ses adhésions et invitations : SQLite n'applique pas les clés étrangères (`ON DELETE CASCADE` inopérant), la purge est assurée par l'ORM. Sans cette cascade, une adhésion orpheline faisait échouer la sérialisation de `GET /api/me` et de la connexion (`EntityNotFoundException`).
 
@@ -226,16 +228,17 @@ Champs JSON :
 | `currencies` | `currencies` | `{ pp, gp, ep, sp, cp }` |
 | `conditions` | `conditions` | tableau de chaînes |
 | `deathSaves` | `death_saves` | `{ successes, failures }` |
-| `systemData` | `system_data` | objet libre validé par le rulepack (D&C : qualités, cœurs, amitié, talents, sorts, objets, expérience) |
+| `systemData` | `system_data` | objet libre validé par le rulepack (D&C : qualités, cœurs, amitié, talents, sorts, objets, expérience ; Cyberpunk RED : caractéristiques, PV, humanité, armure, eurobucks, rôle, compétences, armes, cyberware) |
 
 Règles métier :
 
 - `getSystem()` retourne le système de la campagne liée, ou `dnd5e` par défaut.
 - Pour `dnd5e`, les colonnes historiques restent la source de vérité ; `system_data` reste vide.
 - Pour `cats`, les données de fiche vivent dans `system_data` ; les colonnes legacy ne sont pas utilisées (seuls `name`, `player_name`, `color`, `notes`, `player_notes` et les textes de personnalité sont partagés).
+- Pour `cyberpunk`, les données de fiche vivent dans `system_data` ; `class` reçoit le rôle et `xp` les points d'amélioration. Les colonnes legacy ne sont pas utilisées pour le reste (seuls `name`, `player_name`, `color`, `notes`, `player_notes` et les textes de personnalité sont partagés).
 - Les données système sont validées à l'écriture par `GameSystemInterface::validateCharacterData()`.
 - Chaque sort ou capacité peut porter `used` (`true` = utilisé). Le joueur propriétaire de la fiche peut passer l'état à `true` (« Utiliser ») ; seul le MJ propriétaire ou un co-MJ peut le repasser à `false` (« Recharger »). Une tentative de rechargement par un PJ renvoie `403`. Pour D&C, l'état vit dans `system_data.spells[].used`.
-- La initiative affichée est calculée à partir du modificateur de Dextérité ; `initiative_bonus` reste un bonus additionnel (0 par défaut dans les données d'exemple). Pour D&C, l'initiative est un d20 sans modificateur de caractéristique.
+- La initiative affichée est calculée à partir du modificateur de Dextérité ; `initiative_bonus` reste un bonus additionnel (0 par défaut dans les données d'exemple). Pour D&C, l'initiative est un d20 sans modificateur de caractéristique. Pour Cyberpunk RED, elle vaut `d10 + REF`.
 - Les modificateurs de caractéristiques et le bonus d'attaque sont calculés côté client.
 - `setMaxHp()` initialise `current_hp` à la nouvelle valeur si les PV courants n'ont pas été explicitement modifiés lors de la création ou de la mise à jour.
 - Le `player` d'une fiche doit être membre de la campagne (`CampaignMembership`) ; le MJ ou un co-MJ peut attribuer ou retirer un joueur, ou assigner immédiatement une fiche.
@@ -324,7 +327,32 @@ Règles du système 3D6 :
 - la difficulté est un nombre de succès requis (1 à 4) ;
 - trois dés identiques déclenchent un **heureux imprévu**, que le jet réussisse ou non.
 
-### 4.9 `User` (table `users`)
+### 4.9 `system_data` Cyberpunk RED
+
+Structure validée par `CyberpunkSystem` :
+
+| Clé | Type | Contrainte |
+| --- | --- | --- |
+| `int`, `ref`, `dex`, `tech`, `cool`, `will`, `luck`, `move`, `body`, `emp` | entier | 1 à 10 |
+| `hp_current` | entier | 0 à `10 + 5 × ceil(body / 2)` |
+| `humanity_current` | entier | 0 à `emp × 10` |
+| `armor` | entier | 0 à 20 (SP) |
+| `eurobucks`, `improvement_points` | entier | ≥ 0 |
+| `role` | chaîne | l'un des 10 rôles du jeu (Solo, Netrunner, Technicien, Medtech, Média, Agent de la loi, Cadre, Fixer, Nomade, Rockerboy) |
+| `role_ability_notes` | chaîne | notes et améliorations de la capacité de rôle |
+| `skills` | liste | `{ name (23 compétences), level (0-10), notes }` |
+| `weapons` | liste | `{ name (obligatoire), damage, range, notes }` |
+| `cyberware` | liste | `{ name (obligatoire), humanity_cost (≥ 0), notes }` |
+
+Règles du système :
+
+- un jet de compétence vaut **d10 + caractéristique + niveau de compétence** comparé à une difficulté (DV) ;
+- un **10** est un critique explosif : chaque d10 supplémentaire obtenu sur 10 est relancé et ajouté ;
+- un **1** est un échec critique : un second d10 est soustrait du résultat ;
+- les points de vie maximaux valent `10 + 5 × ceil(body / 2)` et l'humanité maximale `emp × 10` ; le cyberware réduit l'humanité ;
+- la vue agrégée expose la **capacité de rôle** (`role_ability`, source = rôle) et le **cyberware** (`cyberware`, avec `humanity_cost`).
+
+### 4.10 `User` (table `users`)
 
 | Champ | Type | Sérialisation | Rôle |
 | --- | --- | --- | --- |
@@ -345,7 +373,7 @@ Règles :
 - la connexion est refusée (`403`) tant que `emailVerifiedAt` est nul ; la vérification marque l'adresse et efface le jeton ;
 - les rôles métier ne sont pas stockés sur `User` : ils dépendent de la campagne.
 
-### 4.10 `CampaignMembership` (table `campaign_memberships`)
+### 4.11 `CampaignMembership` (table `campaign_memberships`)
 
 | Champ | Type | Sérialisation | Rôle |
 | --- | --- | --- | --- |
@@ -365,7 +393,7 @@ Contraintes et règles :
 - l'acceptation est idempotente si l'utilisateur est déjà membre ;
 - une membership est supprimée avec la campagne ou le compte.
 
-### 4.11 `CampaignInvitation` (table `campaign_invitations`)
+### 4.12 `CampaignInvitation` (table `campaign_invitations`)
 
 | Champ | Type | Sérialisation | Rôle |
 | --- | --- | --- | --- |
@@ -385,7 +413,7 @@ Règles :
 - l'URL d'invitation est `{APP_URL}/#/invite/{token}` ;
 - l'aperçu public ne révèle que le titre, le système et le nom du MJ, jamais les données de campagne.
 
-### 4.12 `RefreshToken` (table `refresh_tokens`)
+### 4.13 `RefreshToken` (table `refresh_tokens`)
 
 | Champ | Type | Rôle |
 | --- | --- | --- |
@@ -403,7 +431,7 @@ Règles :
 - les jetons expirés ou révoqués depuis plus de 7 jours sont purgés à l'émission d'un nouveau jeton pour l'utilisateur ;
 - `revokeAllForUser` révoque toutes les sessions actives lors d'une réinitialisation de mot de passe.
 
-### 4.13 `PasswordResetToken` (table `password_reset_tokens`)
+### 4.14 `PasswordResetToken` (table `password_reset_tokens`)
 
 | Champ | Type | Rôle |
 | --- | --- | --- |
@@ -578,11 +606,11 @@ Retourne l'utilisateur connecté et ses appartenances :
 
 #### `GET /api/game-systems`
 
-Catalogue des systèmes, le système par défaut (`dnd5e`) en premier. Chaque entrée contient `id`, `label`, `short_label`, `description`, `icon`, `ability_kinds`, `character_defaults`, `character_schema` et, pour D&C, `meta` (qualités, talents, enfances, voies).
+Catalogue des systèmes, le système par défaut (`dnd5e`) en premier. Chaque entrée contient `id`, `label`, `short_label`, `description`, `icon`, `ability_kinds`, `character_defaults`, `character_schema` et, pour D&C et Cyberpunk RED, `meta` (qualités, talents, enfances, voies ; caractéristiques, rôles, compétences).
 
 #### `GET /api/game-systems/{id}`
 
-Détail d'un système (`dnd5e` ou `cats`). Un identifiant inconnu renvoie `404`.
+Détail d'un système (`dnd5e`, `cats` ou `cyberpunk`). Un identifiant inconnu renvoie `404`.
 
 #### `GET /api/health`
 
@@ -634,7 +662,7 @@ Réservé au MJ propriétaire ou à un co-MJ. Export complet :
 
 #### `GET /api/campaigns/{id}/abilities`
 
-Réservé au MJ propriétaire ou à un co-MJ. Renvoie un tableau agrégé des capacités et sorts de tous les personnages de la campagne. Les types dépendent du système (`ability_kinds`) : `feature`/`spell` pour D&D 5e, `talent`/`spell` pour Donjons & Chatons. Chaque entrée contient les informations de la capacité ou du sort, plus `character_id`, `character_name`, `character_color` et `level`. Les capacités et sorts D&D portent `used` ; pour D&C, les entrées de type `talent` portent `source`, et les sorts portent `voie`, `quality`, `difficulty` et `used`.
+Réservé au MJ propriétaire ou à un co-MJ. Renvoie un tableau agrégé des capacités et sorts de tous les personnages de la campagne. Les types dépendent du système (`ability_kinds`) : `feature`/`spell` pour D&D 5e, `talent`/`spell` pour Donjons & Chatons, `role_ability`/`cyberware` pour Cyberpunk RED. Chaque entrée contient les informations de la capacité ou du sort, plus `character_id`, `character_name`, `character_color` et `level`. Les capacités et sorts D&D portent `used` ; pour D&C, les entrées de type `talent` portent `source`, et les sorts portent `voie`, `quality`, `difficulty` et `used`. Pour Cyberpunk RED, les capacités de rôle portent `source` (le rôle) et le cyberware porte `humanity_cost`.
 
 #### `POST /api/scenes/reorder`
 
@@ -731,7 +759,7 @@ Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incr
 
 ### 5.5 Données d'exemple et seed
 
-`app:seed` charge **par défaut les trois campagnes d'exemple**. Il lit `data/seed.json`, `data/seed-cats.json` et `data/seed-cats-box.json`, puis crée :
+`app:seed` charge **par défaut les quatre campagnes d'exemple**. Il lit `data/seed.json`, `data/seed-cats.json`, `data/seed-cats-box.json` et `data/seed-cyberpunk.json`, puis crée :
 
 - une campagne D&D 5e : « Les Ombres de Valmore » (`system: "dnd5e"`) ;
 - 4 personnages : Elara, Thorin, Lyra, Kael ;
@@ -743,17 +771,20 @@ Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incr
 - 3 PNJ, 4 scènes, 3 quêtes et 2 notes ;
 - une campagne Donjons & Chatons : « La Boîte de découverte » (`system: "cats"`), inspirée de la boîte d'initiation officielle ;
 - les 5 prétirés Étincelle, Bobine, Carmélia Bellefleur, Flèche et Fromage, avec leurs qualités, dons, grimoires et objets ;
-- 8 PNJ, 11 scènes, 7 quêtes et 2 notes.
+- 8 PNJ, 11 scènes, 7 quêtes et 2 notes ;
+- une campagne Cyberpunk RED : « Nuit rouge à Night City » (`system: "cyberpunk"`), dans le secteur de Watson ;
+- 3 personnages (Vex « V » Nakamura, Solo ; Iris Chen, Netrunner ; Dante Ortiz, Medtech) avec caractéristiques, PV, humanité, armure, compétences, armes et cyberware ;
+- 3 PNJ, 3 scènes, 2 quêtes et 1 note de session.
 
 Comptes de démonstration :
 
 | Compte | Mot de passe | Rôle |
 | --- | --- | --- |
-| `mj@exemple.test` | `motdepasse` | propriétaire (`gm`) des trois campagnes |
-| `pj@exemple.test` | `motdepasse` | `player` dans les trois campagnes, rattaché à un personnage de chacune |
+| `mj@exemple.test` | `motdepasse` | propriétaire (`gm`) des quatre campagnes |
+| `pj@exemple.test` | `motdepasse` | `player` dans les quatre campagnes, rattaché à un personnage de chacune |
 
-- Les trois campagnes ont `owner = mj@exemple.test` et une membership `gm` correspondante.
-- `pj@exemple.test` reçoit une membership `player` dans chaque campagne et devient `player` d'un personnage de chaque campagne (Elara pour D&D 5e, Moustache de Ronceval pour la campagne D&C libre, Étincelle pour la boîte de découverte).
+- Les quatre campagnes ont `owner = mj@exemple.test` et une membership `gm` correspondante.
+- `pj@exemple.test` reçoit une membership `player` dans chaque campagne et devient `player` d'un personnage de chaque campagne (Elara pour D&D 5e, Moustache de Ronceval pour la campagne D&C libre, Étincelle pour la boîte de découverte, Vex « V » Nakamura pour Cyberpunk RED).
 - Les autres personnages restent sans `player`, pour tester les propositions de fiches et les invitations.
 - Les comptes sont créés uniquement s'ils n'existent pas déjà ; `--force` recharge les campagnes mais ne supprime pas les comptes.
 
@@ -762,11 +793,12 @@ Options :
 - `--dnd` : charge uniquement l'exemple D&D 5e ;
 - `--cats` : charge les deux campagnes Donjons & Chatons ;
 - `--cats-box` : charge uniquement la boîte de découverte Donjons & Chatons ;
+- `--cyberpunk` : charge uniquement la campagne Cyberpunk RED ;
 - `--force` : supprime d'abord toutes les campagnes (et, par cascade, leurs données liées, adhésions et invitations), vide la table de jointure `scenes_npcs`, remet les séquences SQLite à zéro, puis recharge la sélection.
 
-`--dnd`, `--cats` et `--cats-box` sont incompatibles entre elles. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà ; les campagnes absentes de la sélection sont conservées.
+`--dnd`, `--cats`, `--cats-box` et `--cyberpunk` sont incompatibles entre elles. Sans `--force`, chaque campagne est ajoutée uniquement si son titre n'existe pas déjà ; les campagnes absentes de la sélection sont conservées.
 
-Le fichier `seed-cats-box.json` peut définir `assigned_character` pour choisir le prétiré rattaché au compte PJ de démonstration ; à défaut, le seed utilise les noms historiques (`Elara Vent-d'Argent` pour D&D 5e, `Moustache de Ronceval` pour D&C).
+Le fichier `seed-cats-box.json` peut définir `assigned_character` pour choisir le prétiré rattaché au compte PJ de démonstration ; `seed-cyberpunk.json` accepte la même clé. À défaut, le seed utilise les noms historiques (`Elara Vent-d'Argent` pour D&D 5e, `Moustache de Ronceval` pour D&C).
 
 ## 6. Frontend
 
@@ -786,7 +818,7 @@ Routage par hash :
 | `#/dashboard` | Tableau de bord de la campagne | MJ ou co-MJ |
 | `#/characters` | Personnages (MJ) ou mes fiches (PJ) | authentifié |
 | `#/characters/{id}` | Fiche personnage | MJ, co-MJ ou PJ propriétaire/destinataire |
-| `#/abilities` | Capacités et sorts | MJ ou co-MJ |
+| `#/abilities` | Capacités (sorts, talents, cyberware) | MJ ou co-MJ |
 | `#/adventure` | Aventure (trame, PNJ, quêtes, journal) | MJ ou co-MJ |
 | `#/tools` | Outils du MJ | MJ ou co-MJ |
 
@@ -803,7 +835,7 @@ Chaque carte de campagne de MJ porte un badge « MJ propriétaire » ou « Co-MJ
 
 **Assistant de création de campagne (MJ)** : bouton « Nouvelle campagne » sur `#/campaigns`, en deux étapes obligatoires :
 
-1. choix du système de jeu (`dnd5e` ou `cats`) ;
+1. choix du système de jeu (`dnd5e`, `cats` ou `cyberpunk`) ;
 2. détails de la campagne (titre, description, cadre, niveau, statut).
 
 La campagne créée appartient à l'utilisateur (`owner`) et s'ouvre sur son tableau de bord.
@@ -827,7 +859,9 @@ La campagne créée appartient à l'utilisateur (`owner`) et s'ouvre sur son tab
 - fiche en **lecture seule** : aucune section n'est éditable, à l'exception de « Notes du joueur » (`player_notes`), sans pouvoir changer la campagne, réassigner la fiche, modifier les notes du MJ ou la supprimer ;
 - bouton « Utiliser » sur ses sorts et capacités (l'état « utilisé » est persisté) ; le bouton « Recharger » reste affiché une fois l'élément utilisé, mais il est désactivé et son clic ne déclenche aucune action ; seul le MJ peut recharger.
 
-**Édition d'une fiche (MJ)** : la fiche existante s'édite **section par section, directement dans la page**. Chaque panneau éditable (Identité, Caractéristiques, Combat & vitalité, Jets de sauvegarde, Compétences, Attaques, Capacités & traits, Sorts, Équipement et Personnalité pour D&D 5e ; Identité, Qualités, Cœurs & amitié, Talents, Sorts de miagie, Objets importants et Personnalité pour D&C) expose un bouton crayon qui bascule uniquement ce panneau en mode édition, avec les boutons « Annuler » et « Enregistrer ». Une seule section peut être éditée à la fois ; l'enregistrement envoie uniquement les champs de cette section via `PATCH /api/characters/{id}` et rafraîchit le bandeau. Les cartes de la liste des personnages (MJ) exposent un crayon qui ouvre la fiche directement sur l'identité en édition. Le formulaire complet (popin) n'est plus utilisé que pour **créer** un personnage. Pour un PJ, aucun crayon ni éditeur de section n'est rendu : la fiche est en lecture seule, seules les actions de jeu (Utiliser, PV, cœurs et amitié) restent disponibles.
+**Édition d'une fiche (MJ)** : la fiche existante s'édite **section par section, directement dans la page**. Chaque panneau éditable (Identité, Caractéristiques, Combat & vitalité, Jets de sauvegarde, Compétences, Attaques, Capacités & traits, Sorts, Équipement et Personnalité pour D&D 5e ; Identité, Qualités, Cœurs & amitié, Talents, Sorts de miagie, Objets importants et Personnalité pour D&C) expose un bouton crayon qui bascule uniquement ce panneau en mode édition, avec les boutons « Annuler » et « Enregistrer ». Une seule section peut être éditée à la fois ; l'enregistrement envoie uniquement les champs de cette section via `PATCH /api/characters/{id}` et rafraîchit le bandeau. Les cartes de la liste des personnages (MJ) exposent un crayon qui ouvre la fiche directement sur l'identité en édition. Le formulaire complet (popin) n'est plus utilisé que pour **créer** un personnage. Pour un PJ, aucun crayon ni éditeur de section n'est rendu : la fiche est en lecture seule, seules les actions de jeu (Utiliser, PV, cœurs, amitié, humanité) restent disponibles.
+
+**Édition Cyberpunk RED** : la fiche ne s'édite pas par section. Le MJ ou co-MJ ouvre la **modale complète** `CyberpunkCharacterForm`, pilotée par `character_schema`, qui regroupe Identité, État, Caractéristiques, Compétences, Combat et Cyberware. Le PJ consulte la fiche en lecture seule (notes du MJ masquées) et peut ajuster directement ses PV et son humanité.
 
 **Notes du MJ** : le MJ peut modifier ses notes directement depuis la fiche, sans ouvrir le formulaire complet. La section reste affichée même lorsque les notes sont vides, avec un bouton crayon pour les créer. L'édition se fait dans un champ multiligne avec les boutons « Annuler » et « Enregistrer » (raccourcis : `Échap` pour annuler, `Ctrl/⌘ + Entrée` pour enregistrer). Les notes restent invisibles et non modifiables pour les joueurs.
 
@@ -837,10 +871,10 @@ La navigation masque les entrées MJ (tableau de bord, aventure, outils) pour un
 
 Le rendu dépend du système de la campagne :
 
-- la barre latérale et les titres changent (Personnages/Chatons, Capacités & sorts/Talents & miagie) ;
-- `#/characters` rend `CharactersView` (D&D 5e) ou `CatsCharactersView` (D&C) côté MJ, et les vues PJ correspondantes côté joueur ;
-- le tableau de bord affiche les PV ou les cœurs et l'amitié selon le système ;
-- les outils proposent le lanceur de dés D&D et/ou le jet de qualité 3D6.
+- la barre latérale et les titres changent (Personnages/Chatons/Équipe, Capacités & sorts/Talents & miagie/Capacités & cyberware) ;
+- `#/characters` rend `CharactersView` (D&D 5e), `CatsCharactersView` (D&C) ou `CyberpunkCharactersView` (Cyberpunk RED) côté MJ, et les vues PJ correspondantes côté joueur ;
+- le tableau de bord affiche les PV, ou les cœurs et l'amitié, ou les PV / humanité / armure selon le système ;
+- les outils proposent le lanceur de dés D&D, le jet de qualité 3D6 et/ou le jet de compétence Cyberpunk (d10) avec initiative adaptée.
 
 ### 6.2 État, session et persistance locale
 
@@ -864,7 +898,8 @@ Le rendu dépend du système de la campagne :
 - `frontend/src/views/` : `DashboardView`, `CharactersView`, `AbilitiesView`, `AdventureView`, `ToolsView`, formulaires de création et éditeurs de sections (`CharacterSectionEditors.jsx`).
 - `frontend/src/views/player/` : espace PJ (liste de fiches, fiche, création, propositions).
 - `frontend/src/views/cats/` : `CatsCharactersView` (liste + fiche complète), `CatsCharacterForm` (création D&C pilotée par `character_schema`) et `CatsSectionEditors.jsx` (éditeurs de sections), avec variantes MJ/PJ.
-- `frontend/src/systems/` : registre local (`index.js`), `dnd5e.js`, `cats.js` (qualités, talents, voies, enfances, `character_defaults`/`character_schema` et helpers de calcul des maximums).
+- `frontend/src/views/cyberpunk/` : `CyberpunkCharactersView` (liste + fiche complète), `CyberpunkCharacterForm` (création et édition pilotées par `character_schema`).
+- `frontend/src/systems/` : registre local (`index.js`), `dnd5e.js`, `cats.js` (qualités, talents, voies, enfances, `character_defaults`/`character_schema` et helpers de calcul des maximums) et `cyberpunk.js` (caractéristiques, rôles, compétences, schéma, valeurs par défaut et helpers).
 - `frontend/src/components/` : modale, toasts, confirmation, formulaire de campagne, assistant système, modale d'invitation QR, modale « Membres & fiches » (`MembersModal.jsx`), barre de PV, état vide, `CharacterSchemaFields.jsx` (rendu générique des champs du schéma).
 - `frontend/src/lib/api.js` : client HTTP JSON-LD authentifié.
 - `frontend/src/lib/hash.js` : routage par fragment.
@@ -904,6 +939,8 @@ Identifiants utilisés par les tests et les formulaires :
 - notes du MJ : `[data-act="edit-notes"]` (ouvrir l'éditeur), `#gm-notes-editor` (champ multiligne), `[data-act="save-notes"]`, `[data-act="cancel-notes"]` ;
 - notes du joueur : `[data-player-notes]` (panneau), `[data-act="edit-player-notes"]` (ouvrir l'éditeur), `#player-notes-editor` (champ multiligne), `[data-act="save-player-notes"]`, `[data-act="cancel-player-notes"]` ;
 - chatons (D&C) : `#cats-character-form`, `#cat-name`, `#cat-childhood`, `#cat-costaud`, `#cat-malin`, `#cat-mignon`, `#cat-heart`, `#cat-friendship`, `[data-talents]`, `[data-rep="spells"]`, `[data-rep="equipment"]`, `#cat-roll`, `#cat-roll-quality`, `#cat-roll-difficulty` ; les identifiants `#cat-*` du formulaire de création sont dérivés du schéma (`cat-{key}`, avec `heart_current` → `#cat-heart` et `friendship_current` → `#cat-friendship`), les sections restent ancrées par `[data-form-section]`, et les collections utilisent `[data-add="{key}"]`/`[data-rep="{key}"]` ;
+- cyberpunk (Cyberpunk RED) : `#cyberpunk-character-form`, `#cp-name`, `#cp-player`, `#cp-role`, `#cp-int` … `#cp-emp`, `#cp-hp_current`, `#cp-humanity_current`, `#cp-armor`, `#cp-eurobucks`, `#cp-improvement_points`, `#cp-role_ability_notes`, `[data-rep="skills"]`, `[data-rep="weapons"]`, `[data-rep="cyberware"]`, `[data-add="{key}"]`, `[data-field="{key}"]` ; les identifiants `#cp-*` sont dérivés du schéma (`cp-{key}` avec le préfixe `cp`) ; la fiche expose `.cp-stat[data-stat="{key}"]`, `.cp-skills`, `[data-weapons]`, `[data-cyberware="{nom}"]` et les boutons `[data-cp-hp-minus]` / `[data-cp-hp-plus]` ;
+- outils Cyberpunk : `#cp-roll-char`, `#cp-roll-skill`, `#cp-roll-stat`, `#cp-roll-skill-level`, `#cp-roll-dv`, `#cp-roll`, `#cp-roll-result` ;
 - aventure : `[data-tab]`, `[data-act="new-scene"]`, `[data-act="new-npc"]`, `[data-act="new-quest"]`, `[data-act="new-note"]`, `[data-scene-*]`, `[data-npc-*]`, `[data-quest-*]`, `[data-note-*]` ;
 - assignation PNJ ↔ scène : `#s-npcs` (sélecteur de PNJ du formulaire de scène), `[data-npc-option]` (case à cocher par PNJ, `value` = id), `[data-scene-npcs]` (pastille listant les PNJ assignés sur une carte de scène) ;
 - attributs de combat PNJ : `#n-max-hp`, `#n-current-hp`, `#n-resistances`, `#n-immunities`, `[data-add="abilities"]` (ajouter une capacité), `[data-rep="abilities"]` (conteneur du répéteur), `[data-ability-name]`, `[data-ability-description]`, `[data-remove]` (retirer une ligne) ; sur les cartes : `[data-npc-hp]` (PV courants / max et barre), `[data-npc-resistances]`, `[data-npc-immunities]`, `[data-npc-abilities]` ;
@@ -963,13 +1000,14 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les huit suites suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (325 assertions au total) :
+Les neuf suites suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (407 assertions au total) :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
 | `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) | 38 |
 | `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne | 41 |
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` | 46 |
+| `cyberpunk.mjs` | rulepack Cyberpunk RED : descripteur et métadonnées, validation des `system_data`, formulaire généré (sections, bornes, répéteurs, formules de PV et d'humanité), création et persistance, fiche détaillée, capacités et cyberware, jet d10 + caractéristique + compétence, tableau de bord, outils et espace PJ | 82 |
 | `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants | 28 |
 | `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide | 30 |
 | `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 57 |
@@ -982,14 +1020,14 @@ Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19, `n
 
 ```bash
 npm install              # jsdom (une fois)
-npm run test:e2e:build   # construit le frontend puis lance les 8 suites
+npm run test:e2e:build   # construit le frontend puis lance les 9 suites
 npm test                 # bundle déjà construit
 node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 ```
 
 Le runner affiche le détail de chaque assertion, le journal du serveur dans `var/log/e2e-server.log` et un code de sortie non nul en cas d'échec. `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite ; une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`.
 
-Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`) : `app:seed --force` pour `campaign-touch`, `initiative`, `cats-schema` et `members`, `app:seed --dnd --force` pour `auth-refresh`, `npc-stats` et `flows-auth`, aucune réinitialisation pour `auth-account` (qui purge seulement le cache et `var/mail`).
+Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`) : `app:seed --force` pour `campaign-touch`, `initiative`, `cats-schema` et `members`, `app:seed --cyberpunk --force` pour `cyberpunk`, `app:seed --dnd --force` pour `auth-refresh`, `npc-stats` et `flows-auth`, aucune réinitialisation pour `auth-account` (qui purge seulement le cache et `var/mail`).
 
 ### 8.3 Critères d'acceptation
 
@@ -1045,6 +1083,15 @@ Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`
 81. Le retrait d'un membre libère ses fiches (`player = null`) et annule les propositions qui lui étaient destinées (`proposed_to = null`) sans supprimer les fiches ; le membre perd l'accès à la campagne.
 82. Depuis la modale « Membres & fiches », le propriétaire change un rôle, retire un membre, assigne ou libère une fiche, et supprime une fiche libre après confirmation ; un co-MJ voit la liste sans les contrôles de gestion des membres ; aucune erreur JavaScript n'est émise.
 
+**Cyberpunk RED**
+
+83. `GET /api/game-systems/cyberpunk` expose le libellé « Cyberpunk RED », les types `role_ability`/`cyberware`, dix caractéristiques, dix rôles, 23 compétences et un `character_schema` d'au moins 20 champs.
+84. Les `system_data` Cyberpunk sont validés : caractéristique hors de 1–10, humanité supérieure à `EMP × 10`, PV supérieurs à `10 + 5 × ceil(BODY / 2)`, rôle inconnu ou compétence inconnue renvoient `422`.
+85. Le formulaire de création et d'édition est généré depuis `character_schema` (sections Identité, État, Caractéristiques, Compétences, Combat, Cyberware) ; les maximums de PV et d'humanité sont recalculés à la saisie et les collections (`skills`, `weapons`, `cyberware`) sont persistées.
+86. La fiche affiche les dix caractéristiques, les compétences avec leur total, les armes, le cyberware et son coût d'humanité, ainsi que la capacité de rôle ; le MJ/co-MJ peut ajuster les PV et l'humanité, et la vue « Capacités & cyberware » agrège les capacités de rôle et le cyberware.
+87. L'outil de jet calcule `d10 + caractéristique + compétence` contre un DV, gère le critique explosif sur 10 et l'échec critique sur 1 ; l'initiative Cyberpunk vaut `d10 + REF` et le tableau de bord affiche PV, humanité et armure.
+88. Le seed `--cyberpunk` crée la campagne « Nuit rouge à Night City », trois PJ, trois PNJ, trois scènes, deux quêtes et une note, et rattache Vex « V » Nakamura à `pj@exemple.test` ; le PJ consulte sa fiche en lecture seule, sans notes du MJ, et peut ajuster ses PV et son humanité.
+
 **Espace PJ**
 
 17. Un PJ peut créer plusieurs fiches dans une campagne (personnage, familier, compagnon).
@@ -1073,7 +1120,7 @@ Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`
 31. Toutes les routes API sont protégées sauf `health`, `register`, `login` et l'aperçu d'invitation.
 32. Les secrets de PNJ et les notes MJ ne sont jamais sérialisés pour un PJ.
 33. Les tokens d'invitation sont aléatoires, non devinables, expirants et révocables.
-34. Les campagnes d'exemple (D&D 5e, Donjons & Chatons et boîte de découverte D&C) et leurs données sont chargées par `app:seed`.
+34. Les campagnes d'exemple (D&D 5e, Donjons & Chatons, boîte de découverte D&C et Cyberpunk RED) et leurs données sont chargées par `app:seed`.
 35. Le tableau de bord affiche les compteurs et la scène en cours.
 36. Les CRUD personnages, PNJ, scènes, quêtes et notes fonctionnent via l'API JSON-LD.
 37. Les collections restent filtrées par `campaignId`, en plus du périmètre utilisateur.
@@ -1098,7 +1145,7 @@ Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`
 50. `max_hp` ou `current_hp` négatif renvoie `422` sur le champ concerné ; `current_hp > max_hp` renvoie un `422` unique sur `current_hp`.
 51. Les capacités (`abilities`, nom + description), résistances et immunités sont persistées, rechargées à l'édition et nettoyées (libellés vides ou espaces superflus écartés).
 52. La carte d'un PNJ affiche ses PV (`[data-npc-hp]`, barre proportionnelle et code couleur), ses badges de résistances (`[data-npc-resistances]`) et d'immunités (`[data-npc-immunities]`), ainsi que ses capacités (`[data-npc-abilities]`). Aucun bloc PV n'apparaît si `max_hp` est absent ; des PV courants `null` s'affichent au maximum.
-53. Le seed enrichit les PNJ d'exemple des trois campagnes, en conservant des PNJ sans PV pour illustrer l'optionnalité.
+53. Le seed enrichit les PNJ d'exemple des campagnes, en conservant des PNJ sans PV pour illustrer l'optionnalité.
 
 **PNJ dans l'initiative**
 
@@ -1163,6 +1210,7 @@ docker compose exec app php bin/console app:seed --force
 docker compose exec app php bin/console app:seed --dnd --force
 docker compose exec app php bin/console app:seed --cats
 docker compose exec app php bin/console app:seed --cats-box
+docker compose exec app php bin/console app:seed --cyberpunk
 docker compose run --rm app composer install
 docker compose run --rm frontend sh -c "npm install && npm run build"
 docker compose down
@@ -1192,18 +1240,19 @@ cd frontend && npm install && npm run build
 
 # Base
 php bin/console doctrine:migrations:migrate --no-interaction
-php bin/console app:seed            # D&D 5e + Donjons & Chatons (dont la boîte) + comptes de démo
+php bin/console app:seed            # D&D 5e + Donjons & Chatons (dont la boîte) + Cyberpunk RED + comptes de démo
 php bin/console app:seed --dnd      # D&D 5e seul
 php bin/console app:seed --cats     # les deux campagnes Donjons & Chatons
 php bin/console app:seed --cats-box # boîte de découverte seule
-php bin/console app:seed --force    # recharge les trois campagnes
+php bin/console app:seed --cyberpunk # campagne Cyberpunk RED seule
+php bin/console app:seed --force    # recharge les quatre campagnes
 
 # Cache
 php bin/console cache:clear
 
 # Tests end-to-end (Node ≥ 20, jsdom à la racine, bundle construit)
 npm install
-npm run test:e2e:build   # reconstruit le frontend puis exécute les 8 suites
+npm run test:e2e:build   # reconstruit le frontend puis exécute les 9 suites
 npm test                 # bundle déjà construit
 node tests/e2e/run.mjs --only=auth
 ```
@@ -1235,7 +1284,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns   #
 
 ## 10. Évolutions possibles
 
-- Ajout d'autres rulepacks (ex. Powered by the Apocalypse, Blades in the Dark) via `GameSystemInterface`.
 - Export/import de campagne au format JSON depuis l'interface.
 - Pagination ou recherche serveur si le volume de données augmente.
 - Application mobile ou client tiers s'appuyant sur l'API JWT.
