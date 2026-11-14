@@ -5,12 +5,27 @@ import { initials } from '../lib/utils.js';
 import { useToast } from '../components/ToastProvider.jsx';
 import { CharacterForm } from './CharacterForm.jsx';
 import { CatsCharacterForm } from './cats/CatsCharacterForm.jsx';
+import { CyberpunkCharacterForm } from './cyberpunk/CyberpunkCharacterForm.jsx';
+import { catsData, catsHeartMax } from '../systems/cats.js';
+import { cyberpunkData, cyberpunkHpMax } from '../systems/cyberpunk.js';
 
-function CharacterCard({ character, isCats, onOpen }) {
+function CharacterCard({ character, isCats, isCyberpunk, onOpen }) {
+  const cyberpunk = cyberpunkData(character);
   const hpCurrent = isCats
     ? character.system_data?.heart_current ?? character.current_hp
-    : character.current_hp;
-  const hpMax = isCats ? character.system_data?.heart_max ?? character.max_hp : character.max_hp;
+    : isCyberpunk
+      ? cyberpunk.hp_current
+      : character.current_hp;
+  const hpMax = isCats
+    ? catsHeartMax(catsData(character))
+    : isCyberpunk
+      ? cyberpunkHpMax(cyberpunk)
+      : character.max_hp;
+  const subtitle = isCats
+    ? character.system_data?.childhood || 'Chaton'
+    : isCyberpunk
+      ? [cyberpunk.role, character.player_name].filter(Boolean).join(' · ') || 'Edgerunner'
+      : `${character.race || '—'} · ${character.class || '—'} ${character.level}`;
   return (
     <article
       className="char-card"
@@ -28,15 +43,14 @@ function CharacterCard({ character, isCats, onOpen }) {
         </div>
         <div>
           <h3>{character.name}</h3>
-          <p>
-            {isCats
-              ? character.system_data?.childhood || 'Chaton'
-              : `${character.race || '—'} · ${character.class || '—'} ${character.level}`}
-          </p>
+          <p>{subtitle}</p>
         </div>
       </div>
       <div className="char-badges">
-        <span className="pill gold">{isCats ? '❤ ' : 'Niv. '}{isCats ? hpCurrent : character.level}</span>
+        <span className="pill gold">
+          {isCats ? '❤ ' : isCyberpunk ? '🌆 ' : 'Niv. '}
+          {isCats ? hpCurrent : isCyberpunk ? cyberpunk.role : character.level}
+        </span>
         {character.player_name ? <span className="pill purple">{character.player_name}</span> : null}
       </div>
       <div className="char-card-foot">
@@ -53,6 +67,7 @@ export function PlayerSpace() {
   const { api, campaignId, campaign, navigate, refreshKey, setHeader, user, refreshChrome, system } = useApp();
   const toast = useToast();
   const isCats = system?.id === 'cats';
+  const isCyberpunk = system?.id === 'cyberpunk';
   const [characters, setCharacters] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -166,7 +181,10 @@ export function PlayerSpace() {
                     <span className="small muted">
                       {isCats
                         ? character.system_data?.childhood || 'Chaton'
-                        : `${character.race || '—'} · ${character.class || '—'} ${character.level}`}
+                        : isCyberpunk
+                          ? [cyberpunkData(character).role, character.player_name].filter(Boolean).join(' · ') ||
+                            'Edgerunner'
+                          : `${character.race || '—'} · ${character.class || '—'} ${character.level}`}
                     </span>
                   </div>
                   <div className="row gap-sm wrap">
@@ -208,6 +226,7 @@ export function PlayerSpace() {
                 key={character.id}
                 character={character}
                 isCats={isCats}
+                isCyberpunk={isCyberpunk}
                 onOpen={() => navigate(`characters/${character.id}`)}
               />
             ))}
@@ -219,8 +238,8 @@ export function PlayerSpace() {
             <div className="empty-icon">♟</div>
             <div className="empty-title">Vous n’avez pas encore de fiche</div>
             <p className="muted">
-              Créez votre personnage{isCats ? ' chaton' : ''} pour cette campagne. Le maître de jeu peut aussi vous
-              proposer une fiche à accepter ci-dessus.
+              Créez votre personnage{isCats ? ' chaton' : isCyberpunk ? ' Cyberpunk RED' : ''} pour cette campagne. Le
+              maître de jeu peut aussi vous proposer une fiche à accepter ci-dessus.
             </p>
             <button className="btn btn-primary" type="button" onClick={() => setFormOpen(true)}>
               Créer ma fiche
@@ -232,6 +251,15 @@ export function PlayerSpace() {
       {formOpen ? (
         isCats ? (
           <CatsCharacterForm
+            character={null}
+            onClose={() => setFormOpen(false)}
+            onSaved={async () => {
+              await refreshChrome();
+              await load();
+            }}
+          />
+        ) : isCyberpunk ? (
+          <CyberpunkCharacterForm
             character={null}
             onClose={() => setFormOpen(false)}
             onSaved={async () => {

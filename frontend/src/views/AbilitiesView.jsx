@@ -12,6 +12,7 @@ export function AbilitiesView() {
   const [kind, setKind] = useState('all');
   const [character, setCharacter] = useState('all');
   const isCats = system?.id === 'cats';
+  const isCyberpunk = system?.id === 'cyberpunk';
   const kinds = system?.ability_kinds || [];
 
   useEffect(() => {
@@ -24,13 +25,13 @@ export function AbilitiesView() {
         setAbilities(list);
         const characters = new Set(list.map((item) => item.character_id));
         setHeader({
-          title: isCats ? 'Talents & miagie' : 'Capacités & sorts',
+          title: isCats ? 'Talents & miagie' : isCyberpunk ? 'Capacités & cyberware' : 'Capacités & sorts',
           subtitle: `${list.length} entrée${list.length > 1 ? 's' : ''} · ${characters.size} ${
             isCats ? 'chaton' : 'personnage'
           }${characters.size > 1 ? 's' : ''}`,
           actions: (
             <button className="btn btn-ghost" data-act="characters" type="button" onClick={() => navigate('characters')}>
-              ♟ {isCats ? 'Voir les chatons' : 'Voir les fiches'}
+              ♟ {isCats ? 'Voir les chatons' : isCyberpunk ? 'Voir l’équipe' : 'Voir les fiches'}
             </button>
           )
         });
@@ -41,7 +42,7 @@ export function AbilitiesView() {
     return () => {
       cancelled = true;
     };
-  }, [api, campaignId, isCats, navigate, refreshKey, setHeader]);
+  }, [api, campaignId, isCats, isCyberpunk, navigate, refreshKey, setHeader]);
 
   const characters = useMemo(() => {
     const map = new Map();
@@ -67,7 +68,8 @@ export function AbilitiesView() {
         ability.source,
         ability.voie,
         ability.quality,
-        ability.difficulty
+        ability.difficulty,
+        ability.humanity_cost
       ]
         .filter(Boolean)
         .join(' ')
@@ -105,7 +107,11 @@ export function AbilitiesView() {
           id="ab-search"
           type="search"
           placeholder={
-            isCats ? 'Rechercher un talent, un sort de miagie…' : 'Rechercher une capacité, un sort, une description…'
+            isCats
+              ? 'Rechercher un talent, un sort de miagie…'
+              : isCyberpunk
+                ? 'Rechercher une capacité, un implant, un rôle…'
+                : 'Rechercher une capacité, un sort, une description…'
           }
           value={search}
           onInput={(event) => setSearch(event.target.value)}
@@ -129,7 +135,7 @@ export function AbilitiesView() {
           value={character}
           onChange={(event) => setCharacter(event.target.value)}
         >
-          <option value="all">{isCats ? 'Toute la bande' : 'Tout le groupe'}</option>
+          <option value="all">{isCats ? 'Toute la bande' : isCyberpunk ? 'Toute l’équipe' : 'Tout le groupe'}</option>
           {[...characters.entries()].map(([id, item]) => (
             <option key={id} value={id}>
               {item.name}
@@ -154,6 +160,7 @@ export function AbilitiesView() {
               key={`${ability.character_id}-${ability.kind}-${ability.name}-${index}`}
               ability={ability}
               isCats={isCats}
+              isCyberpunk={isCyberpunk}
               onOpenCharacter={() => navigate(`characters/${ability.character_id}`)}
             />
           ))
@@ -163,7 +170,8 @@ export function AbilitiesView() {
               <div className="empty-icon">✦</div>
               <div className="empty-title">Aucune entrée trouvée</div>
               <p className="muted">
-                Modifiez vos filtres ou ajoutez des {isCats ? 'talents et sorts' : 'capacités'} aux fiches.
+                Modifiez vos filtres ou ajoutez des{' '}
+                {isCats ? 'talents et sorts' : isCyberpunk ? 'capacités de rôle et cyberware' : 'capacités'} aux fiches.
               </p>
             </div>
           </div>
@@ -173,11 +181,22 @@ export function AbilitiesView() {
   );
 }
 
-function AbilityCard({ ability, isCats, onOpenCharacter }) {
+function AbilityCard({ ability, isCats, isCyberpunk, onOpenCharacter }) {
   const isSpell = ability.kind === 'spell';
   const tags = [];
 
-  if (isCats) {
+  if (isCyberpunk) {
+    if (ability.kind === 'cyberware') {
+      tags.push(
+        <span className="pill red" key="humanity">
+          −{Number(ability.humanity_cost || 0)} humanité
+        </span>
+      );
+      tags.push(<span className="pill" key="source">Cyberware</span>);
+    } else {
+      tags.push(<span className="pill gold" key="role">{ability.source || 'Rôle'}</span>);
+    }
+  } else if (isCats) {
     if (isSpell) {
       if (ability.voie) tags.push(<span className="pill" key="voie">{ability.voie}</span>);
       if (ability.quality) {

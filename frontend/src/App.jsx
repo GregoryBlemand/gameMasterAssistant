@@ -36,9 +36,12 @@ const PLAYER_NAV = [{ name: 'characters', icon: '♟' }];
 
 function navLabel(name, system) {
   const isCats = system?.id === 'cats';
+  const isCyberpunk = system?.id === 'cyberpunk';
   if (name === 'dashboard') return 'Tableau de bord';
-  if (name === 'characters') return isCats ? 'Mes chatons' : 'Mes fiches';
-  if (name === 'abilities') return isCats ? 'Talents & miagie' : 'Capacités & sorts';
+  if (name === 'characters') return isCats ? 'Mes chatons' : isCyberpunk ? 'L’équipe' : 'Mes fiches';
+  if (name === 'abilities') {
+    return isCats ? 'Talents & miagie' : isCyberpunk ? 'Capacités & cyberware' : 'Capacités & sorts';
+  }
   if (name === 'adventure') return 'Aventure';
   if (name === 'tools') return 'Outils du MJ';
   return name;
@@ -635,7 +638,9 @@ export function App() {
                     title={
                       system?.id === 'cats'
                         ? `${character.name} — ${character.system_data?.childhood || 'Chaton'}`
-                        : `${character.name} — ${character.class} ${character.level}`
+                        : system?.id === 'cyberpunk'
+                          ? `${character.name} — ${character.system_data?.role || 'Edgerunner'}`
+                          : `${character.name} — ${character.class} ${character.level}`
                     }
                     style={{ background: character.color || '#d9b25e' }}
                     type="button"

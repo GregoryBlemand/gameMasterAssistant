@@ -11,22 +11,69 @@ const FIELD_IDS = {
   friendship_current: 'cat-friendship'
 };
 
-export function schemaFieldId(key) {
-  return FIELD_IDS[key] || `cat-${key}`;
+export function schemaFieldId(key, prefix = 'cat') {
+  return FIELD_IDS[key] || `${prefix}-${key}`;
+}
+
+/**
+ * Évalue une formule arithmétique simple (`10 + 5 * ceil(body / 2)`) avec les
+ * valeurs du formulaire. Les fonctions autorisées sont ceil, floor, round et abs.
+ */
+export function evaluateFormula(formula, values = {}) {
+  const tokens = String(formula).match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[()+\-*/]/g) || [];
+  let index = 0;
+
+  const parseExpression = () => {
+    let value = parseTerm();
+    while (tokens[index] === '+' || tokens[index] === '-') {
+      const operator = tokens[index++];
+      const right = parseTerm();
+      value = operator === '+' ? value + right : value - right;
+    }
+    return value;
+  };
+
+  const parseTerm = () => {
+    let value = parseFactor();
+    while (tokens[index] === '*' || tokens[index] === '/') {
+      const operator = tokens[index++];
+      const right = parseFactor();
+      if (operator === '*') value *= right;
+      else value = right === 0 ? 0 : value / right;
+    }
+    return value;
+  };
+
+  const parseFactor = () => {
+    const token = tokens[index++];
+    if (token === undefined) return 0;
+    if (token === '(') {
+      const value = parseExpression();
+      if (tokens[index] === ')') index += 1;
+      return value;
+    }
+    if (token === '-') return -parseFactor();
+    if (token === '+') return parseFactor();
+    if (/^\d/.test(token)) return Number(token);
+    if (['ceil', 'floor', 'round', 'abs'].includes(token) && tokens[index] === '(') {
+      index += 1;
+      const value = parseExpression();
+      if (tokens[index] === ')') index += 1;
+      return Math[token](value);
+    }
+    const value = Number(values?.[token] ?? 0);
+    return Number.isFinite(value) ? value : 0;
+  };
+
+  const result = parseExpression();
+  return Number.isFinite(result) ? result : 0;
 }
 
 export function resolveMax(field, values = {}) {
   if (Number.isFinite(field?.max)) return field.max;
   if (!field?.max_formula) return null;
 
-  return String(field.max_formula)
-    .split('+')
-    .map((token) => token.trim())
-    .filter(Boolean)
-    .reduce((total, token) => {
-      const value = /^-?\d+$/.test(token) ? Number(token) : Number(values?.[token] ?? 0);
-      return total + (Number.isFinite(value) ? value : 0);
-    }, 0);
+  return evaluateFormula(field.max_formula, values);
 }
 
 export function groupSchemaFields(schema) {

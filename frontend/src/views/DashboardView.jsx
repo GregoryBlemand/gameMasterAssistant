@@ -4,6 +4,7 @@ import { formatDate, initials } from '../lib/utils.js';
 import { CAMPAIGN_STATUS, QUEST_STATUS, SCENE_STATUS } from '../lib/labels.js';
 import { HpBar } from '../components/HpBar.jsx';
 import { catsData, catsFriendshipMax, catsHeartMax } from '../systems/cats.js';
+import { cyberpunkData, cyberpunkHpMax, cyberpunkHumanityMax } from '../systems/cyberpunk.js';
 
 function Pill({ map, status }) {
   const value = map[status];
@@ -14,6 +15,7 @@ function Pill({ map, status }) {
 export function DashboardView() {
   const { api, campaignId, navigate, refreshKey, setHeader, campaign: currentCampaign, system } = useApp();
   const isCats = system?.id === 'cats';
+  const isCyberpunk = system?.id === 'cyberpunk';
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
 
@@ -34,7 +36,7 @@ export function DashboardView() {
           actions: (
             <>
               <button className="btn btn-ghost" type="button" onClick={() => navigate('characters')}>
-                ♟ {isCats ? 'Chatons' : 'Personnages'}
+                ♟ {isCats ? 'Chatons' : isCyberpunk ? 'L’équipe' : 'Personnages'}
               </button>
               <button className="btn btn-primary" type="button" onClick={() => navigate('adventure')}>
                 Ouvrir la trame
@@ -50,8 +52,7 @@ export function DashboardView() {
     return () => {
       cancelled = true;
     };
-  }, [api, campaignId, currentCampaign?.title, isCats, navigate, refreshKey, setHeader]);
-
+  }, [api, campaignId, currentCampaign?.title, isCats, isCyberpunk, navigate, refreshKey, setHeader]);
   if (error) {
     return (
       <div className="panel">
@@ -102,7 +103,7 @@ export function DashboardView() {
       <section className="kpi-grid">
         <div className="kpi">
           <div className="kpi-value">{counts.characters}</div>
-          <div className="kpi-label">{isCats ? 'Chatons' : 'Personnages'}</div>
+          <div className="kpi-label">{isCats ? 'Chatons' : isCyberpunk ? 'Équipe' : 'Personnages'}</div>
         </div>
         <div className="kpi">
           <div className="kpi-value">{counts.npcs}</div>
@@ -208,6 +209,48 @@ export function DashboardView() {
                               </span>
                             </div>
                             <HpBar current={sheet.friendship_current} max={friendshipMax} />
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    if (isCyberpunk) {
+                      const sheet = cyberpunkData(character);
+                      const hpMax = cyberpunkHpMax(sheet);
+                      const humanityMax = cyberpunkHumanityMax(sheet);
+                      return (
+                        <div
+                          key={character.id}
+                          className="party-chip cp-party-chip"
+                          data-char={character.id}
+                          onClick={() => navigate(`characters/${character.id}`)}
+                        >
+                          <div className="avatar" style={{ background: character.color || '#e05a5a' }}>
+                            {initials(character.name)}
+                          </div>
+                          <div className="who">
+                            <strong>{character.name}</strong>
+                            <span>
+                              {[sheet.role, `SP ${sheet.armor ?? 0}`, character.player_name]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          </div>
+                          <div className="hp-mini cats-party-points">
+                            <div className="hp-mini-top">
+                              <span>❤</span>
+                              <span>
+                                {sheet.hp_current}/{hpMax}
+                              </span>
+                            </div>
+                            <HpBar current={sheet.hp_current} max={hpMax} />
+                            <div className="hp-mini-top">
+                              <span>🧠</span>
+                              <span>
+                                {sheet.humanity_current}/{humanityMax}
+                              </span>
+                            </div>
+                            <HpBar current={sheet.humanity_current} max={humanityMax} />
                           </div>
                         </div>
                       );

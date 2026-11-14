@@ -1560,15 +1560,60 @@ details > summary::-webkit-details-marker { color: var(--gold); }
 .ability-box.cats-quality-box .name { color: var(--gold); }
 .ability-box.cats-quality-box .mod { font-size: 10px; letter-spacing: 0.04em; }
 
+/* ------------------------------------------------------------ Cyberpunk RED */
+
+.cp-stat-mini {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.cp-stat-mini-box {
+  padding: 5px 2px;
+  text-align: center;
+  border-radius: 7px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.02);
+}
+.cp-stat-mini-box b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.1;
+  color: #e88a7a;
+}
+.cp-stat-mini-box span {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.cp-card .char-badges { margin-bottom: 8px; }
+.cp-cyberware-list { display: flex; flex-direction: column; gap: 8px; }
+.cp-skills td b { color: var(--gold-strong); font-weight: 700; }
+.cp-roll-controls { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cats-die.crit {
+  color: #241a10;
+  background: linear-gradient(180deg, #f0cd7d, #d9b25e);
+  border-color: #d9b25e;
+  box-shadow: 0 0 0 3px rgba(217, 178, 94, 0.18);
+}
+.cats-die.fail {
+  color: #2a1210;
+  background: linear-gradient(180deg, #e58c7a, #b5452f);
+  border-color: #b5452f;
+  box-shadow: 0 0 0 3px rgba(181, 69, 47, 0.18);
+}
+
 @media (max-width: 860px) {
   .cats-roll-controls { grid-template-columns: 1fr 1fr; }
   .cats-point-row { grid-template-columns: 1fr; }
+  .cp-roll-controls { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-width: 520px) {
   .cats-roll-controls { grid-template-columns: 1fr; }
   .cats-points-mini { grid-template-columns: 1fr; }
   .cats-party-points { width: 96px; }
+  .cp-roll-controls { grid-template-columns: 1fr; }
 }
 
 /* ------------------------------------------------ Authentification / comptes */

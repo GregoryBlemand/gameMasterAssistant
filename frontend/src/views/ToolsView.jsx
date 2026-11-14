@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/app-context.js';
 import { abilityMod, fmtMod } from '../lib/utils.js';
 import { CATS_QUALITIES, catsData } from '../systems/cats.js';
+import {
+  CYBERPUNK_SKILLS,
+  CYBERPUNK_STATS,
+  cyberpunkData,
+  cyberpunkSkillLevel,
+  cyberpunkSkillStat
+} from '../systems/cyberpunk.js';
+
+const cpStatShort = (key) => CYBERPUNK_STATS.find((stat) => stat.key === key)?.short || String(key).toUpperCase();
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
@@ -30,6 +39,7 @@ function loadInitiative(campaignId) {
 export function ToolsView() {
   const { api, campaignId, refreshKey, setHeader, toast, system } = useApp();
   const isCats = system?.id === 'cats';
+  const isCyberpunk = system?.id === 'cyberpunk';
   const [characters, setCharacters] = useState([]);
   const [npcs, setNpcs] = useState([]);
   const [npcSelection, setNpcSelection] = useState('');
@@ -42,6 +52,12 @@ export function ToolsView() {
   const [catModifier, setCatModifier] = useState('normal');
   const [catDifficulty, setCatDifficulty] = useState(1);
   const [catResult, setCatResult] = useState(null);
+  const [cpChar, setCpChar] = useState('');
+  const [cpSkill, setCpSkill] = useState('Perception');
+  const [cpFreeStat, setCpFreeStat] = useState(5);
+  const [cpFreeSkill, setCpFreeSkill] = useState(0);
+  const [cpDifficulty, setCpDifficulty] = useState(13);
+  const [cpResult, setCpResult] = useState(null);
 
   const countRef = useRef(null);
   const modRef = useRef(null);
@@ -52,10 +68,14 @@ export function ToolsView() {
   useEffect(() => {
     setHeader({
       title: 'Outils du MJ',
-      subtitle: isCats ? 'Jets de qualité 3D6 et suivi d’initiative' : 'Lancer de dés et suivi d’initiative',
+      subtitle: isCats
+        ? 'Jets de qualité 3D6 et suivi d’initiative'
+        : isCyberpunk
+          ? 'Jets d10 + caractéristique + compétence et suivi d’initiative'
+          : 'Lancer de dés et suivi d’initiative',
       actions: null
     });
-  }, [isCats, setHeader]);
+  }, [isCats, isCyberpunk, setHeader]);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,6 +153,57 @@ export function ToolsView() {
     });
   };
 
+  /* ------------------------------------------------ Jets Cyberpunk RED */
+
+  const selectedCp = characters.find((character) => String(character.id) === String(cpChar));
+  const cpSheet = selectedCp ? cyberpunkData(selectedCp) : null;
+  const cpStatKey = cyberpunkSkillStat(cpSkill);
+  const cpStatValue = cpSheet
+    ? Math.max(0, Number(cpSheet[cpStatKey]) || 0)
+    : Math.max(0, Number(cpFreeStat) || 0);
+  const cpSkillValue = cpSheet
+    ? cyberpunkSkillLevel(cpSheet, cpSkill)
+    : Math.max(0, Number(cpFreeSkill) || 0);
+
+  const rollCyberpunk = () => {
+    const rolls = [1 + Math.floor(Math.random() * 10)];
+    let die = rolls[0];
+    let fumble = die === 1;
+    let exploding = die === 10;
+
+    if (fumble) {
+      // Échec critique : le second d10 est soustrait au résultat.
+      const penalty = 1 + Math.floor(Math.random() * 10);
+      rolls.push(penalty);
+      die -= penalty;
+    } else {
+      // Critique : chaque 10 fait relancer un d10 et s'ajoute au total.
+      while (exploding) {
+        const extra = 1 + Math.floor(Math.random() * 10);
+        rolls.push(extra);
+        die += extra;
+        exploding = extra === 10;
+      }
+    }
+
+    const total = die + cpStatValue + cpSkillValue;
+    const dv = Math.max(1, Number(cpDifficulty) || 13);
+    setCpResult({
+      rolls,
+      die,
+      fumble,
+      exploding: rolls.length > 1 && !fumble,
+      stat: cpStatKey,
+      statValue: cpStatValue,
+      skillValue: cpSkillValue,
+      skill: cpSkill,
+      total,
+      dv,
+      success: !fumble && total >= dv,
+      name: selectedCp?.name || 'Valeur libre'
+    });
+  };
+
   /* ------------------------------------------------------ Initiative */
 
   const addCombatant = (name, value, hp) => {
@@ -173,9 +244,20 @@ export function ToolsView() {
     const next = { ...initiative, combatants: [...initiative.combatants] };
     for (const character of characters) {
       if (next.combatants.some((combatant) => combatant.name === character.name)) continue;
-      const random = 1 + Math.floor(Math.random() * 20);
-      const bonus = isCats ? 0 : abilityMod(character.dex) + Number(character.initiative_bonus || 0);
-      const hp = isCats ? Number(catsData(character).heart_current || 0) : Number(character.current_hp || 0);
+      const sheet = cyberpunkData(character);
+      const random = isCyberpunk
+        ? 1 + Math.floor(Math.random() * 10)
+        : 1 + Math.floor(Math.random() * 20);
+      const bonus = isCats
+        ? 0
+        : isCyberpunk
+          ? Number(sheet.ref || 0)
+          : abilityMod(character.dex) + Number(character.initiative_bonus || 0);
+      const hp = isCats
+        ? Number(catsData(character).heart_current || 0)
+        : isCyberpunk
+          ? Number(sheet.hp_current || 0)
+          : Number(character.current_hp || 0);
       const combatant = {
         id: newId(),
         name: character.name,
@@ -393,6 +475,141 @@ export function ToolsView() {
                 <div className="empty" style={{ padding: 10 }}>
                   <div className="empty-icon">🐱</div>
                   <div className="muted small">Choisissez un chaton et lancez les dés.</div>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {isCyberpunk ? (
+        <section className="panel cats-roll-panel cp-roll-panel">
+          <div className="panel-head">
+            <div className="panel-title">
+              <span className="dot">🌆</span> Jet de compétence <span className="pill">d10</span>
+            </div>
+            <span className="muted tiny">10 = critique explosif · 1 = échec critique.</span>
+          </div>
+          <div className="panel-body">
+            <div className="cats-roll-controls cp-roll-controls">
+              <div className="field mini">
+                <label htmlFor="cp-roll-char">Personnage</label>
+                <select id="cp-roll-char" value={cpChar} onChange={(event) => setCpChar(event.target.value)}>
+                  <option value="">— Valeur libre —</option>
+                  {characters.map((character) => (
+                    <option key={character.id} value={character.id}>
+                      {character.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field mini">
+                <label htmlFor="cp-roll-skill">Compétence</label>
+                <select id="cp-roll-skill" value={cpSkill} onChange={(event) => setCpSkill(event.target.value)}>
+                  {Object.keys(CYBERPUNK_SKILLS).map((name) => (
+                    <option key={name} value={name}>
+                      {name} ({cpStatShort(CYBERPUNK_SKILLS[name])})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field mini">
+                <label htmlFor="cp-roll-stat">Caractéristique</label>
+                {cpSheet ? (
+                  <div className="locked-field">
+                    <strong>{cpStatValue}</strong>
+                    <span className="muted tiny">
+                      {cpStatShort(cpStatKey)} · {selectedCp.name}
+                    </span>
+                  </div>
+                ) : (
+                  <input
+                    id="cp-roll-stat"
+                    type="number"
+                    min="0"
+                    max="10"
+                    value={cpFreeStat}
+                    onChange={(event) => setCpFreeStat(event.target.value)}
+                  />
+                )}
+              </div>
+              <div className="field mini">
+                <label htmlFor="cp-roll-skill-level">Niveau</label>
+                {cpSheet ? (
+                  <div className="locked-field">
+                    <strong>{cpSkillValue}</strong>
+                    <span className="muted tiny">compétence</span>
+                  </div>
+                ) : (
+                  <input
+                    id="cp-roll-skill-level"
+                    type="number"
+                    min="0"
+                    max="10"
+                    value={cpFreeSkill}
+                    onChange={(event) => setCpFreeSkill(event.target.value)}
+                  />
+                )}
+              </div>
+              <div className="field mini">
+                <label htmlFor="cp-roll-dv">Difficulté (DV)</label>
+                <input
+                  id="cp-roll-dv"
+                  type="number"
+                  min="1"
+                  value={cpDifficulty}
+                  onChange={(event) => setCpDifficulty(event.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="row wrap gap-sm mt-2">
+              <span className="muted small">
+                Total de base : <b>{cpStatValue + cpSkillValue}</b> ({cpStatShort(cpStatKey)} {cpStatValue} +{' '}
+                {cpSkill} {cpSkillValue})
+              </span>
+              <div className="spacer" />
+              <button className="btn btn-primary" id="cp-roll" type="button" onClick={rollCyberpunk}>
+                🎲 Lancer 1d10
+              </button>
+            </div>
+
+            <div className="dice-result cats-roll-result mt-2" id="cp-roll-result">
+              {cpResult ? (
+                <>
+                  <div className="cats-dice-row">
+                    {cpResult.rolls.map((value, index) => (
+                      <span
+                        className={`cats-die ${
+                          index === 0 && cpResult.fumble ? 'fail' : index === 0 && value === 10 ? 'crit' : ''
+                        }`.trim()}
+                        key={index}
+                      >
+                        {value}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="cats-roll-summary">
+                    <div className="dice-total">{cpResult.total}</div>
+                    <div>
+                      <div className="dice-formula">
+                        d10 ({cpResult.die}) + {cpStatShort(cpResult.stat)} {cpResult.statValue} + {cpResult.skill}{' '}
+                        {cpResult.skillValue} · DV {cpResult.dv}
+                      </div>
+                      <div className="row wrap gap-sm mt-1">
+                        <span className={`pill ${cpResult.success ? 'green' : 'red'}`}>
+                          {cpResult.success ? 'Réussi' : 'Échoué'}
+                        </span>
+                        {cpResult.fumble ? <span className="pill red">Échec critique</span> : null}
+                        {cpResult.exploding ? <span className="pill gold">Critique explosif</span> : null}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="empty" style={{ padding: 10 }}>
+                  <div className="empty-icon">🌆</div>
+                  <div className="muted small">Choisissez un personnage et une compétence, puis lancez le d10.</div>
                 </div>
               )}
             </div>

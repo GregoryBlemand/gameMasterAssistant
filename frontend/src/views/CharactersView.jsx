@@ -20,6 +20,7 @@ import {
 } from './CharacterSectionEditors.jsx';
 import { CharacterForm } from './CharacterForm.jsx';
 import { CatsCharactersView } from './cats/CatsCharactersView.jsx';
+import { CyberpunkCharactersView } from './cyberpunk/CyberpunkCharactersView.jsx';
 import { PlayerSpace } from './PlayerSpace.jsx';
 import { ProposeModal } from '../components/ProposeModal.jsx';
 import { ABILITIES, SKILLS, SPELL_LEVEL_LABEL } from '../lib/labels.js';
@@ -31,6 +32,10 @@ export function CharactersView({ params = [] }) {
   if (system?.id === 'cats') {
     if (!params[0] && !isGameMaster) return <PlayerSpace />;
     return <CatsCharactersView params={params} />;
+  }
+  if (system?.id === 'cyberpunk') {
+    if (!params[0] && !isGameMaster) return <PlayerSpace />;
+    return <CyberpunkCharactersView params={params} />;
   }
   if (params[0]) return <CharacterDetail id={params[0]} initialSection={params[1]} />;
   if (!isGameMaster) return <PlayerSpace />;
