@@ -34,6 +34,7 @@ const SUITES = [
   { file: 'campaign-touch.mjs', seed: [] },
   { file: 'initiative.mjs', seed: [] },
   { file: 'cats-schema.mjs', seed: [] },
+  { file: 'cyberpunk.mjs', seed: ['--cyberpunk'] },
   { file: 'auth-refresh.mjs', seed: ['--dnd'] },
   { file: 'npc-stats.mjs', seed: ['--dnd'] },
   { file: 'flows-auth.mjs', seed: ['--dnd'] },

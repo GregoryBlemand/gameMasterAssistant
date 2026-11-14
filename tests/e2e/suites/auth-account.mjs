@@ -260,7 +260,9 @@ function submit(window, doc) {
   const { window, doc, errors } = makeDom();
   window.location.hash = `#/verify-email/${token}`;
   window.eval(bundle);
-  await waitFor(() => !!doc.querySelector('#campaign-select') || !!doc.querySelector('.campaigns-view') || !!doc.querySelector('.empty-title'));
+  await waitFor(
+    () => window.location.hash === '#/campaigns' || !!doc.querySelector('.form-error')
+  );
   check('Lien email : session ouverte', window.localStorage.getItem('gamemaster.token')?.split('.').length === 3, window.location.hash);
   check('Hash de redirection après vérification', window.location.hash === '#/campaigns', window.location.hash);
   check('Lien email : aucune erreur JavaScript', errors.length === 0, errors.join(' | '));
@@ -301,7 +303,7 @@ function submit(window, doc) {
   fill(window, '#reset-password', 'encoreunpass');
   fill(window, '#reset-confirm', 'encoreunpass');
   submit(window, doc);
-  await waitFor(() => !!window.localStorage.getItem('gamemaster.token'));
+  await waitFor(() => window.location.hash === '#/campaigns');
   check('Réinitialisation : session ouverte', window.localStorage.getItem('gamemaster.token')?.split('.').length === 3);
   check('Réinitialisation : redirection', window.location.hash === '#/campaigns', window.location.hash);
   check('Réinitialisation : aucune erreur JavaScript', errors.length === 0, errors.join(' | '));
