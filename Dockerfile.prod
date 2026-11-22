@@ -56,7 +56,11 @@ COPY docker/supervisord.conf /etc/supervisor/conf.d/app.conf
 COPY docker/check-prod-env.sh /usr/local/bin/check-prod-env
 COPY docker/entrypoint-prod.sh /usr/local/bin/app-entrypoint
 
-RUN chmod +x /usr/local/bin/check-prod-env /usr/local/bin/app-entrypoint \
+RUN chmod 755 /usr/local/bin/check-prod-env /usr/local/bin/app-entrypoint \
+    && chmod 644 /usr/local/etc/php/conf.d/zz-app.ini \
+        /usr/local/etc/php-fpm.d/www.conf \
+        /etc/nginx/sites-available/default \
+        /etc/supervisor/conf.d/app.conf \
     && mkdir -p data var/cache var/log var/mail \
     && APP_ENV=prod APP_DEBUG=0 APP_SECRET=build-placeholder-only JWT_SECRET=build-placeholder-only \
         APP_URL=http://localhost DEFAULT_URI=http://localhost \

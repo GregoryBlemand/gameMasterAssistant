@@ -15,7 +15,11 @@ COPY --from=composer:2.11.2 /usr/bin/composer /usr/bin/composer
 COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/entrypoint.sh /usr/local/bin/app-entrypoint
 
-RUN chmod +x /usr/local/bin/app-entrypoint
+# Les fichiers sources peuvent etre en 770 sur l'hote (core.fileMode=false) :
+# le COPY preserve ces droits, donc forcer 755/644 pour que l'utilisateur
+# non-root du conteneur (UID 1000) puisse lire le script et la configuration.
+RUN chmod 755 /usr/local/bin/app-entrypoint \
+    && chmod 644 /usr/local/etc/php/conf.d/zz-app.ini
 
 WORKDIR /app
 
