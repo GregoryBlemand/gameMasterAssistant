@@ -17,7 +17,10 @@ final class ProdEnvCheckTest extends TestCase
 {
     private const REQUIRED = [
         'APP_ENV', 'APP_DEBUG', 'APP_SECRET', 'JWT_SECRET', 'APP_URL',
-        'DEFAULT_URI', 'MAIL_FROM', 'MAILER_DSN', 'DATABASE_URL'
+        'DEFAULT_URI', 'MAIL_FROM', 'MAILER_DSN', 'DATABASE_URL',
+        'LOGIN_RATE_LIMIT', 'LOGIN_RATE_WINDOW', 'REGISTER_RATE_LIMIT',
+        'REGISTER_RATE_WINDOW', 'RECOVERY_RATE_LIMIT', 'RECOVERY_RATE_WINDOW',
+        'TWO_FACTOR_RATE_LIMIT', 'TWO_FACTOR_RATE_WINDOW'
     ];
 
     public function testValidProductionConfigurationIsAccepted(): void
@@ -115,7 +118,15 @@ final class ProdEnvCheckTest extends TestCase
             'DEFAULT_URI' => 'https://gma.example.org',
             'MAIL_FROM' => 'Table du Maître <no-reply@gma.example.org>',
             'MAILER_DSN' => 'smtp://user:cle@mail.example.org:587?tls=true',
-            'DATABASE_URL' => 'sqlite:////app/data/gamemaster.db'
+            'DATABASE_URL' => 'sqlite:////app/data/gamemaster.db',
+            'LOGIN_RATE_LIMIT' => '5',
+            'LOGIN_RATE_WINDOW' => '300',
+            'REGISTER_RATE_LIMIT' => '10',
+            'REGISTER_RATE_WINDOW' => '3600',
+            'RECOVERY_RATE_LIMIT' => '5',
+            'RECOVERY_RATE_WINDOW' => '900',
+            'TWO_FACTOR_RATE_LIMIT' => '5',
+            'TWO_FACTOR_RATE_WINDOW' => '300'
         ];
 
         foreach ($overrides as $name => $value) {
