@@ -72,7 +72,11 @@
         "post-update-cmd": [
             "@auto-scripts"
         ],
-        "test:unit": "bin/php vendor/bin/phpunit",
+        "test": ["@test:unit", "@test:smoke"],
+        "test:unit": "bin/php vendor/bin/phpunit --testsuite Unit",
+        "test:smoke": "bin/php vendor/bin/phpunit --testsuite Smoke",
+        "test:integration": "bin/php vendor/bin/phpunit --testsuite Integration",
+        "test:all": ["@test:unit", "@test:smoke", "@test:integration"],
         "build:frontend": "bin/build-frontend",
         "build:frontend:check": "bin/build-frontend --check",
         "start": "bin/php -S 127.0.0.1:8000 -t public",
