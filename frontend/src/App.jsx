@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, clearToken, setToken } from './lib/api.js';
 import { AppContext } from './lib/app-context.js';
-import { hashTarget, useHashRoute } from './lib/hash.js';
+import { hashTarget, parseHash, useHashRoute } from './lib/hash.js';
 import { initials } from './lib/utils.js';
 import { useToast } from './components/ToastProvider.jsx';
 import { CampaignForm } from './components/CampaignForm.jsx';
@@ -183,7 +183,12 @@ export function App() {
       setCampaigns([]);
       setCampaignId(null);
       setParty([]);
-      if (window.location.hash && !window.location.hash.startsWith('#/invite')) {
+      // Un lien direct vers un parcours public (inscription, vérification d'email,
+      // reset, 2FA, invitation) ne doit pas être détourné vers la connexion :
+      // le sonde `/api/me` sans cookie échoue toujours en 401 au chargement.
+      const publicRoute = ['login', 'register', 'verify-email', 'forgot-password', 'reset-password', '2fa', 'invite']
+        .includes(parseHash().name);
+      if (window.location.hash && !publicRoute) {
         window.location.hash = '#/login';
       }
     };
