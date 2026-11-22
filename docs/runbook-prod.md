@@ -78,6 +78,28 @@ Le healthcheck Docker interroge `/api/health` toutes les 30 secondes ; il indiqu
 
 Après chaque mise en production ou rollback, relancez `bin/smoke-prod` puis vérifiez qu'aucune nouvelle alerte `5xx` n'apparaît dans les cinq minutes suivant le démarrage.
 
+## Performance et budget de réponse
+
+L'entrypoint active `PRAGMA journal_mode=WAL` sur le volume `gma_data` avant de démarrer PHP-FPM : les lectures ne bloquent pas l'unique writer. Il exécute aussi `cache:warmup` ; l'OPcache est configuré avec `validate_timestamps=0`, donc toute mise à jour de code passe par la recréation du conteneur. Les index de lecture ajoutés par `Version20261122183000` couvrent les tris de `/api/campaigns/{id}/overview` et la recherche par jeton de vérification d'email.
+
+Budget cible sur une instance prod-like (10 requêtes concurrentes, 30 secondes) :
+
+| Endpoint | p95 | Taux d'erreur |
+| --- | --- | --- |
+| `GET /api/me` | ≤ 150 ms | ≤ 1 % |
+| `GET /api/campaigns/{id}/overview` | ≤ 300 ms | ≤ 1 % |
+
+Mesure (compte vérifié existant, aucune donnée créée) :
+
+```bash
+BENCH_EMAIL=mj@votre-domaine.example BENCH_PASSWORD='…' \
+  npm run test:load -- --base-url=http://127.0.0.1:8080 --endpoint=me
+npm run test:load -- --endpoint=overview --campaign-id=1 --duration=30 --concurrency=10
+npm run test:load -- --endpoint=me --json
+```
+
+Le script conserve le refresh token dans le cookie HttpOnly et renouvelle l'access token si nécessaire. `--max-p95` et `--max-error-rate` surchargent les seuils ; un dépassement renvoie un code non nul. Relancez la mesure après chaque changement de schéma, de requête ou de taille de jeu de données, et archivez le résumé JSON avec le compte rendu de déploiement. Le serveur `php -S` local est mono-processus et donne des latences non représentatives.
+
 ## Sauvegarde
 
 ### À chaud (procédure normale)

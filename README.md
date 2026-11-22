@@ -250,7 +250,7 @@ docker compose --env-file .env.prod -f compose.prod.yaml --profile tls up -d --b
 
 Le proxy TLS redirige le port `80` vers `443`, active HTTP/2 et HSTS, et transmet `X-Forwarded-Proto: https` à l'application. Le proxy HTTP local reste disponible sur `127.0.0.1:8080` pour le smoke test. Le répertoire des certificats peut être surchargé avec `CERT_DIR=/chemin/vers/certs`.
 
-Au démarrage, l'entrypoint refuse les secrets de développement et les DSN d'exemple, applique les migrations, régénère le cache et lance PHP-FPM + Nginx. Aucune donnée d'exemple n'est chargée. Le healthcheck de l'application interroge `GET /api/health` ; le proxy expose `GET /health`. Pour un test local uniquement, `ALLOW_INSECURE_SECRETS=1` désactive le contrôle de longueur des secrets.
+Au démarrage, l'entrypoint refuse les secrets de développement et les DSN d'exemple, applique les migrations, active `PRAGMA journal_mode=WAL` sur la base persistée, régénère et préchauffe le cache (`cache:warmup`), puis lance PHP-FPM + Nginx. Aucune donnée d'exemple n'est chargée. Le healthcheck de l'application interroge `GET /api/health` ; le proxy expose `GET /health`. Pour un test local uniquement, `ALLOW_INSECURE_SECRETS=1` désactive le contrôle de longueur des secrets.
 
 #### Supervision et alertes (`T-PROD-10`)
 
@@ -264,6 +264,28 @@ docker compose --env-file .env.prod -f compose.prod.yaml logs app | grep '"chann
 ```
 
 Le healthcheck applicatif teste seulement que PHP répond : la santé de la base se vérifie avec `bin/backup-db --json` (contrôle `integrity_check`). La procédure complète de déploiement, de monitoring et de rollback est dans [`docs/runbook-prod.md`](docs/runbook-prod.md).
+
+#### Performance et budget de réponse (`T-PROD-11`)
+
+La migration `Version20261122183000` ajoute les index composites utilisés par les lectures triées de `/api/campaigns/{id}/overview` (`campaign_id, name` / `order_index, id` / `session_date, id`) et l'index de vérification de jeton sur `users`. Le cache Symfony est préchauffé à chaque démarrage ; l'OPcache de production est configuré sans contrôle d'horodatage, donc tout déploiement recrée le conteneur.
+
+Budget cible, mesuré sur une instance prod-like (PHP-FPM 8.5, SQLite en WAL, jeu de données de référence), avec 10 requêtes concurrentes pendant 30 secondes :
+
+| Endpoint | p95 | Taux d'erreur |
+| --- | --- | --- |
+| `GET /api/me` | ≤ 150 ms | ≤ 1 % |
+| `GET /api/campaigns/{id}/overview` | ≤ 300 ms | ≤ 1 % |
+
+Le banc `tests/load/bench.mjs` se connecte avec un compte existant, conserve le refresh token dans son cookie HttpOnly et rafraîchit l'access token si nécessaire. Il ne crée aucune donnée.
+
+```bash
+BENCH_EMAIL=mj@votre-domaine.example BENCH_PASSWORD='…' \
+  npm run test:load -- --base-url=http://127.0.0.1:8080 --endpoint=me
+npm run test:load -- --endpoint=overview --campaign-id=1 --duration=30 --concurrency=10
+npm run test:load -- --endpoint=me --json   # sortie JSON pour un tableau de bord
+```
+
+Les options `--max-p95` et `--max-error-rate` surchargent le budget ; la commande sort avec un code non nul si le budget est dépassé. Le serveur `php -S` mono-processus du développement n'est pas représentatif : mesurez derrière PHP-FPM (idéalement dans le conteneur de production).
 
 #### Emails transactionnels
 
@@ -763,6 +785,7 @@ npm install              # jsdom (une fois)
 npm run test:e2e:build   # reconstruit le frontend puis lance les suites
 npm test                 # bundle déjà construit
 node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
+npm run test:load -- --endpoint=me  # banc de charge (voir « Performance »)
 ```
 
 | Suite | Couverture | Assertions |

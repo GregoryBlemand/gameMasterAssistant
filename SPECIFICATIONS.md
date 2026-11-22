@@ -157,6 +157,7 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 - `.env`, `.env.local`, `.env.local.php` et `.env.prod` sont ignorés par Git et par le contexte Docker ; `ALLOW_INSECURE_SECRETS=1` ne réduit que la longueur minimale des secrets pour un smoke test local.
 - `app:seed --prod` charge les campagnes d'exemple pour un compte vérifié existant (`--owner` ou `SEED_OWNER_EMAIL`) : aucun compte de démonstration n'est créé et `--force` est refusé.
 - Supervision : Monolog journalise en JSON sur stderr, le driver Docker `json-file` limite les logs à `10m` × `5` par service, et un subscriber émet sur le canal `alert` les réponses `5xx`/`429` (déduplication 60 s par signature). `bin/smoke-prod` valide le déploiement ; la procédure de monitoring et de rollback est dans `docs/runbook-prod.md`.
+- Performance : l'entrypoint pose `PRAGMA journal_mode=WAL` sur la base persistée et préchauffe le cache (`cache:warmup`) avant le démarrage de PHP-FPM. La migration `Version20261122183000` ajoute les index de lecture utilisés par `/api/me` et `/api/campaigns/{id}/overview`. `npm run test:load` mesure le débit, les percentiles et le taux d'erreur ; les budgets sont documentés dans le README.
 
 ## 4. Modèle de données
 
@@ -609,6 +610,8 @@ Retourne l'utilisateur connecté et ses appartenances :
 
 `campaigns[].role` vaut `gm` pour le propriétaire et les co-MJ, `player` pour les campagnes rejointes. `campaigns[].owner` distingue le propriétaire (`true`) d'un co-MJ (`false`). Un utilisateur peut cumuler les rôles sur des campagnes différentes.
 
+Budget de réponse (T-PROD-11) : p95 <= 150 ms et taux d'erreur <= 1 % avec 10 requêtes concurrentes sur 30 s, sur une instance prod-like avec jeu de données de référence. Mesure via `npm run test:load -- --endpoint=me`.
+
 #### `GET /api/game-systems`
 
 Catalogue des systèmes, le système par défaut (`dnd5e`) en premier. Chaque entrée contient `id`, `label`, `short_label`, `description`, `icon`, `ability_kinds`, `character_defaults`, `character_schema` et, pour D&C et Cyberpunk RED, `meta` (qualités, talents, enfances, voies ; caractéristiques, rôles, compétences).
@@ -651,6 +654,8 @@ Réservé au MJ propriétaire ou à un co-MJ (`403` sinon). Réponse :
 ```
 
 `currentScene` est la première scène `active`, sinon la première scène `planned`. `activeQuests` contient les quêtes `active` ou `open`.
+
+Budget de réponse (T-PROD-11) : p95 <= 300 ms et taux d'erreur <= 1 % avec 10 requêtes concurrentes sur 30 s, sur une instance prod-like avec jeu de données de référence. Les index composites `(campaign_id, …)` créés par la migration `Version20261122183000` couvrent les tris de cette route. Mesure via `npm run test:load -- --endpoint=overview`.
 
 #### `GET /api/campaigns/{id}/full`
 

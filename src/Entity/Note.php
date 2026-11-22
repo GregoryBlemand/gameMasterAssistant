@@ -17,6 +17,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: \App\Repository\NoteRepository::class)]
 #[ORM\Table(name: 'session_notes')]
+#[ORM\Index(name: 'idx_notes_campaign_date', columns: ['campaign_id', 'session_date', 'id'])]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('ROLE_USER')"),

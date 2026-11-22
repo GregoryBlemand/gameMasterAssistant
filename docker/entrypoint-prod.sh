@@ -13,6 +13,9 @@ check-prod-env
 mkdir -p data var/cache var/log var/mail
 
 php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration --env=prod --no-debug
+# Le mode WAL est une propriété persistante du fichier SQLite : le poser ici,
+# avant l'ouverture des connexions FPM, permet les lectures concurrentes.
+php bin/console dbal:run-sql 'PRAGMA journal_mode=WAL' --env=prod --no-debug >/dev/null
 php bin/console cache:clear --no-warmup --env=prod --no-debug
 php bin/console cache:warmup --env=prod --no-debug
 

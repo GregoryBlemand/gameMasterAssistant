@@ -20,6 +20,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity(repositoryClass: \App\Repository\NpcRepository::class)]
 #[ORM\Table(name: 'npcs')]
+#[ORM\Index(name: 'idx_npcs_campaign_name', columns: ['campaign_id', 'name'])]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('ROLE_USER')"),

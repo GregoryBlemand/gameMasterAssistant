@@ -9,7 +9,8 @@
     "build:frontend:check": "bin/build-frontend --check",
     "test": "node tests/e2e/run.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
-    "test:e2e:build": "node tests/e2e/run.mjs --build"
+    "test:e2e:build": "node tests/e2e/run.mjs --build",
+    "test:load": "node tests/load/bench.mjs"
   },
   "devDependencies": {
     "jsdom": "^29.1.1"

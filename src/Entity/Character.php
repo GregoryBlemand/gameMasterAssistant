@@ -18,6 +18,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: \App\Repository\CharacterRepository::class)]
 #[ORM\Table(name: 'characters')]
+#[ORM\Index(name: 'idx_characters_campaign_name', columns: ['campaign_id', 'name'])]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('ROLE_USER')"),

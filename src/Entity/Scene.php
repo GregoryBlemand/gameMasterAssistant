@@ -20,6 +20,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity(repositoryClass: \App\Repository\SceneRepository::class)]
 #[ORM\Table(name: 'scenes')]
+#[ORM\Index(name: 'idx_scenes_campaign_order', columns: ['campaign_id', 'order_index', 'id'])]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('ROLE_USER')"),
