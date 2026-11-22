@@ -78,7 +78,7 @@ final class RefreshTokenServiceTest extends TestCase
 
         // La réutilisation de l'ancien jeton est impossible après rotation.
         $this->expectException(RefreshTokenException::class);
-        $this->expectExceptionMessage('Jeton de rafraîchissement invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de rafraîchissement invalide ou expiré.');
         (new RefreshTokenService($tokens, $entityManager))->requireActive('ancien');
     }
 
@@ -94,7 +94,7 @@ final class RefreshTokenServiceTest extends TestCase
         $entityManager->expects($this->never())->method('persist');
 
         $this->expectException(RefreshTokenException::class);
-        $this->expectExceptionMessage('Session invalide.');
+        $this->expectExceptionMessageIsOrContains('Session invalide.');
 
         (new RefreshTokenService($tokens, $entityManager))->rotate('jeton');
     }
@@ -107,7 +107,7 @@ final class RefreshTokenServiceTest extends TestCase
         $entityManager = $this->createStub(EntityManagerInterface::class);
 
         $this->expectException(RefreshTokenException::class);
-        $this->expectExceptionMessage('Jeton de rafraîchissement manquant.');
+        $this->expectExceptionMessageIsOrContains('Jeton de rafraîchissement manquant.');
 
         (new RefreshTokenService($tokens, $entityManager))->requireActive($plain);
     }
@@ -125,7 +125,7 @@ final class RefreshTokenServiceTest extends TestCase
         $entityManager = $this->createStub(EntityManagerInterface::class);
 
         $this->expectException(RefreshTokenException::class);
-        $this->expectExceptionMessage('Jeton de rafraîchissement invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de rafraîchissement invalide ou expiré.');
 
         (new RefreshTokenService($tokens, $entityManager))->requireActive('inconnu');
     }
@@ -141,7 +141,7 @@ final class RefreshTokenServiceTest extends TestCase
         self::assertTrue($expired->isExpired());
         self::assertFalse($expired->isActive());
         $this->expectException(RefreshTokenException::class);
-        $this->expectExceptionMessage('Jeton de rafraîchissement invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de rafraîchissement invalide ou expiré.');
 
         (new RefreshTokenService($tokens, $entityManager))->requireActive('expire');
     }
@@ -156,7 +156,7 @@ final class RefreshTokenServiceTest extends TestCase
         $entityManager = $this->createStub(EntityManagerInterface::class);
 
         $this->expectException(RefreshTokenException::class);
-        $this->expectExceptionMessage('Jeton de rafraîchissement invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de rafraîchissement invalide ou expiré.');
 
         (new RefreshTokenService($tokens, $entityManager))->requireActive('revoque');
     }

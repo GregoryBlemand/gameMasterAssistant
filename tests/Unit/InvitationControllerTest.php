@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Repository\CampaignInvitationRepository;
 use App\Repository\CampaignMembershipRepository;
 use App\Repository\CampaignRepository;
+use App\Tests\Support\DoctrineMockTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class InvitationControllerTest extends TestCase
 {
     use ControllerTestTrait;
+    use DoctrineMockTrait;
 
     public function testCreateGeneratesATokenAndNormalizesLimits(): void
     {
@@ -322,32 +324,4 @@ final class InvitationControllerTest extends TestCase
         );
     }
 
-    private function entityManagerPersisting(?object &$persisted): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->once())->method('persist')->willReturnCallback(
-            static function (object $entity) use (&$persisted): void {
-                $persisted = $entity;
-            }
-        );
-        $entityManager->expects($this->once())->method('flush');
-
-        return $entityManager;
-    }
-
-    private function entityManagerFlushedOnce(): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->once())->method('flush');
-
-        return $entityManager;
-    }
-
-    private function entityManagerNeverFlushed(): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->never())->method('flush');
-
-        return $entityManager;
-    }
 }

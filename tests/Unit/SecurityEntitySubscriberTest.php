@@ -10,6 +10,7 @@ use App\Entity\Character;
 use App\Entity\User;
 use App\EventSubscriber\SecurityEntitySubscriber;
 use App\Repository\CampaignMembershipRepository;
+use App\Tests\Support\DoctrineEventArgsTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PrePersistEventArgs;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
@@ -24,6 +25,8 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
  */
 final class SecurityEntitySubscriberTest extends TestCase
 {
+    use DoctrineEventArgsTrait;
+
     use EntityIdsTrait;
 
     public function testNewCampaignGetsItsCreatorAsOwnerAndGameMasterMembership(): void
@@ -90,7 +93,7 @@ final class SecurityEntitySubscriberTest extends TestCase
         $character = (new Character())->setCampaign(new Campaign());
 
         $this->expectException(AccessDeniedException::class);
-        $this->expectExceptionMessage('Vous n’êtes pas membre de cette campagne.');
+        $this->expectExceptionMessageIsOrContains('Vous n’êtes pas membre de cette campagne.');
 
         $this->subscriber($outsider, false, false)->prePersist($this->persistArgs($character));
     }
@@ -146,7 +149,7 @@ final class SecurityEntitySubscriberTest extends TestCase
         $character = (new Character())->setCampaign(new Campaign())->setPlayer($this->user(12));
 
         $this->expectException(AccessDeniedException::class);
-        $this->expectExceptionMessage('Vous ne pouvez pas modifier cette fiche.');
+        $this->expectExceptionMessageIsOrContains('Vous ne pouvez pas modifier cette fiche.');
 
         $this->subscriber($player)->preUpdate($this->updateArgs($character, ['name' => ['A', 'B']]));
     }
@@ -158,7 +161,7 @@ final class SecurityEntitySubscriberTest extends TestCase
         $character = (new Character())->setCampaign(new Campaign())->setPlayer($player);
 
         $this->expectException(AccessDeniedException::class);
-        $this->expectExceptionMessage($message);
+        $this->expectExceptionMessageIsOrContains($message);
 
         $this->subscriber($player)->preUpdate($this->updateArgs($character, $changeSet));
     }
@@ -252,16 +255,8 @@ final class SecurityEntitySubscriberTest extends TestCase
         return $storage;
     }
 
-    private function persistArgs(object $entity): PrePersistEventArgs
-    {
-        return new PrePersistEventArgs($entity, $this->createStub(EntityManagerInterface::class));
-    }
 
     /** @param array<string, array{mixed, mixed}> $changeSet */
-    private function updateArgs(object $entity, array $changeSet): PreUpdateEventArgs
-    {
-        return new PreUpdateEventArgs($entity, $this->createStub(EntityManagerInterface::class), $changeSet);
-    }
 
     private function user(int $id): User
     {

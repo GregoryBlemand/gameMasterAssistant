@@ -12,6 +12,7 @@ use App\Entity\User;
 use App\Repository\CampaignMembershipRepository;
 use App\Repository\CharacterRepository;
 use App\Repository\UserRepository;
+use App\Tests\Support\DoctrineMockTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,6 +25,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 final class CharacterProposalControllerTest extends TestCase
 {
     use ControllerTestTrait;
+    use DoctrineMockTrait;
 
     public function testMissingCharacterThrowsNotFound(): void
     {
@@ -33,7 +35,7 @@ final class CharacterProposalControllerTest extends TestCase
         $controller->setContainer($this->controllerContainer());
 
         $this->expectException(NotFoundHttpException::class);
-        $this->expectExceptionMessage('Personnage introuvable.');
+        $this->expectExceptionMessageIsOrContains('Personnage introuvable.');
 
         $controller->propose($this->jsonRequest(['user_id' => 3]), 12);
     }
@@ -207,11 +209,4 @@ final class CharacterProposalControllerTest extends TestCase
         );
     }
 
-    private function entityManagerFlushedOnce(): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->once())->method('flush');
-
-        return $entityManager;
-    }
 }

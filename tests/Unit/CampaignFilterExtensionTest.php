@@ -107,7 +107,7 @@ final class CampaignFilterExtensionTest extends TestCase
         $queryBuilder = $this->queryBuilder($wheres, $parameters);
 
         $this->expectException(AccessDeniedHttpException::class);
-        $this->expectExceptionMessage('Accès refusé à cette campagne.');
+        $this->expectExceptionMessageIsOrContains('Accès refusé à cette campagne.');
 
         $this->extension($this->user(4), null, $this->campaigns(new Campaign()), false, '/?campaignId=5')->applyToCollection(
             $queryBuilder,
@@ -123,7 +123,7 @@ final class CampaignFilterExtensionTest extends TestCase
         $queryBuilder = $this->queryBuilder($wheres, $parameters);
 
         $this->expectException(AccessDeniedHttpException::class);
-        $this->expectExceptionMessage('Accès refusé à cette campagne.');
+        $this->expectExceptionMessageIsOrContains('Accès refusé à cette campagne.');
 
         $this->extension($this->user(5), null, $this->campaigns(new Campaign()), false, '/?campaignId=5')->applyToCollection(
             $queryBuilder,

@@ -34,7 +34,7 @@ final class TwoFactorChallengeTest extends TestCase
         $service->consume($challenge['token'], 'login', 42);
 
         $this->expectException(TwoFactorException::class);
-        $this->expectExceptionMessage('déjà utilisé');
+        $this->expectExceptionMessageIsOrContains('déjà utilisé');
         $service->peek($challenge['token'], 'login', 42);
     }
 
@@ -69,7 +69,7 @@ final class TwoFactorChallengeTest extends TestCase
         $service->invalidate($challenge['token']);
 
         $this->expectException(TwoFactorException::class);
-        $this->expectExceptionMessage('expiré');
+        $this->expectExceptionMessageIsOrContains('expiré');
         $service->peek($challenge['token'], 'login');
     }
 }

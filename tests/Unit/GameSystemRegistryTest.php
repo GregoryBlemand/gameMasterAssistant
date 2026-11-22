@@ -17,7 +17,7 @@ final class GameSystemRegistryTest extends TestCase
     public function testEmptyRegistryIsRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Aucun système de jeu n’est enregistré.');
+        $this->expectExceptionMessageIsOrContains('Aucun système de jeu n’est enregistré.');
 
         new GameSystemRegistry([]);
     }
@@ -52,7 +52,7 @@ final class GameSystemRegistryTest extends TestCase
         $registry = new GameSystemRegistry([$this->system('dnd5e', 'Donjons & Dragons 5e')]);
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Système de jeu inconnu : « inconnu ».');
+        $this->expectExceptionMessageIsOrContains('Système de jeu inconnu : « inconnu ».');
 
         $registry->get('inconnu');
     }

@@ -83,7 +83,7 @@ final class JwtServiceTest extends TestCase
     public function testEmptySecretIsRejected(): void
     {
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('JWT_SECRET doit être configuré.');
+        $this->expectExceptionMessageIsOrContains('JWT_SECRET doit être configuré.');
 
         $this->service(900, '   ');
     }
@@ -92,7 +92,7 @@ final class JwtServiceTest extends TestCase
     public function testMalformedTokenIsRejected(string $token): void
     {
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Token malformé.');
+        $this->expectExceptionMessageIsOrContains('Token malformé.');
 
         $this->service()->decode($token);
     }
@@ -111,7 +111,7 @@ final class JwtServiceTest extends TestCase
         $parts[2] = ('A' === $parts[2][0] ? 'B' : 'A') . substr($parts[2], 1);
 
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Signature du token invalide.');
+        $this->expectExceptionMessageIsOrContains('Signature du token invalide.');
 
         $this->service()->decode(implode('.', $parts));
     }
@@ -125,7 +125,7 @@ final class JwtServiceTest extends TestCase
         );
 
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Signature du token invalide.');
+        $this->expectExceptionMessageIsOrContains('Signature du token invalide.');
 
         $this->service()->decode($token);
     }
@@ -138,7 +138,7 @@ final class JwtServiceTest extends TestCase
         );
 
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Algorithme de token non supporté.');
+        $this->expectExceptionMessageIsOrContains('Algorithme de token non supporté.');
 
         $this->service()->decode($token);
     }
@@ -150,7 +150,7 @@ final class JwtServiceTest extends TestCase
         $token = $this->token($this->json(['alg' => 'HS256', 'typ' => 'JWT']), $this->json($payload));
 
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Token expiré.');
+        $this->expectExceptionMessageIsOrContains('Token expiré.');
 
         $this->service()->decode($token);
     }
@@ -162,7 +162,7 @@ final class JwtServiceTest extends TestCase
         $token = $this->token($this->json(['alg' => 'HS256', 'typ' => 'JWT']), $this->json($payload));
 
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Token expiré.');
+        $this->expectExceptionMessageIsOrContains('Token expiré.');
 
         $this->service()->decode($token);
     }
@@ -173,7 +173,7 @@ final class JwtServiceTest extends TestCase
         $token = $input . '.' . $this->b64(hash_hmac('sha256', $input, self::SECRET, true));
 
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Encodage du token invalide.');
+        $this->expectExceptionMessageIsOrContains('Encodage du token invalide.');
 
         $this->service()->decode($token);
     }
@@ -183,7 +183,7 @@ final class JwtServiceTest extends TestCase
         $token = $this->token($this->json(['alg' => 'HS256', 'typ' => 'JWT']), '"chaine"');
 
         $this->expectException(JwtException::class);
-        $this->expectExceptionMessage('Charge utile du token invalide.');
+        $this->expectExceptionMessageIsOrContains('Charge utile du token invalide.');
 
         $this->service()->decode($token);
     }

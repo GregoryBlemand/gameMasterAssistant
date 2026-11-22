@@ -67,7 +67,7 @@ final class PasswordResetServiceTest extends TestCase
 
         // Le jeton est à usage unique : la seconde consommation échoue.
         $this->expectException(PasswordResetException::class);
-        $this->expectExceptionMessage('Jeton de réinitialisation invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de réinitialisation invalide ou expiré.');
         $service->consume('jeton');
     }
 
@@ -77,7 +77,7 @@ final class PasswordResetServiceTest extends TestCase
         $tokens->expects($this->never())->method('findOneByPlainToken');
 
         $this->expectException(PasswordResetException::class);
-        $this->expectExceptionMessage('Jeton de réinitialisation manquant.');
+        $this->expectExceptionMessageIsOrContains('Jeton de réinitialisation manquant.');
 
         (new PasswordResetService($tokens, $this->createStub(EntityManagerInterface::class)))->consume(' ');
     }
@@ -88,7 +88,7 @@ final class PasswordResetServiceTest extends TestCase
         $tokens->expects($this->once())->method('findOneByPlainToken')->willReturn(null);
 
         $this->expectException(PasswordResetException::class);
-        $this->expectExceptionMessage('Jeton de réinitialisation invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de réinitialisation invalide ou expiré.');
 
         (new PasswordResetService($tokens, $this->createStub(EntityManagerInterface::class)))->consume('inconnu');
     }
@@ -104,7 +104,7 @@ final class PasswordResetServiceTest extends TestCase
         $tokens->method('findOneByPlainToken')->willReturn($entity);
 
         $this->expectException(PasswordResetException::class);
-        $this->expectExceptionMessage('Jeton de réinitialisation invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de réinitialisation invalide ou expiré.');
 
         (new PasswordResetService($tokens, $this->createStub(EntityManagerInterface::class)))->consume('expire');
     }
@@ -118,7 +118,7 @@ final class PasswordResetServiceTest extends TestCase
         $tokens->method('findOneByPlainToken')->willReturn($orphan);
 
         $this->expectException(PasswordResetException::class);
-        $this->expectExceptionMessage('Compte introuvable.');
+        $this->expectExceptionMessageIsOrContains('Compte introuvable.');
 
         (new PasswordResetService($tokens, $this->createStub(EntityManagerInterface::class)))->consume('orphelin');
     }

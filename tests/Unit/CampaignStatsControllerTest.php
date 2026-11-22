@@ -97,7 +97,7 @@ final class CampaignStatsControllerTest extends TestCase
         $controller->setContainer($this->controllerContainer());
 
         $this->expectException(NotFoundHttpException::class);
-        $this->expectExceptionMessage('Campagne introuvable');
+        $this->expectExceptionMessageIsOrContains('Campagne introuvable');
 
         $controller->overview(1);
     }

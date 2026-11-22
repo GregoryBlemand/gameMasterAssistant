@@ -8,6 +8,7 @@ use App\Controller\SceneOrderController;
 use App\Entity\Campaign;
 use App\Entity\Scene;
 use App\Repository\SceneRepository;
+use App\Tests\Support\DoctrineMockTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,6 +20,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 final class SceneOrderControllerTest extends TestCase
 {
     use ControllerTestTrait;
+    use DoctrineMockTrait;
 
     public function testMissingOrderArrayReturnsBadRequest(): void
     {
@@ -110,19 +112,5 @@ final class SceneOrderControllerTest extends TestCase
         return $campaign;
     }
 
-    private function entityManagerFlushedOnce(): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->once())->method('flush');
 
-        return $entityManager;
-    }
-
-    private function entityManagerNeverFlushed(): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->never())->method('flush');
-
-        return $entityManager;
-    }
 }

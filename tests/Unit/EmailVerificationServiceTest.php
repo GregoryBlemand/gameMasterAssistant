@@ -61,7 +61,7 @@ final class EmailVerificationServiceTest extends TestCase
         $users->expects($this->never())->method('findOneByEmailVerificationToken');
 
         $this->expectException(VerificationException::class);
-        $this->expectExceptionMessage('Jeton de vérification manquant.');
+        $this->expectExceptionMessageIsOrContains('Jeton de vérification manquant.');
 
         (new EmailVerificationService($users))->verify('   ');
     }
@@ -75,7 +75,7 @@ final class EmailVerificationServiceTest extends TestCase
             ->willReturn(null);
 
         $this->expectException(VerificationException::class);
-        $this->expectExceptionMessage('Jeton de vérification invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de vérification invalide ou expiré.');
 
         (new EmailVerificationService($users))->verify('inconnu');
     }
@@ -90,7 +90,7 @@ final class EmailVerificationServiceTest extends TestCase
         $users->method('findOneByEmailVerificationToken')->willReturn($user);
 
         $this->expectException(VerificationException::class);
-        $this->expectExceptionMessage('Jeton de vérification invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de vérification invalide ou expiré.');
 
         (new EmailVerificationService($users))->verify('mauvais-jeton');
         self::assertFalse($user->isEmailVerified());
@@ -110,7 +110,7 @@ final class EmailVerificationServiceTest extends TestCase
         $users->method('findOneByEmailVerificationToken')->willReturn($user);
 
         $this->expectException(VerificationException::class);
-        $this->expectExceptionMessage('Jeton de vérification invalide ou expiré.');
+        $this->expectExceptionMessageIsOrContains('Jeton de vérification invalide ou expiré.');
 
         (new EmailVerificationService($users))->verify($plain);
     }

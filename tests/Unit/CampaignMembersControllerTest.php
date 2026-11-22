@@ -13,6 +13,7 @@ use App\Repository\CampaignMembershipRepository;
 use App\Repository\CampaignRepository;
 use App\Repository\CharacterRepository;
 use App\Repository\UserRepository;
+use App\Tests\Support\DoctrineMockTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,6 +25,7 @@ use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 final class CampaignMembersControllerTest extends TestCase
 {
     use ControllerTestTrait;
+    use DoctrineMockTrait;
 
     public function testListRequiresAnExistingCampaign(): void
     {
@@ -229,19 +231,5 @@ final class CampaignMembersControllerTest extends TestCase
         );
     }
 
-    private function entityManagerFlushedOnce(): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->once())->method('flush');
 
-        return $entityManager;
-    }
-
-    private function entityManagerNeverFlushed(): EntityManagerInterface
-    {
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->expects($this->never())->method('flush');
-
-        return $entityManager;
-    }
 }

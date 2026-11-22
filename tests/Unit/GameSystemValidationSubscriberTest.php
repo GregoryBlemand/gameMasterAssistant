@@ -11,6 +11,7 @@ use App\EventSubscriber\GameSystemValidationSubscriber;
 use App\GameSystem\CatsSystem;
 use App\GameSystem\Dnd5eSystem;
 use App\GameSystem\GameSystemRegistry;
+use App\Tests\Support\DoctrineEventArgsTrait;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\PrePersistEventArgs;
 use Doctrine\ORM\Event\PreUpdateEventArgs;
@@ -22,6 +23,8 @@ use PHPUnit\Framework\TestCase;
  */
 final class GameSystemValidationSubscriberTest extends TestCase
 {
+    use DoctrineEventArgsTrait;
+
     public function testListenerAttributesCoverPersistAndUpdate(): void
     {
         $attributes = (new \ReflectionClass(GameSystemValidationSubscriber::class))->getAttributes(
@@ -159,10 +162,6 @@ final class GameSystemValidationSubscriberTest extends TestCase
         ]));
     }
 
-    private function persistArgs(object $entity): PrePersistEventArgs
-    {
-        return new PrePersistEventArgs($entity, $this->createStub(EntityManagerInterface::class));
-    }
 
     private function catchValidation(callable $callback): ValidationException
     {
