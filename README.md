@@ -815,7 +815,7 @@ bin/php vendor/bin/phpunit          # ou : composer test:unit
 bin/php vendor/bin/phpunit --testdox
 ```
 
-Ils couvrent (81 tests, 505 assertions) :
+Ils couvrent (199 tests, 905 assertions) :
 
 - `TwoFactorServiceTest`, `TwoFactorChallengeTest`, `TwoFactorRecoveryCodeTest` et `TwoFactorRateLimiterTest` : vecteurs RFC 6238, fenêtre ±30 s, anti-rejeux, chiffrement AES-256-GCM, challenges opaques à usage unique, codes de secours et limitation 5/5 min ;
 - `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
@@ -824,7 +824,10 @@ Ils couvrent (81 tests, 505 assertions) :
 - `ProdEntrypointTest` : exécution de l'entrypoint avec des commandes factices, ordre des étapes, absence de `app:seed`, arrêt immédiat sur configuration invalide ;
 - `JwtServiceTest` : claims émis, durée de vie configurable, jetons malformés/expirés, signature altérée ou signée avec un autre secret, algorithme `none` refusé ;
 - `RefreshTokenServiceTest`, `EmailVerificationServiceTest`, `PasswordResetServiceTest` : empreintes SHA-256 stockées, expirations, rotation et révocation, usage unique, messages d'erreur non divulgateurs ;
-- `RateLimiterTest` et `AuthNonDisclosureTest` : comptage par clé/fenêtre, réinitialisation, clés de cache hachées, réponses identiques pour les emails connus et inconnus sur les parcours d'envoi.
+- `RateLimiterTest` et `AuthNonDisclosureTest` : comptage par clé/fenêtre, réinitialisation, clés de cache hachées, réponses identiques pour les emails connus et inconnus sur les parcours d'envoi ;
+- `EntitiesTest`, `CampaignTouchSubscriberTest` et `SecurityEntitySubscriberTest` : horodatages, normalisations et invariants métier, rafraîchissement de campagne, protections des fiches joueur (réassignation, notes MJ, recharge des capacités) ;
+- `VotersTest`, `CampaignFilterExtensionTest` et `CampaignMembershipRepositoryTest` : matrice de droits, filtrage par campagne et rôle effectif des membres ;
+- `GameSystemRegistryTest`, `GameSystemsTest` et `GameSystemValidationSubscriberTest` : registre, rulepacks D&D 5e/D&C/Cyberpunk RED, validation `system_data` et verrouillage du système d'une campagne.
 
 ### Tests end-to-end
 
