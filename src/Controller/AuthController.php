@@ -458,7 +458,7 @@ final class AuthController extends AbstractController
             'Double authentification activée'
         );
 
-        return $this->withSessionData($this->tokenResponse($user), [
+        return $this->tokenResponse($user, Response::HTTP_OK, [
             'two_factor_enabled' => true,
             'two_factor_configured_at' => $user->getTwoFactorEnabledAt()?->format(\DateTimeInterface::ATOM),
             'recovery_codes' => $recoveryCodes,
@@ -570,7 +570,7 @@ final class AuthController extends AbstractController
             'Double authentification désactivée'
         );
 
-        return $this->withSessionData($this->tokenResponse($user), ['two_factor_enabled' => false]);
+        return $this->tokenResponse($user, Response::HTTP_OK, ['two_factor_enabled' => false]);
     }
 
     #[Route('/api/auth/2fa/recovery-codes', name: 'api_auth_2fa_recovery_codes', methods: ['POST'])]
@@ -694,15 +694,10 @@ final class AuthController extends AbstractController
         return $response;
     }
 
-    /** @param array<string, mixed> $data */
-    private function withSessionData(JsonResponse $response, array $data): JsonResponse
-    {
-        $response->setData(array_merge((array) $response->getData(), $data));
-
-        return $response;
-    }
-
-    private function tokenResponse(User $user, int $status = Response::HTTP_OK): JsonResponse
+    /**
+     * @param array<string, mixed> $extra
+     */
+    private function tokenResponse(User $user, int $status = Response::HTTP_OK, array $extra = []): JsonResponse
     {
         $issued = $this->refreshTokens->issue($user);
         $this->entityManager->flush();
@@ -711,22 +706,27 @@ final class AuthController extends AbstractController
             $user,
             $issued['token'],
             (int) $issued['entity']->getId(),
-            $status
+            $status,
+            $extra
         );
     }
 
+    /**
+     * @param array<string, mixed> $extra
+     */
     private function sessionResponse(
         User $user,
         string $refreshToken,
         int $sessionId,
-        int $status = Response::HTTP_OK
+        int $status = Response::HTTP_OK,
+        array $extra = []
     ): JsonResponse {
-        $response = new JsonResponse([
+        $response = new JsonResponse(array_merge([
             'token' => $this->jwt->issue($user, $sessionId),
             'expires_in' => $this->jwt->getTtl(),
             'refresh_expires_in' => RefreshTokenService::TTL,
             'user' => $this->userPayload($user),
-        ], $status);
+        ], $extra), $status);
         $response->headers->set('Cache-Control', 'no-store');
         $response->headers->setCookie(new Cookie(
             self::REFRESH_COOKIE,
