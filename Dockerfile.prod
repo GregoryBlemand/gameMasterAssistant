@@ -1,0 +1,73 @@
+# syntax=docker/dockerfile:1.7
+# Image de production : Node 26.13.1 (build front) + PHP 8.5.13 FPM + Nginx.
+ARG NODE_IMAGE=node:26.13.1-alpine
+ARG PHP_IMAGE=php:8.5.13-fpm-bookworm
+ARG COMPOSER_IMAGE=composer:2.11.2
+
+FROM ${NODE_IMAGE} AS frontend
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+FROM ${PHP_IMAGE} AS base
+ARG COMPOSER_IMAGE
+
+ENV COMPOSER_ALLOW_SUPERUSER=1 \
+    COMPOSER_HOME=/tmp/composer
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        curl \
+        git \
+        nginx \
+        supervisor \
+        unzip \
+    && docker-php-ext-install opcache \
+    && ln -sf /dev/stdout /var/log/nginx/access.log \
+    && ln -sf /dev/stderr /var/log/nginx/error.log \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=${COMPOSER_IMAGE} /usr/bin/composer /usr/bin/composer
+
+WORKDIR /app
+
+FROM base AS vendor
+COPY composer.json composer.lock symfony.lock ./
+RUN composer install \
+        --no-dev \
+        --no-scripts \
+        --no-interaction \
+        --prefer-dist \
+        --no-progress \
+        --optimize-autoloader
+
+FROM base AS runtime
+COPY --from=frontend /app/public/build /app/public/build
+COPY --from=vendor /app/vendor /app/vendor
+
+COPY bin config migrations public src templates symfony.lock ./
+COPY docker/php-prod.ini /usr/local/etc/php/conf.d/zz-app.ini
+COPY docker/fpm-pool.conf /usr/local/etc/php-fpm.d/www.conf
+COPY docker/nginx-prod.conf /etc/nginx/sites-available/default
+COPY docker/supervisord.conf /etc/supervisor/conf.d/app.conf
+COPY docker/check-prod-env.sh /usr/local/bin/check-prod-env
+COPY docker/entrypoint-prod.sh /usr/local/bin/app-entrypoint
+
+RUN chmod +x /usr/local/bin/check-prod-env /usr/local/bin/app-entrypoint \
+    && mkdir -p data var/cache var/log var/mail \
+    && APP_ENV=prod APP_DEBUG=0 APP_SECRET=build-placeholder-only JWT_SECRET=build-placeholder-only \
+        APP_URL=http://localhost DEFAULT_URI=http://localhost \
+        MAIL_FROM="Build <build@example.test>" DATABASE_URL=sqlite:////app/data/gamemaster.db \
+        php bin/console assets:install public --no-interaction --env=prod --no-debug \
+    && rm -rf var/cache/*
+
+EXPOSE 80
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD curl -fsS http://127.0.0.1/api/health >/dev/null || exit 1
+
+ENTRYPOINT ["/usr/local/bin/app-entrypoint"]
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/conf.d/app.conf"]

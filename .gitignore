@@ -9,8 +9,11 @@
 /data/*.db-wal
 /data/legacy-node.db
 /.env.local
+/.env.prod
 /.env.*.local
+/.env.local.php
 /public/bundles/
+/certs/
 *.log
 .DS_Store
 .idea/
