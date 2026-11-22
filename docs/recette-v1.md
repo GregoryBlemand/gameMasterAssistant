@@ -80,7 +80,7 @@ Comptes : `mj@exemple.test` (propriétaire des 4 campagnes) et `pj@exemple.test`
 
 - **Étapes :** lancer dés D&D, 3D6 Cats et d10 Cyberpunk ; ouvrir l’initiative ; ajouter un PNJ avec PV préremplis et un PNJ « PV non suivis » ; modifier un score ; avancer de round ; changer de campagne.
 - **Attendu :** résultats et modificateurs corrects ; tri par initiative ; tour/round conservés ; état isolé par campagne.
-- **Statut :** `RÉSERVE` — parcours vérifié par `tools.mjs`, mais la logique reste inline dans `ToolsView` ; extraction vers helpers purs et tests JS suivie par `T-FIX-06` (`T-TOOL-UT-01`).
+- **Statut :** `OK` — parcours vérifié par `initiative.mjs` et `cyberpunk.mjs` ; logique extraite vers `dice.js`/`initiative.js` et couverte par 23 tests JS (`npm run test:unit:frontend`, `T-FIX-06`).
 
 ## R10 — Responsive et impression
 
@@ -90,14 +90,15 @@ Comptes : `mj@exemple.test` (propriétaire des 4 campagnes) et `pj@exemple.test`
 
 ## Réserves et divergences connues
 
-1. **R9** : helpers de jets/initiative attendus avant clôture (`T-FIX-06`).
-2. **Création de campagne** : assistant 2 étapes et sections MJ/PJ suivis par `T-FIX-06` ; ne pas valider comme `OK` avant sa livraison.
-3. **Healthcheck** : ne teste pas la base ; la supervision DB est documentée dans `docs/runbook-prod.md`.
-4. **Sessions** : le cookie `gma_refresh` remplace l’ancien stockage `localStorage` des jetons ; les préférences UI `gamemaster.campaignId` et `gamemaster.initiative.*` restent légitimes.
+1. **Healthcheck** : ne teste pas la base ; la supervision DB est documentée dans `docs/runbook-prod.md`.
+2. **Sessions** : le cookie `gma_refresh` remplace l’ancien stockage `localStorage` des jetons ; les préférences UI `gamemaster.campaignId` et `gamemaster.initiative.*` restent légitimes.
+
+Les réserves liées aux helpers de jets/initiative et à l'assistant de campagne ont été levées par `T-FIX-06` (23 tests JS, `flows-auth.mjs` 34/34 et `members.mjs` 58/58).
 
 ## Annexes automatisées
 
-- 10 suites e2e locales : **470/470 contrôles**.
+- 10 suites e2e locales : **477/477 contrôles**.
 - `prod-smoke.mjs` : **22/22** contre l’image de production.
 - PHPUnit : **271 tests / 1196 assertions** sur trois suites (`composer test:all`).
+- Tests unitaires frontend : **23/23** (`node:test`, `npm run test:unit:frontend`).
 - Détail des preuves : `docs/checklist-livraison.md`.

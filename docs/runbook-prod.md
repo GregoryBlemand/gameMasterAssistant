@@ -210,3 +210,9 @@ Le test crée une base temporaire en mode WAL, vérifie l'instantané à chaud, 
 | Logs conteneurs | driver Docker `json-file` | Rotation automatique : 10 Mo × 5 fichiers par service |
 
 Copiez régulièrement le volume `gma_data` sur un stockage externe : une rotation locale ne protège pas contre la perte du volume Docker.
+
+## État de livraison (clôture P9, 23/11/2026)
+
+Image `game-master-assistant:prod` reconstruite depuis le multi-stage Node 26.13.1 / Composer 2.11.2 / PHP 8.5.13, puis démarrée avec un `.env.prod` temporaire (secrets aléatoires, SMTP réel, aucun seed automatique) : `/health` et `/api/health` en 200, `bin/smoke-prod` vert, `prod-smoke.mjs` **22/22** avec un compte vérifié non-démo et absence confirmée des comptes `mj@exemple.test` / `pj@exemple.test`. Le fichier `.env.prod` a été supprimé après validation ; la configuration de production est fournie par l'environnement d'hébergement.
+
+Validations de la release : PHPUnit **271 tests / 1196 assertions** (Unit + Smoke + Intégration SQLite), tests unitaires frontend **23/23** (`node:test`), e2e locales **477/477** sur 10 suites, build Vite contrôlé via `bin/build-frontend --check`. La DoD §7 est entièrement cochée ; le détail des preuves figure dans `docs/checklist-livraison.md`. La stack de production de test a été arrêtée et ses volumes supprimés après le smoke.

@@ -956,6 +956,7 @@ Le rendu dépend du système de la campagne :
 - `frontend/src/lib/api.js` : client HTTP JSON-LD authentifié.
 - `frontend/src/lib/hash.js` : routage par fragment.
 - `frontend/src/lib/labels.js` et `utils.js` : libellés métier et calculs D&D.
+- `frontend/src/lib/dice.js` et `initiative.js` : helpers purs des jets (D&D, D&C, Cyberpunk) et de l'initiative (tri, tours, pondération PJ/PNJ) ; `frontend/src/lib/__tests__/` contient leurs 23 tests `node:test`.
 - `frontend/src/styles.css` : feuille de style de l'application, y compris les composants D&C et les écrans d'authentification.
 
 Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés par `public/index.html`.
@@ -1053,7 +1054,7 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (470 contrôles au total, rejoués le 22/11/2026). Une onzième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut :
+Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (477 contrôles au total, rejoués le 23/11/2026). Une onzième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut. Les calculs de jets et d'initiative sont par ailleurs couverts par 23 tests unitaires JS (`npm run test:unit:frontend`, harnais `node:test`) sur les helpers purs `frontend/src/lib/dice.js`, `initiative.js` et `__tests__/utils.test.js` :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
@@ -1064,8 +1065,8 @@ Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** e
 | `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants | 28 |
 | `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide | 36 |
 | `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 59 |
-| `flows-auth.mjs` | parcours complet authentifié : création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 29 |
-| `members.mjs` | membres et fiches : droits du propriétaire et du co-MJ, protection du propriétaire, assignation/libération, retrait d'un membre avec libération des fiches et propositions, suppression d'une fiche libre, modale « Membres & fiches » | 56 |
+| `flows-auth.mjs` | parcours complet authentifié : assistant de campagne en 2 étapes (choix du système, retour, `system` transmis), section MJ unique en liste, création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 34 |
+| `members.mjs` | membres et fiches : droits du propriétaire et du co-MJ, protection du propriétaire, assignation/libération, retrait d'un membre avec libération des fiches et propositions, suppression d'une fiche libre, cumul des rôles avec sections MJ/PJ et badge « Co-MJ », modale « Membres & fiches » | 58 |
 | `two-factor.mjs` | activation TOTP et QR, mauvais code, challenge à la connexion, code de secours, désactivation, rate limit, reset password | 55 |
 | `prod-smoke.mjs` | image prod : proxy `/health`, `/api/health`, coquille et assets `/build/*`, `/api/docs` et `/api/me` anonymes en `401`, connexion d'un compte vérifié non-démo, cookie de refresh, absence des comptes `mj@exemple.test` / `pj@exemple.test` | 22 |
 
