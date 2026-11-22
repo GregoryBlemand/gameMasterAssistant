@@ -156,6 +156,7 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 - La configuration est fournie par `.env.prod` (modèle `.env.prod.example`, jamais versionné). `docker/check-prod-env.sh` valide au démarrage : `APP_ENV=prod`, `APP_DEBUG=0`, `APP_SECRET`/`JWT_SECRET` distincts d'au moins 64 caractères et sans valeur de dev, URL `APP_URL`/`DEFAULT_URI`, `MAIL_FROM`, `MAILER_DSN` SMTP sans valeur d'exemple et `DATABASE_URL` SQLite absolue.
 - `.env`, `.env.local`, `.env.local.php` et `.env.prod` sont ignorés par Git et par le contexte Docker ; `ALLOW_INSECURE_SECRETS=1` ne réduit que la longueur minimale des secrets pour un smoke test local.
 - `app:seed --prod` charge les campagnes d'exemple pour un compte vérifié existant (`--owner` ou `SEED_OWNER_EMAIL`) : aucun compte de démonstration n'est créé et `--force` est refusé.
+- Supervision : Monolog journalise en JSON sur stderr, le driver Docker `json-file` limite les logs à `10m` × `5` par service, et un subscriber émet sur le canal `alert` les réponses `5xx`/`429` (déduplication 60 s par signature). `bin/smoke-prod` valide le déploiement ; la procédure de monitoring et de rollback est dans `docs/runbook-prod.md`.
 
 ## 4. Modèle de données
 
@@ -623,6 +624,8 @@ Route publique. Réponse :
 ```json
 { "ok": true, "time": "2026-11-04T12:00:00+00:00" }
 ```
+
+Ce healthcheck indique seulement que PHP répond ; il ne teste pas la base. En production, `bin/smoke-prod` vérifie aussi le proxy, la coquille/les assets frontend et le refus `401` des routes protégées appelées anonymement. Toute réponse `5xx` ou `429` émet une entrée immédiate sur le canal Monolog `alert` (`status`, `signature`, `ip`, `user_agent`, `window_seconds`), dédupliquée 60 secondes par signature, sans corps ni jeton journalisé. Les logs sont en JSON sur stderr avec rotation Docker `json-file` (`10m` × `5`). Voir `docs/runbook-prod.md`.
 
 #### `GET /api/campaigns/{id}/overview`
 

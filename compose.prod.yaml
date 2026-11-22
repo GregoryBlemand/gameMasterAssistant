@@ -1,5 +1,13 @@
 name: game-master-assistant-prod
 
+# T-PROD-10 : tous les flux stdout/stderr (PHP, FPM, Nginx, Supervisor,
+# Monolog JSON) passent par le driver json-file avec rotation bornée.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   app:
     build:
@@ -22,6 +30,7 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
+    logging: *logging
     security_opt:
       - no-new-privileges:true
     healthcheck:
@@ -43,6 +52,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     init: true
+    logging: *logging
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
       interval: 30s
@@ -66,6 +76,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     init: true
+    logging: *logging
     healthcheck:
       test: ["CMD", "wget", "-q", "--no-check-certificate", "-O", "/dev/null", "https://127.0.0.1/health"]
       interval: 30s

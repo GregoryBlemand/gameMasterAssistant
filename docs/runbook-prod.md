@@ -1,6 +1,6 @@
 # Runbook de production — Table du Maître
 
-Ce document couvre l'exploitation courante de l'instance SQLite unique. Les sections monitoring/alertes seront complétées avec `T-PROD-10`.
+Ce document couvre l'exploitation courante de l'instance SQLite unique : déploiement, supervision, sauvegarde, restauration et retour arrière.
 
 ## Principes
 
@@ -9,6 +9,74 @@ Ce document couvre l'exploitation courante de l'instance SQLite unique. Les sect
 - **WAL.** La base utilise le journal `write-ahead logging`. Une copie brute de `gamemaster.db` pendant le service est incohérente : utilisez les scripts ci-dessous.
 
 Toutes les commandes sont à lancer depuis la racine du dépôt sur l'hôte. Le fichier `.env.prod` n'est jamais commité.
+
+## Déploiement
+
+1. Vérifier que `.env.prod` est présent et contient les secrets de production (le script `docker/check-prod-env.sh` est appelé automatiquement par l'entrypoint et refuse les valeurs d'exemple).
+2. Construire et démarrer l'image :
+
+   ```bash
+   docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
+   ```
+
+   Pour le profil TLS, ajoutez `--profile tls`. Le proxy démarre seulement quand `/api/health` répond.
+
+3. Avant de remplacer une version en service, taguer l'image en cours pour pouvoir revenir en arrière :
+
+   ```bash
+   docker tag game-master-assistant:prod game-master-assistant:pre-$(date +%Y%m%d-%H%M)
+   ```
+
+4. Jouer le smoke test post-déploiement :
+
+   ```bash
+   bin/smoke-prod
+   # avec le profil TLS et un certificat auto-signé :
+   bin/smoke-prod --base-url=https://127.0.0.1 --insecure
+   ```
+
+   Le script contrôle le proxy (`/health`), l'application (`/api/health`), la coquille et les assets frontend, `/api/docs` et `/api/me` (qui doivent refuser un appel anonyme avec `401`). Toute anomalie fait échouer la commande avec un code non nul.
+
+L'entrypoint applique les migrations, régénère le cache et le préchauffe (`opcache.validate_timestamps=0` impose de **recréer le conteneur**, pas seulement de recharger FPM). Aucun seed n'est lancé automatiquement.
+
+## Supervision et alertes
+
+### Flux de logs
+
+Aucun fichier de log applicatif n'est écrit dans `var/log` en production. Tous les flux convergent vers stdout/stderr puis vers le driver Docker `json-file`, configuré dans `compose.prod.yaml` avec une rotation bornée (`max-size: 10m`, `max-file: 5`) pour `app`, `proxy` et `proxy-tls`.
+
+| Source | Destination | Format |
+| --- | --- | --- |
+| Symfony / Monolog (`app`, `request`, `doctrine`, …) | stderr du conteneur `app` | JSON (`monolog.formatter.json`) |
+| Alertes 5xx / 429 (canal `alert`) | stderr du conteneur `app` | JSON, avec `channel: "alert"` |
+| PHP et PHP-FPM (`display_errors=Off`) | stderr du conteneur `app` | texte |
+| Nginx accès / erreurs | stdout / stderr de `proxy` | format accès par défaut |
+| Supervisor | stdout / stderr de `app` | texte |
+
+Commandes utiles :
+
+```bash
+docker compose --env-file .env.prod -f compose.prod.yaml logs --tail=200 app
+docker compose --env-file .env.prod -f compose.prod.yaml logs -f app proxy
+# alertes uniquement (les logs applicatifs sont en JSON sur une ligne)
+docker compose --env-file .env.prod -f compose.prod.yaml logs app | grep '"channel":"alert"'
+```
+
+### Alertes 5xx / 429
+
+`App\EventSubscriber\ObservabilitySubscriber` émet une alerte immédiate sur le canal `alert` pour toute réponse `5xx` ou `429`. Le message est `HTTP {status} sur {method} {path}` avec les champs `status`, `signature`, `ip`, `user_agent` et `window_seconds`. Une seule alerte par signature (statut + méthode + chemin) est émise par fenêtre de 60 secondes, afin qu'un brute-force ne noie pas les logs. Aucun corps de requête, jeton ou en-tête `Authorization` n'est journalisé.
+
+Le collecteur de logs doit déclencher une alerte sur :
+
+- tout événement `channel: "alert"` et `status >= 500` (action immédiate) ;
+- un pic d'événements `channel: "alert"` et `status == 429` (abus ou erreur de configuration des limites) ;
+- l'absence de réponse de `/health` pendant plus de deux minutes (proxy ou healthcheck Docker).
+
+Le healthcheck Docker interroge `/api/health` toutes les 30 secondes ; il indique que PHP répond, **pas** que la base est saine. Complétez-le par un contrôle périodique de `bin/backup-db --json` (qui échoue si `integrity_check` échoue).
+
+### Contrôle post-déploiement
+
+Après chaque mise en production ou rollback, relancez `bin/smoke-prod` puis vérifiez qu'aucune nouvelle alerte `5xx` n'apparaît dans les cinq minutes suivant le démarrage.
 
 ## Sauvegarde
 
@@ -73,6 +141,20 @@ docker compose --env-file .env.prod -f compose.prod.yaml run --rm --entrypoint p
 
 En cas d'échec pendant la copie, le script remet automatiquement la base précédente en place et conserve l'archive.
 
+## Retour arrière applicatif
+
+Le tag `game-master-assistant:prod` est la version déployée. Si une release est fautive et qu'un tag `pre-*` a été créé avant le déploiement :
+
+```bash
+docker tag game-master-assistant:pre-<horodatage> game-master-assistant:prod
+docker compose --env-file .env.prod -f compose.prod.yaml up -d --force-recreate app
+bin/smoke-prod
+```
+
+Recréez le conteneur (et non pas seulement `php-fpm`) : l'OPcache est configuré avec `validate_timestamps=0`. Les volumes `gma_data` et `gma_var` restent en place, donc les données ne sont pas affectées par le retour à l'image précédente.
+
+Si la release fautive a aussi modifié le schéma, appliquez **en plus** la procédure de restauration ci-dessus : arrêtez `app`, restaurez la base d'avant déploiement, puis redémarrez. Les migrations ne sont pas annulées automatiquement.
+
 ## Test automatisé
 
 Sur un poste disposant de PHP et de `ext-pdo_sqlite` :
@@ -91,5 +173,6 @@ Le test crée une base temporaire en mode WAL, vérifie l'instantané à chaud, 
 | WAL / SHM | `/app/data/gamemaster.db-wal`, `-shm` | Même volume, gérés par SQLite |
 | Sauvegardes | `/app/data/backups/gamemaster-*.db` | Même volume, rotation `--keep` |
 | Archives pré-restauration | `/app/data/backups/gamemaster.pre-restore-*.db` | Même volume, à purger manuellement |
+| Logs conteneurs | driver Docker `json-file` | Rotation automatique : 10 Mo × 5 fichiers par service |
 
 Copiez régulièrement le volume `gma_data` sur un stockage externe : une rotation locale ne protège pas contre la perte du volume Docker.

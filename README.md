@@ -233,7 +233,12 @@ Le service `proxy` écoute sur `127.0.0.1:${PROXY_HTTP_PORT:-8080}` (localhost u
 ```bash
 docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
 curl -fsS http://127.0.0.1:8080/api/health
+
+# Contrôle complet post-déploiement (proxy, app, bundle, sécurité)
+bin/smoke-prod
 ```
+
+`bin/smoke-prod` accepte `--base-url=…`, `--insecure` (certificat auto-signé) et `--app-only` (ignore le `/health` du proxy). Il sort avec un code non nul dès qu'un contrôle échoue.
 
 #### Déploiement HTTPS
 
@@ -246,6 +251,19 @@ docker compose --env-file .env.prod -f compose.prod.yaml --profile tls up -d --b
 Le proxy TLS redirige le port `80` vers `443`, active HTTP/2 et HSTS, et transmet `X-Forwarded-Proto: https` à l'application. Le proxy HTTP local reste disponible sur `127.0.0.1:8080` pour le smoke test. Le répertoire des certificats peut être surchargé avec `CERT_DIR=/chemin/vers/certs`.
 
 Au démarrage, l'entrypoint refuse les secrets de développement et les DSN d'exemple, applique les migrations, régénère le cache et lance PHP-FPM + Nginx. Aucune donnée d'exemple n'est chargée. Le healthcheck de l'application interroge `GET /api/health` ; le proxy expose `GET /health`. Pour un test local uniquement, `ALLOW_INSECURE_SECRETS=1` désactive le contrôle de longueur des secrets.
+
+#### Supervision et alertes (`T-PROD-10`)
+
+En production, Symfony journalise en JSON sur stderr (Monolog), tout comme PHP-FPM, Nginx et Supervisor. `compose.prod.yaml` applique à tous les services le driver `json-file` avec rotation (`10m` × `5`) ; aucun fichier de log n'est écrit dans `var/log`.
+
+Un subscriber dédié émet sur le canal `alert` une entrée immédiate pour chaque réponse `5xx` ou `429`, avec `status`, `signature`, `ip`, `user_agent` et `window_seconds`. Une seule alerte par signature est produite par fenêtre de 60 secondes ; aucun corps, jeton ou en-tête d'autorisation n'est journalisé. Le collecteur de logs doit alerter sur tout `channel: "alert"` avec `status >= 500`, sur un pic de `429` et sur l'indisponibilité prolongée de `/health`.
+
+```bash
+docker compose --env-file .env.prod -f compose.prod.yaml logs -f app proxy
+docker compose --env-file .env.prod -f compose.prod.yaml logs app | grep '"channel":"alert"'
+```
+
+Le healthcheck applicatif teste seulement que PHP répond : la santé de la base se vérifie avec `bin/backup-db --json` (contrôle `integrity_check`). La procédure complète de déploiement, de monitoring et de rollback est dans [`docs/runbook-prod.md`](docs/runbook-prod.md).
 
 #### Emails transactionnels
 

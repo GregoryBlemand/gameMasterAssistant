@@ -1,0 +1,81 @@
+#!/bin/sh
+# Smoke test post-déploiement (T-PROD-10).
+# Vérifie, sans écrire ni authentifier, que le proxy, l'application, le bundle
+# frontend et la couche de sécurité répondent après un déploiement ou un
+# rollback. Sort 0 si tout est vert, 1 au premier échec.
+set -eu
+
+BASE_URL=${SMOKE_BASE_URL:-http://127.0.0.1:8080}
+CURL_OPTS="-sS --max-time ${SMOKE_TIMEOUT:-10}"
+CHECK_PROXY=1
+BODY=$(mktemp "${TMPDIR:-/tmp}/gma-smoke-body.XXXXXX")
+
+usage() {
+    echo "Usage: bin/smoke-prod [--base-url=http://127.0.0.1:8080] [--insecure] [--app-only]" >&2
+    echo "  --insecure  accepte un certificat TLS auto-signé (profil tls local)" >&2
+    echo "  --app-only  ignore /health (proxy) et ne contrôle que l'application" >&2
+    echo "  SMOKE_BASE_URL et SMOKE_TIMEOUT (secondes) sont aussi acceptés." >&2
+}
+
+cleanup() {
+    rm -f "$BODY"
+}
+trap cleanup EXIT INT TERM
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --base-url=*) BASE_URL=${1#--base-url=} ;;
+        --insecure|-k) CURL_OPTS="$CURL_OPTS -k" ;;
+        --app-only) CHECK_PROXY=0 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "Option inconnue : $1" >&2; usage; exit 2 ;;
+    esac
+    shift
+done
+
+command -v curl >/dev/null 2>&1 || { echo "curl est requis." >&2; exit 1; }
+BASE_URL=${BASE_URL%/}
+
+fail() {
+    echo "ÉCHEC : $1" >&2
+    exit 1
+}
+
+# fetch <chemin> <statut attendu> <libellé> [motif optionnel dans le corps]
+fetch() {
+    path=$1
+    expected=$2
+    label=$3
+    pattern=${4:-}
+
+    code=$(curl $CURL_OPTS -o "$BODY" -w '%{http_code}' "$BASE_URL$path" 2>/dev/null || true)
+    if [ "$code" != "$expected" ]; then
+        echo "$label : HTTP $code au lieu de $expected" >&2
+        head -c 300 "$BODY" >&2 || true
+        echo >&2
+        return 1
+    fi
+    if [ -n "$pattern" ] && ! grep -q "$pattern" "$BODY"; then
+        echo "$label : le corps ne contient pas « $pattern »" >&2
+        head -c 300 "$BODY" >&2 || true
+        echo >&2
+        return 1
+    fi
+    echo "OK   $label (HTTP $code)"
+}
+
+echo "==> Smoke test $BASE_URL"
+
+if [ "$CHECK_PROXY" -eq 1 ]; then
+    fetch /health          200 "proxy /health"                       'ok'           || fail "proxy indisponible"
+fi
+fetch /api/health          200 "application /api/health"             '"ok":true'    || fail "application indisponible"
+fetch /                    200 "coquille frontend /"                 '/build/app.js' || fail "bundle frontend non servi"
+fetch /                    200 "coquille frontend / (css)"           '/build/app.css' || fail "bundle CSS non référencé"
+fetch /build/app.js        200 "asset /build/app.js"
+fetch /build/app.css       200 "asset /build/app.css"
+fetch /api/docs            401 "documentation /api/docs protégée"
+fetch /api/me              401 "route protégée /api/me"              || fail "la couche de sécurité ne protège pas /api/me"
+
+[ -s "$BODY" ] || fail "dernière réponse vide"
+echo "==> Smoke test OK"
