@@ -5,6 +5,8 @@
   "description": "Tests end-to-end versionnés de Table du Maître (backend Symfony + frontend React).",
   "type": "module",
   "scripts": {
+    "build:frontend": "bin/build-frontend",
+    "build:frontend:check": "bin/build-frontend --check",
     "test": "node tests/e2e/run.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:e2e:build": "node tests/e2e/run.mjs --build"

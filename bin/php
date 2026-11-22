@@ -24,7 +24,7 @@ find_php85() {
         return 0
     fi
 
-    if command -v php >/dev/null 2>&1 && php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' >/dev/null 2>&1; then
+    if command -v php >/dev/null 2>&1 && php -r 'exit(PHP_VERSION_ID >= 80500 && PHP_VERSION_ID < 80600 ? 0 : 1);' >/dev/null 2>&1; then
         command -v php
         return 0
     fi

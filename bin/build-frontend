@@ -1,0 +1,117 @@
+#!/bin/sh
+# Build reproductible du frontend React (T-PROD-01).
+# Vite 8 exige Node >= 20.19 ; on cible Node 26.13.1 (derniere version stable LTS).
+# Le build est verifie (artefacts app.js/app.css) et, avec --check, le serveur
+# PHP local doit servir la coquille avec le bundle (HTTP 200).
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+NODE_IMAGE=${NODE_IMAGE:-node:26.13.1-alpine}
+CHECK_SERVE=0
+
+usage() {
+    echo "Usage: bin/build-frontend [--check]" >&2
+    echo "  --check  verifie aussi que GET / sert le bundle (HTTP 200)" >&2
+}
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --check) CHECK_SERVE=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "Option inconnue : $1" >&2; usage; exit 2 ;;
+    esac
+    shift
+done
+
+# NODE_BINARY permet de forcer un binaire Node specifique (CI hors Docker).
+if [ -n "${NODE_BINARY:-}" ]; then
+    PATH="$(dirname "$NODE_BINARY"):$PATH"
+    export PATH
+fi
+
+build_with_local_node() {
+    echo "==> Frontend : npm ci && npm run build (Node $(node --version))"
+    (cd "$ROOT/frontend" && npm ci --no-audit --no-fund && npm run build)
+}
+
+build_with_docker() {
+    echo "==> Frontend : npm ci && npm run build ($NODE_IMAGE)"
+    docker run --rm \
+        --user "$(id -u):$(id -g)" \
+        -e HOME=/tmp \
+        -e NPM_CONFIG_CACHE=/tmp/npm-cache \
+        -v "$ROOT:/app" \
+        -w /app/frontend \
+        "$NODE_IMAGE" \
+        sh -c 'npm ci --no-audit --no-fund && npm run build'
+}
+
+if command -v node >/dev/null 2>&1 \
+    && node -e 'process.exit(parseInt(process.versions.node, 10) >= 26 ? 0 : 1)' 2>/dev/null; then
+    build_with_local_node
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    build_with_docker
+else
+    echo "Node >= 26 requis (Vite 8), ou Docker avec l'image $NODE_IMAGE." >&2
+    echo "Definir NODE_BINARY=/chemin/vers/node pour utiliser un Node local specifique." >&2
+    exit 1
+fi
+
+for asset in app.js app.css; do
+    if [ ! -s "$ROOT/public/build/$asset" ]; then
+        echo "Erreur : public/build/$asset absent ou vide apres le build." >&2
+        exit 1
+    fi
+done
+echo "==> Artefacts OK : public/build/app.js, public/build/app.css"
+
+[ "$CHECK_SERVE" -eq 1 ] || exit 0
+
+PHP_BIN=${PHP_BIN:-"$ROOT/bin/php"}
+if ! "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80500 && PHP_VERSION_ID < 80600 ? 0 : 1);' >/dev/null 2>&1; then
+    echo "PHP 8.5 est requis pour --check (definir PHP_BIN ou PHP85_BIN)." >&2
+    exit 1
+fi
+command -v curl >/dev/null 2>&1 || { echo "curl est requis pour --check." >&2; exit 1; }
+
+PORT=${CHECK_PORT:-$("$PHP_BIN" -r '$s=stream_socket_server("tcp://127.0.0.1:0",$e,$m); echo parse_url(stream_socket_get_name($s,false),PHP_URL_PORT); fclose($s);')}
+LOG=$(mktemp "${TMPDIR:-/tmp}/build-frontend-log.XXXXXX")
+OUT=$(mktemp "${TMPDIR:-/tmp}/build-frontend-out.XXXXXX")
+PHP_PID=
+
+cleanup() {
+    if [ -n "$PHP_PID" ]; then
+        kill "$PHP_PID" 2>/dev/null || true
+    fi
+    rm -f "$LOG" "$OUT"
+}
+trap cleanup EXIT INT TERM
+
+echo "==> Verification : GET http://127.0.0.1:$PORT/"
+(cd "$ROOT" && exec "$PHP_BIN" -S "127.0.0.1:$PORT" -t public >"$LOG" 2>&1) &
+PHP_PID=$!
+
+code=000
+i=0
+while [ "$i" -lt 40 ]; do
+    code=$(curl -s -o "$OUT" -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null || true)
+    [ "$code" = "200" ] && break
+    # 000 = serveur pas encore pret ; 4xx/5xx = erreur applicative, inutile de retry.
+    case "$code" in
+        000|"") i=$((i + 1)); sleep 0.25 ;;
+        *) break ;;
+    esac
+done
+
+if [ "$code" != "200" ]; then
+    echo "Erreur : GET / a renvoye $code au lieu de 200." >&2
+    cat "$LOG" >&2
+    exit 1
+fi
+
+if ! grep -q '/build/app.js' "$OUT" || ! grep -q '/build/app.css' "$OUT"; then
+    echo "Erreur : la reponse ne reference pas le bundle." >&2
+    exit 1
+fi
+
+echo "==> HomeController OK : HTTP 200, bundle reference"

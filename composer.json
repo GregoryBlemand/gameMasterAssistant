@@ -21,6 +21,7 @@
         "symfony/expression-language": "7.4.*",
         "symfony/flex": "^2",
         "symfony/framework-bundle": "7.4.*",
+        "symfony/mailer": "7.4.*",
         "symfony/property-access": "7.4.*",
         "symfony/property-info": "7.4.*",
         "symfony/runtime": "7.4.*",
@@ -70,6 +71,8 @@
         "post-update-cmd": [
             "@auto-scripts"
         ],
+        "build:frontend": "bin/build-frontend",
+        "build:frontend:check": "bin/build-frontend --check",
         "start": "bin/php -S 127.0.0.1:8000 -t public",
         "start:local": "@start",
         "setup": [
