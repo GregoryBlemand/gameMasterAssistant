@@ -4,6 +4,8 @@ ARG NODE_IMAGE=node:26.13.1-alpine
 ARG PHP_IMAGE=php:8.5.13-fpm-bookworm
 ARG COMPOSER_IMAGE=composer:2.11.2
 
+FROM ${COMPOSER_IMAGE} AS composer
+
 FROM ${NODE_IMAGE} AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -12,7 +14,6 @@ COPY frontend/ ./
 RUN npm run build
 
 FROM ${PHP_IMAGE} AS base
-ARG COMPOSER_IMAGE
 
 ENV COMPOSER_ALLOW_SUPERUSER=1 \
     COMPOSER_HOME=/tmp/composer
@@ -24,13 +25,12 @@ RUN apt-get update \
         nginx \
         supervisor \
         unzip \
-    && docker-php-ext-install opcache \
     && ln -sf /dev/stdout /var/log/nginx/access.log \
     && ln -sf /dev/stderr /var/log/nginx/error.log \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=${COMPOSER_IMAGE} /usr/bin/composer /usr/bin/composer
+COPY --from=composer /usr/bin/composer /usr/bin/composer
 
 WORKDIR /app
 
@@ -45,10 +45,17 @@ RUN composer install \
         --optimize-autoloader
 
 FROM base AS runtime
+# Copier chaque répertoire par son nom : une COPY multi-sources déverse le
+# contenu des dossiers dans /app (bin/console deviendrait /app/console).
+COPY bin/ bin/
+COPY config/ config/
+COPY migrations/ migrations/
+COPY src/ src/
+COPY templates/ templates/
+COPY public/ public/
+COPY composer.json composer.lock symfony.lock ./
 COPY --from=frontend /app/public/build /app/public/build
 COPY --from=vendor /app/vendor /app/vendor
-
-COPY bin config migrations public src templates symfony.lock ./
 COPY docker/php-prod.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/fpm-pool.conf /usr/local/etc/php-fpm.d/www.conf
 COPY docker/nginx-prod.conf /etc/nginx/sites-available/default
@@ -57,11 +64,15 @@ COPY docker/check-prod-env.sh /usr/local/bin/check-prod-env
 COPY docker/entrypoint-prod.sh /usr/local/bin/app-entrypoint
 
 RUN chmod 755 /usr/local/bin/check-prod-env /usr/local/bin/app-entrypoint \
+    && chmod -R a+rX bin config migrations public src templates \
+    && chmod 644 composer.json composer.lock symfony.lock \
     && chmod 644 /usr/local/etc/php/conf.d/zz-app.ini \
         /usr/local/etc/php-fpm.d/www.conf \
         /etc/nginx/sites-available/default \
         /etc/supervisor/conf.d/app.conf \
     && mkdir -p data var/cache var/log var/mail \
+    && printf '# Configuration fournie par l environnement (compose --env-file).\n' > .env \
+    && chmod 644 .env \
     && APP_ENV=prod APP_DEBUG=0 APP_SECRET=build-placeholder-only JWT_SECRET=build-placeholder-only \
         APP_URL=http://localhost DEFAULT_URI=http://localhost \
         MAIL_FROM="Build <build@example.test>" DATABASE_URL=sqlite:////app/data/gamemaster.db \
