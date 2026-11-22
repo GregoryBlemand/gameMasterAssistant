@@ -6,11 +6,22 @@ namespace App\Tests\Unit;
 
 use App\Command\SeedCommand;
 use App\Entity\Campaign;
+use App\Entity\CampaignInvitation;
 use App\Entity\CampaignMembership;
+use App\Entity\Character;
+use App\Entity\Note;
+use App\Entity\Npc;
+use App\Entity\Quest;
+use App\Entity\Scene;
 use App\Entity\User;
 use App\Repository\CampaignRepository;
 use App\Repository\UserRepository;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -22,6 +33,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  * Toutes les dépendances sont simulées : aucun accès à la base, aucune donnée
  * de démonstration n'est créée pendant les tests.
  */
+#[AllowMockObjectsWithoutExpectations]
 final class SeedCommandTest extends TestCase
 {
     private EntityManagerInterface $entityManager;
@@ -172,6 +184,100 @@ final class SeedCommandTest extends TestCase
             static fn (object $entity): bool => $entity instanceof User || $entity instanceof CampaignMembership
         );
         self::assertSame([], $unwanted);
+    }
+
+    #[DataProvider('incompatibleSelectionProvider')]
+    public function testIncompatibleSelectionOptionsAreRejected(string $first, string $second): void
+    {
+        $this->users->expects($this->never())->method('findOneByEmail');
+        $this->campaigns->expects($this->never())->method('findOneBy');
+        $this->entityManager->expects($this->never())->method('persist');
+        $this->entityManager->expects($this->never())->method('wrapInTransaction');
+        $tester = $this->tester();
+
+        $status = $tester->execute([$first => true, $second => true]);
+
+        self::assertSame(Command::FAILURE, $status);
+        self::assertStringContainsString('sont incompatibles', $tester->getDisplay());
+    }
+
+    public static function incompatibleSelectionProvider(): iterable
+    {
+        $options = ['--cats', '--cats-box', '--dnd', '--cyberpunk'];
+        foreach ($options as $i => $first) {
+            foreach (\array_slice($options, $i + 1) as $second) {
+                yield $first . ' + ' . $second => [$first, $second];
+            }
+        }
+    }
+
+    public function testSecondRunSkipsExistingCampaignsWithoutCreatingAnything(): void
+    {
+        $mj = (new User())->setEmail('mj@exemple.test');
+        $pj = (new User())->setEmail('pj@exemple.test');
+        $mj->markEmailVerified();
+        $pj->markEmailVerified();
+        $this->users->method('findOneByEmail')->willReturnCallback(
+            static fn (string $email): User => 'mj@exemple.test' === $email ? $mj : $pj
+        );
+        $this->passwordHasher->expects($this->never())->method('hashPassword');
+        $this->campaigns->expects($this->exactly(4))->method('findOneBy')->willReturn(new Campaign());
+        $this->entityManager->expects($this->never())->method('persist');
+        $this->entityManager->expects($this->never())->method('createQuery');
+        $this->entityManager->expects($this->never())->method('wrapInTransaction');
+        $tester = $this->tester();
+
+        $status = $tester->execute([]);
+
+        self::assertSame(Command::SUCCESS, $status);
+        self::assertStringContainsString('Les campagnes d’exemple sont déjà présentes', $tester->getDisplay());
+        self::assertStringNotContainsString('Données d’exemple chargées', $tester->getDisplay());
+    }
+
+    public function testForcePurgesJoinTableAndResetsSqliteSequence(): void
+    {
+        $statements = [];
+        $connection = $this->createStub(Connection::class);
+        $connection->method('executeStatement')->willReturnCallback(
+            static function (string $sql) use (&$statements): int {
+                $statements[] = $sql;
+
+                return 0;
+            }
+        );
+        $connection->method('getDatabasePlatform')->willReturn(new SQLitePlatform());
+        $this->entityManager->method('getConnection')->willReturn($connection);
+        $queries = [];
+        $query = $this->createStub(Query::class);
+        $query->method('execute')->willReturn(0);
+        $this->entityManager->method('createQuery')->willReturnCallback(
+            static function (string $sql) use ($query, &$queries): Query {
+                $queries[] = $sql;
+
+                return $query;
+            }
+        );
+        $this->campaigns->method('findOneBy')->willReturn(null);
+        $this->campaigns->method('findAll')->willReturn([]);
+        $this->entityManager->expects($this->once())->method('wrapInTransaction')->willReturnCallback(
+            static function (callable $callback): void {
+                $callback();
+            }
+        );
+
+        $status = $this->tester()->execute(['--force' => true]);
+
+        self::assertSame(Command::SUCCESS, $status);
+        self::assertSame(['DELETE FROM scenes_npcs', 'DELETE FROM sqlite_sequence'], $statements);
+        self::assertSame([
+            'DELETE FROM ' . CampaignInvitation::class,
+            'DELETE FROM ' . CampaignMembership::class,
+            'DELETE FROM ' . Character::class,
+            'DELETE FROM ' . Npc::class,
+            'DELETE FROM ' . Scene::class,
+            'DELETE FROM ' . Quest::class,
+            'DELETE FROM ' . Note::class,
+        ], $queries);
     }
 
     private function tester(): CommandTester
