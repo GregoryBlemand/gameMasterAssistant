@@ -1053,7 +1053,7 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les neuf suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (407 assertions au total). Une dixième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut :
+Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (472 contrôles au total). Une onzième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
@@ -1066,6 +1066,7 @@ Les neuf suites locales suivantes sont **versionnées dans `tests/e2e/suites`** 
 | `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 57 |
 | `flows-auth.mjs` | parcours complet authentifié : création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 29 |
 | `members.mjs` | membres et fiches : droits du propriétaire et du co-MJ, protection du propriétaire, assignation/libération, retrait d'un membre avec libération des fiches et propositions, suppression d'une fiche libre, modale « Membres & fiches » | 56 |
+| `two-factor.mjs` | activation TOTP et QR, mauvais code, challenge à la connexion, code de secours, désactivation, rate limit, reset password | 52 |
 | `prod-smoke.mjs` | image prod : proxy `/health`, `/api/health`, coquille et assets `/build/*`, `/api/docs` et `/api/me` anonymes en `401`, connexion d'un compte vérifié non-démo, cookie de refresh, absence des comptes `mj@exemple.test` / `pj@exemple.test` | 22 |
 
 Après une modification du frontend, reconstruire le bundle avant de lancer les tests. Les suites de référence sont versionnées dans `tests/e2e` : le runner démarre un serveur PHP sur un port libre, purge `cache.app`, applique le seed attendu par chaque suite puis exécute les fichiers de `tests/e2e/suites` séquentiellement.
@@ -1074,7 +1075,7 @@ Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19, `n
 
 ```bash
 npm install              # jsdom (une fois)
-npm run test:e2e:build   # construit le frontend puis lance les 9 suites
+npm run test:e2e:build   # construit le frontend puis lance les suites locales
 npm test                 # bundle déjà construit
 node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 ```
