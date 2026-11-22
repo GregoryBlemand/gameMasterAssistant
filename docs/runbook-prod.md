@@ -78,6 +78,18 @@ Le healthcheck Docker interroge `/api/health` toutes les 30 secondes ; il indiqu
 
 Après chaque mise en production ou rollback, relancez `bin/smoke-prod` puis vérifiez qu'aucune nouvelle alerte `5xx` n'apparaît dans les cinq minutes suivant le démarrage.
 
+Pour un contrôle plus complet (bundle servi, routes protégées, connexion réelle, absence de comptes démo), lancez la suite E2E externe depuis le poste d'exploitation :
+
+```bash
+PROD_BASE_URL=https://gma.votre-domaine.example \
+  PROD_TEST_EMAIL=ops@votre-domaine.example PROD_TEST_PASSWORD='…' \
+  npm run test:prod-smoke
+```
+
+`PROD_TEST_EMAIL` doit désigner un compte vérifié non-démo existant : la suite ne crée ni compte ni donnée et n'utilise pas `var/mail` (le SMTP est réel en production). Elle échoue si `mj@exemple.test` ou `pj@exemple.test` parvient à se connecter, ce qui signalerait un seed de démonstration chargé par erreur. `E2E_HTTP_TIMEOUT` (10 000 ms par défaut) borne chaque requête.
+
+Côté dépôt, les contrôles unitaires de configuration, de seed prod, d'artefacts et d'entrypoint se lancent avec `bin/php vendor/bin/phpunit` (ou `composer test:unit`) ; ils ne nécessitent ni Docker ni base de données.
+
 ## Performance et budget de réponse
 
 L'entrypoint active `PRAGMA journal_mode=WAL` sur le volume `gma_data` avant de démarrer PHP-FPM : les lectures ne bloquent pas l'unique writer. Il exécute aussi `cache:warmup` ; l'OPcache est configuré avec `validate_timestamps=0`, donc toute mise à jour de code passe par la recréation du conteneur. Les index de lecture ajoutés par `Version20261122183000` couvrent les tris de `/api/campaigns/{id}/overview` et la recherche par jeton de vérification d'email.

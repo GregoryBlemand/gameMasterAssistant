@@ -23,3 +23,8 @@
 # Fichiers temporaires d’éditeur
 *.swp
 *.swo
+
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###

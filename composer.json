@@ -72,6 +72,7 @@
         "post-update-cmd": [
             "@auto-scripts"
         ],
+        "test:unit": "bin/php vendor/bin/phpunit",
         "build:frontend": "bin/build-frontend",
         "build:frontend:check": "bin/build-frontend --check",
         "start": "bin/php -S 127.0.0.1:8000 -t public",
@@ -90,5 +91,8 @@
             "allow-contrib": false,
             "require": "7.4.*"
         }
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.4"
     }
 }

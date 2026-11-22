@@ -776,7 +776,25 @@ Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemp
 
 ## Vérifications et tests
 
-Les suites end-to-end sont versionnées dans `tests/e2e`. Le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis exécute les neuf suites séquentiellement. La suite complète dure environ 1 à 2 min et totalise 407 assertions.
+### Tests unitaires (`T-PROD-UT-01`)
+
+PHPUnit 13 est installé en dépendance de développement. Les tests vivent dans `tests/Unit` et ne nécessitent ni Docker, ni base de données, ni pilote SQLite :
+
+```bash
+bin/php vendor/bin/phpunit          # ou : composer test:unit
+bin/php vendor/bin/phpunit --testdox
+```
+
+Ils couvrent :
+
+- `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
+- `SeedCommandTest` : incompatibilité `--prod`/`--force`, propriétaire requis/vérifié, et absence de comptes démo ou de joueur assigné en mode `--prod` ;
+- `ProdArtifactsTest` : présence de `public/build/app.{js,css}`, références dans `public/index.html`, versions figées du `Dockerfile.prod` ;
+- `ProdEntrypointTest` : exécution de l'entrypoint avec des commandes factices, ordre des étapes, absence de `app:seed`, arrêt immédiat sur configuration invalide.
+
+### Tests end-to-end
+
+Les suites end-to-end sont versionnées dans `tests/e2e`. Pour les neuf suites locales, le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis les exécute séquentiellement. La suite locale complète dure environ 1 à 2 min et totalise 407 assertions. La dixième suite, `prod-smoke.mjs`, est **externe** : elle cible une image de production déjà démarrée et ne lance ni serveur PHP local, ni seed, ni email de test.
 
 Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19 pour lancer les suites, et bundle frontend construit (`public/build/app.js`).
 
@@ -786,6 +804,11 @@ npm run test:e2e:build   # reconstruit le frontend puis lance les suites
 npm test                 # bundle déjà construit
 node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 npm run test:load -- --endpoint=me  # banc de charge (voir « Performance »)
+
+# Suite prod (image déjà démarrée, compte vérifié non-démo) :
+PROD_BASE_URL=http://127.0.0.1:8080 \
+  PROD_TEST_EMAIL=ops@votre-domaine.example PROD_TEST_PASSWORD='…' \
+  npm run test:prod-smoke
 ```
 
 | Suite | Couverture | Assertions |
@@ -799,8 +822,9 @@ npm run test:load -- --endpoint=me  # banc de charge (voir « Performance »)
 | `cyberpunk.mjs` | rulepack Cyberpunk RED : descripteur, validation, formulaire généré, fiche, jets d10, outils, espace PJ | 82 |
 | `campaign-touch.mjs` | `updated_at` de la campagne rafraîchi par ses enfants | 28 |
 | `members.mjs` | rôles et co-MJ, retrait d'un membre, assignation/libération et suppression de fiches, modale « Membres & fiches » | 56 |
+| `prod-smoke.mjs` | image prod : proxy, `/api/health`, bundle, assets, routes protégées, connexion non-démo, absence des comptes démo | 22 |
 
-> Les seeds du runner utilisent `--force` : ils réinitialisent les campagnes d'exemple (les comptes utilisateurs sont conservés). Ne lancez pas les tests sur une base dont vous voulez préserver les campagnes. Le journal du serveur est écrit dans `var/log/e2e-server.log` ; `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite. Une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`.
+> Les seeds du runner utilisent `--force` : ils réinitialisent les campagnes d'exemple (les comptes utilisateurs sont conservés). Ne lancez pas les tests sur une base dont vous voulez préserver les campagnes. Le journal du serveur est écrit dans `var/log/e2e-server.log` ; `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite. Une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`. `prod-smoke.mjs` n'est incluse dans un `npm test` que si `PROD_BASE_URL` est défini (sinon seul `--only=prod-smoke` la sélectionne) : elle n'utilise jamais `var/mail`, puisque la production envoie ses emails par SMTP réel. `PROD_TEST_EMAIL`/`PROD_TEST_PASSWORD` doivent désigner un compte vérifié existant ; `E2E_HTTP_TIMEOUT` (10 000 ms) borne chaque requête.
 
 `flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `cyberpunk.mjs` couvre le rulepack Cyberpunk RED : descripteur exposé par l'API (dix caractéristiques, dix rôles, 23 compétences, types de capacités), validation des `system_data` (caractéristique hors bornes, humanité au-delà du maximum, compétence inconnue), formulaire généré depuis le schéma (sections, bornes, répéteurs, formules de PV et d'humanité recalculées), création complète et persistance, fiche détaillée (caractéristiques, compétences, armes, cyberware, capacité de rôle), ajustement des PV, vues capacités et tableau de bord, jet d10 + caractéristique + compétence, puis parcours PJ (fiche en lecture seule, notes du MJ masquées, PV ajustables). `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription sans session, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `auth-account.mjs` couvre l'inscription sans session avec email écrit dans `var/mail/`, le refus `403` avant vérification, la vérification à usage unique avec auto-login, le renvoi sans énumération, le mot de passe oublié, la réinitialisation (jeton à usage unique, révocation de toutes les sessions, ancien mot de passe refusé), la limitation de débit (`429` + `Retry-After`) et les parcours frontend des vues `#/verify-email`, `#/forgot-password` et `#/reset-password`. Le runner purge `cache.app` avant chaque suite, ce qui réinitialise les compteurs de limitation de débit. Les anciennes suites historiques (rendu D&D 5e, rôles, invitations) restent hors dépôt dans `/tmp/gm-test` ; elles précèdent l'authentification JWT et ne font pas partie de la couverture versionnée. `members.mjs` couvre les droits du propriétaire et des co-MJ, la protection du propriétaire (`422`), l'assignation immédiate et la libération d'une fiche, le retrait d'un membre avec libération de ses fiches et propositions, la suppression d'une fiche libre, puis le parcours complet de la modale « Membres & fiches » (rôle, assignation, retrait, confirmation).
 

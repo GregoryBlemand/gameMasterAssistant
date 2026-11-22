@@ -10,6 +10,7 @@
     "test": "node tests/e2e/run.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:e2e:build": "node tests/e2e/run.mjs --build",
+    "test:prod-smoke": "node tests/e2e/run.mjs --only=prod-smoke",
     "test:load": "node tests/load/bench.mjs"
   },
   "devDependencies": {

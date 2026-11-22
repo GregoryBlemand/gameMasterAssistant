@@ -1012,7 +1012,7 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les neuf suites suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (407 assertions au total) :
+Les neuf suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (407 assertions au total). Une dixième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
@@ -1025,6 +1025,7 @@ Les neuf suites suivantes sont **versionnées dans `tests/e2e/suites`** et lanc�
 | `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 57 |
 | `flows-auth.mjs` | parcours complet authentifié : création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 29 |
 | `members.mjs` | membres et fiches : droits du propriétaire et du co-MJ, protection du propriétaire, assignation/libération, retrait d'un membre avec libération des fiches et propositions, suppression d'une fiche libre, modale « Membres & fiches » | 56 |
+| `prod-smoke.mjs` | image prod : proxy `/health`, `/api/health`, coquille et assets `/build/*`, `/api/docs` et `/api/me` anonymes en `401`, connexion d'un compte vérifié non-démo, cookie de refresh, absence des comptes `mj@exemple.test` / `pj@exemple.test` | 22 |
 
 Après une modification du frontend, reconstruire le bundle avant de lancer les tests. Les suites de référence sont versionnées dans `tests/e2e` : le runner démarre un serveur PHP sur un port libre, purge `cache.app`, applique le seed attendu par chaque suite puis exécute les fichiers de `tests/e2e/suites` séquentiellement.
 
@@ -1039,7 +1040,24 @@ node tests/e2e/run.mjs --only=auth  # filtre les suites par nom
 
 Le runner affiche le détail de chaque assertion, le journal du serveur dans `var/log/e2e-server.log` et un code de sortie non nul en cas d'échec. `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite ; une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`.
 
-Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`) : `app:seed --force` pour `campaign-touch`, `initiative`, `cats-schema` et `members`, `app:seed --cyberpunk --force` pour `cyberpunk`, `app:seed --dnd --force` pour `auth-refresh`, `npc-stats` et `flows-auth`, aucune réinitialisation pour `auth-account` (qui purge seulement le cache et `var/mail`).
+Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`) : `app:seed --force` pour `campaign-touch`, `initiative`, `cats-schema` et `members`, `app:seed --cyberpunk --force` pour `cyberpunk`, `app:seed --dnd --force` pour `auth-refresh`, `npc-stats` et `flows-auth`, aucune réinitialisation pour `auth-account` (qui purge seulement le cache et `var/mail`). `prod-smoke.mjs` est marquée `external` : le runner ne démarre aucun serveur, ne purge aucun cache et n'applique aucun seed pour elle.
+
+```bash
+PROD_BASE_URL=http://127.0.0.1:8080 \
+  PROD_TEST_EMAIL=ops@votre-domaine.example PROD_TEST_PASSWORD='…' \
+  npm run test:prod-smoke
+```
+
+`PROD_TEST_EMAIL` doit être un compte vérifié non-démo existant ; la suite échoue explicitement si les identifiants sont absents. Elle vérifie aussi que les comptes de démonstration ne peuvent pas se connecter, ce qui détecte un seed accidentel dans l'image de production.
+
+### 8.2.1 Tests unitaires de production
+
+PHPUnit 13 (`tests/Unit`, `phpunit.dist.xml`, `composer test:unit`) couvre sans Docker ni base de données :
+
+- `ProdEnvCheckTest` : présence des neuf variables requises, refus des valeurs d'exemple et de développement, et fait que `ALLOW_INSECURE_SECRETS=1` ne lève que la contrainte de longueur des secrets ;
+- `SeedCommandTest` : refus de `--prod --force`, propriétaire requis et vérifié, aucun compte démo ni joueur assigné créé en mode `--prod` ;
+- `ProdArtifactsTest` : artefacts `public/build/app.{js,css}`, références dans la coquille, versions Node/PHP figées et copie du bundle dans `Dockerfile.prod` ;
+- `ProdEntrypointTest` : ordre des étapes de `docker/entrypoint-prod.sh`, absence de `app:seed`, arrêt sur configuration invalide.
 
 ### 8.3 Critères d'acceptation
 

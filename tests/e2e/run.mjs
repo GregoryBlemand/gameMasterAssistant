@@ -6,10 +6,16 @@
  * seed attendu par chaque suite, purge le cache applicatif (limitation de
  * débit) et exécute les suites séquentiellement.
  *
+ * La suite `prod-smoke.mjs` est « externe » : elle cible une image de
+ * production déjà démarrée, sans serveur PHP local ni seed. Elle n'est lancée
+ * que si PROD_BASE_URL est défini ou si elle est explicitement sélectionnée.
+ *
  * Usage :
  *   node tests/e2e/run.mjs             # bundle déjà construit
  *   node tests/e2e/run.mjs --build     # reconstruit le frontend avant
  *   node tests/e2e/run.mjs --only=auth # filtre les suites par nom
+ *   PROD_BASE_URL=http://127.0.0.1:8080 PROD_TEST_EMAIL=... PROD_TEST_PASSWORD=... \
+ *     node tests/e2e/run.mjs --only=prod-smoke
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,6 +32,8 @@ const CONSOLE = path.join(PROJECT_DIR, 'bin/console');
 const BUNDLE = path.join(PROJECT_DIR, 'public/build/app.js');
 const SERVER_LOG = path.join(PROJECT_DIR, 'var/log/e2e-server.log');
 const TIMEOUT = Number(process.env.E2E_TIMEOUT || 180_000);
+const PROD_BASE_URL = (process.env.PROD_BASE_URL || '').replace(/\/$/, '');
+const DEFAULT_PROD_URL = 'http://127.0.0.1:8080';
 
 const SUITES = [
   // Suite API + frontend des parcours de compte (pas de seed : base inchangée).
@@ -38,7 +46,9 @@ const SUITES = [
   { file: 'auth-refresh.mjs', seed: ['--dnd'] },
   { file: 'npc-stats.mjs', seed: ['--dnd'] },
   { file: 'flows-auth.mjs', seed: ['--dnd'] },
-  { file: 'members.mjs', seed: [] }
+  { file: 'members.mjs', seed: [] },
+  // `external: true` = cible l'image prod, pas le serveur PHP du runner.
+  { file: 'prod-smoke.mjs', seed: null, external: true }
 ];
 
 const argv = process.argv.slice(2);
@@ -116,7 +126,10 @@ function tail(file, lines = 12) {
   return fs.readFileSync(file, 'utf8').trimEnd().split('\n').slice(-lines).join('\n');
 }
 
-const suites = SUITES.filter((suite) => !only || suite.file.includes(only));
+const wantsProd = Boolean(PROD_BASE_URL) || Boolean(only && only.includes('prod-smoke'));
+const suites = SUITES.filter(
+  (suite) => (!only || suite.file.includes(only)) && (wantsProd || !suite.external)
+);
 if (!suites.length) {
   console.error(`Aucune suite ne correspond à « ${only} ».`);
   process.exit(1);
@@ -125,39 +138,45 @@ if (!suites.length) {
 let server = null;
 const failures = [];
 const startedAt = Date.now();
+const hasLocal = suites.some((suite) => !suite.external);
+let baseUrl = PROD_BASE_URL || DEFAULT_PROD_URL;
 
 try {
-  if (build) {
-    console.log('▶ Construction du frontend (npm run build)');
-    await run('npm', ['run', 'build'], FRONTEND_DIR);
-  }
+  if (hasLocal) {
+    if (build) {
+      console.log('▶ Construction du frontend (npm run build)');
+      await run('npm', ['run', 'build'], FRONTEND_DIR);
+    }
 
-  if (!fs.existsSync(BUNDLE)) {
-    console.error('✗ Bundle absent. Lancez `npm run test:e2e:build` (ou `cd frontend && npm run build`).');
-    process.exit(1);
-  }
+    if (!fs.existsSync(BUNDLE)) {
+      console.error('✗ Bundle absent. Lancez `npm run test:e2e:build` (ou `cd frontend && npm run build`).');
+      process.exit(1);
+    }
 
-  const bundleTime = fs.statSync(BUNDLE).mtimeMs;
-  const sourcesTime = newestMtime(path.join(FRONTEND_DIR, 'src'));
-  if (bundleTime < sourcesTime) {
-    console.warn('⚠ Le bundle est plus ancien que les sources : relancez avec --build pour tester le code courant.\n');
-  }
+    const bundleTime = fs.statSync(BUNDLE).mtimeMs;
+    const sourcesTime = newestMtime(path.join(FRONTEND_DIR, 'src'));
+    if (bundleTime < sourcesTime) {
+      console.warn('⚠ Le bundle est plus ancien que les sources : relancez avec --build pour tester le code courant.\n');
+    }
 
-  const port = await freePort();
-  const baseUrl = `http://127.0.0.1:${port}`;
-  fs.mkdirSync(path.dirname(SERVER_LOG), { recursive: true });
-  const log = fs.openSync(SERVER_LOG, 'w');
-  server = spawn(PHP, ['-S', `127.0.0.1:${port}`, '-t', 'public'], {
-    cwd: PROJECT_DIR,
-    stdio: ['ignore', log, log]
-  });
+    const port = await freePort();
+    baseUrl = `http://127.0.0.1:${port}`;
+    fs.mkdirSync(path.dirname(SERVER_LOG), { recursive: true });
+    const log = fs.openSync(SERVER_LOG, 'w');
+    server = spawn(PHP, ['-S', `127.0.0.1:${port}`, '-t', 'public'], {
+      cwd: PROJECT_DIR,
+      stdio: ['ignore', log, log]
+    });
 
-  if (!(await waitForHealth(baseUrl))) {
-    console.error('✗ Le serveur PHP n’a pas démarré. Dernières lignes du journal :');
-    console.error(tail(SERVER_LOG));
-    process.exit(1);
+    if (!(await waitForHealth(baseUrl))) {
+      console.error('✗ Le serveur PHP n’a pas démarré. Dernières lignes du journal :');
+      console.error(tail(SERVER_LOG));
+      process.exit(1);
+    }
+    console.log(`▶ Serveur PHP sur ${baseUrl} (journal : ${path.relative(PROJECT_DIR, SERVER_LOG)})\n`);
+  } else {
+    console.log(`▶ Image production ciblée sur ${baseUrl} (aucun seed, aucun serveur local)\n`);
   }
-  console.log(`▶ Serveur PHP sur ${baseUrl} (journal : ${path.relative(PROJECT_DIR, SERVER_LOG)})\n`);
 
   for (const suite of suites) {
     const name = suite.file.replace(/\.mjs$/, '');
@@ -165,12 +184,14 @@ try {
     const suiteStarted = Date.now();
 
     try {
-      await run(PHP, [CONSOLE, 'cache:pool:clear', 'cache.app'], PROJECT_DIR, { capture: true });
-      if (suite.seed) {
-        await run(PHP, [CONSOLE, 'app:seed', ...suite.seed, '--force'], PROJECT_DIR, { capture: true });
-      }
-      if (suite.clearMail) {
-        fs.rmSync(path.join(PROJECT_DIR, 'var/mail'), { recursive: true, force: true });
+      if (!suite.external) {
+        await run(PHP, [CONSOLE, 'cache:pool:clear', 'cache.app'], PROJECT_DIR, { capture: true });
+        if (suite.seed) {
+          await run(PHP, [CONSOLE, 'app:seed', ...suite.seed, '--force'], PROJECT_DIR, { capture: true });
+        }
+        if (suite.clearMail) {
+          fs.rmSync(path.join(PROJECT_DIR, 'var/mail'), { recursive: true, force: true });
+        }
       }
 
       const exited = await new Promise((resolve, reject) => {
@@ -179,8 +200,9 @@ try {
           env: {
             ...process.env,
             BASE_URL: baseUrl,
+            PROD_BASE_URL: baseUrl,
             PROJECT_DIR,
-            MAIL_DIR: path.join(PROJECT_DIR, 'var/mail')
+            ...(suite.external ? {} : { MAIL_DIR: path.join(PROJECT_DIR, 'var/mail') })
           },
           stdio: 'inherit'
         });
