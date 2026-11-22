@@ -806,20 +806,35 @@ Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemp
 
 ## Vérifications et tests
 
-### Tests unitaires (`T-PROD-UT-01`)
+### Tests PHP (`T-PROD-UT-01`, `T-FIX-05`)
 
-PHPUnit 13 est installé en dépendance de développement. Les tests vivent dans `tests/Unit` et ne nécessitent ni Docker, ni base de données, ni pilote SQLite :
+PHPUnit 13 est installé en dépendance de développement. Trois suites sont séparées :
 
 ```bash
-bin/php vendor/bin/phpunit          # ou : composer test:unit
-bin/php vendor/bin/phpunit --testdox
+composer test                       # Unit + Smoke (défaut, sans base)
+composer test:unit                  # 265 tests / 1159 assertions
+composer test:smoke                 # 3 tests / 13 assertions (kernel sans base)
+composer test:integration           # 3 tests / 24 assertions (SQLite dédié)
+composer test:all                   # les trois suites
+bin/php vendor/bin/phpunit --testsuite Unit --testdox
 ```
 
-Ils couvrent (255 tests, 1111 assertions) :
+`composer test` n'est **pas** `npm test` : le premier lance PHPUnit, le second les suites e2e Node. Les tests unitaires (`tests/Unit`) ne nécessitent ni Docker, ni base, ni `pdo_sqlite`. La suite `Smoke` (`tests/Smoke`) démarre le kernel pour vérifier la route `/api/health` et le câblage du registre des systèmes, sans ouvrir de connexion DB. La suite `Integration` (`tests/Integration`) exige **PHP 8.5 avec `pdo_sqlite`** ; sur cet environnement, la lancer dans le conteneur :
+
+```bash
+newgrp docker
+docker-compose exec -T -e APP_ENV=test app composer test:integration
+```
+
+Elle utilise `data/gamemaster_test<TEST_TOKEN>.db` (jamais `data/gamemaster.db`), applique les migrations au début de la classe, isole chaque test par transaction rollback et supprime ses fichiers `.db`/`-wal`/`-shm` à la fin. `TEST_TOKEN` permet de paralléliser. Les factories et doubles partagés sont dans `tests/Support` (`EntityIdsTrait`, `ControllerTestTrait`, `DoctrineMockTrait`, `DoctrineEventArgsTrait`).
+
+Les suites couvrent au total **271 tests / 1196 assertions** :
 
 - `TwoFactorServiceTest`, `TwoFactorChallengeTest`, `TwoFactorRecoveryCodeTest` et `TwoFactorRateLimiterTest` : vecteurs RFC 6238, fenêtre ±30 s, anti-rejeux, chiffrement AES-256-GCM, challenges opaques à usage unique, codes de secours et limitation 5/5 min ;
 - `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
-- `SeedCommandTest` : incompatibilité `--prod`/`--force`, propriétaire requis/vérifié, et absence de comptes démo ou de joueur assigné en mode `--prod` ;
+- `SeedCommandTest` : incompatibilité `--prod`/`--force` et des options de sélection, propriétaire requis/vérifié, absence de comptes démo en `--prod`, idempotence du second passage, ordre des `DELETE` et reset de `sqlite_sequence` en `--force` ;
+- `SeedCommandIdempotenceTest` (intégration) : deux runs sans `--force` sans changement de comptages ni de séquences, `--force` qui reconstruit la baseline, sélection partielle qui conserve les autres campagnes ;
+- `HealthControllerTest` et `HealthWiringTest` : contrat JSON de `/api/health`, route publique enregistrée, réponse sans base et registre `dnd5e`/`cats`/`cyberpunk` câblé par les tags de services ;
 - `ProdArtifactsTest` : présence de `public/build/app.{js,css}`, références dans `public/index.html`, versions figées du `Dockerfile.prod` ;
 - `ProdEntrypointTest` : exécution de l'entrypoint avec des commandes factices, ordre des étapes, absence de `app:seed`, arrêt immédiat sur configuration invalide ;
 - `JwtServiceTest` : claims émis, durée de vie configurable, jetons malformés/expirés, signature altérée ou signée avec un autre secret, algorithme `none` refusé ;
