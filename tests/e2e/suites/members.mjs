@@ -113,6 +113,31 @@ check('Le propriétaire promeut un joueur en co-MJ', res.status === 200 && res.d
 let me = (await player('/api/me')).data;
 check('Le co-MJ voit son rôle gm dans /api/me', (me.campaigns || []).find((campaign) => campaign.id === dnd.id)?.role === 'gm', JSON.stringify(me.campaigns));
 
+// Cumul des rôles : le PJ promu co-MJ doit voir les deux sections (T-FIX-06).
+{
+  // Session distincte : le navigateur fait tourner le refresh cookie, ce qui
+  // révoquerait celui du client API `player()` utilisé par le reste de la suite.
+  const pjBrowserSession = await login('pj@exemple.test');
+  const pjDom = new JSDOM(html, { url: BASE + '/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const pjWindow = pjDom.window;
+  installBrowserFetch(pjWindow, pjBrowserSession.cookie);
+  pjWindow.print = () => {};
+  pjWindow.HTMLFormElement.prototype.reportValidity = function () { return true; };
+  pjWindow.localStorage.removeItem('gamemaster.campaignId');
+  pjWindow.eval(bundle);
+  const headingsOf = () => [...pjWindow.document.querySelectorAll('.campaign-section .section-heading h2')].map((node) => node.textContent.trim());
+  const until = async (fn) => {
+    const start = Date.now();
+    while (Date.now() - start < 5000) { if (fn()) return true; await sleep(40); }
+    return false;
+  };
+  await until(() => headingsOf().length === 2);
+  const headings = headingsOf();
+  check('Cumul des rôles : sections MJ et PJ', headings[0] === 'Mes campagnes de MJ' && headings[1] === 'Campagnes où je joue', headings.join(' | '));
+  const gmBadge = pjWindow.document.querySelector('.campaign-section .campaign-card .campaign-meta')?.textContent || '';
+  check('Badge co-MJ dans la section MJ', /Co-MJ/.test(gmBadge), gmBadge);
+}
+
 res = await player(`/api/npcs?campaignId=${dnd.id}`);
 check('Le co-MJ accède aux PNJ de la campagne', res.status === 200, String(res.status));
 res = await player(`${campaignPath}/members`);

@@ -11,8 +11,95 @@ function RoleBadge({ role, owner }) {
   );
 }
 
+function CampaignCard({ campaign, role, owner, systems, openCampaign, openMembers, openInvite }) {
+  const system = resolveSystem(systems, campaign.system);
+  const status = CAMPAIGN_STATUS[campaign.status];
+  return (
+    <article
+      className={`campaign-card ${role === 'gm' ? 'is-gm' : 'is-player'}`}
+      data-campaign-id={campaign.id}
+      style={{ '--campaign-color': role === 'gm' ? '#d9b25e' : '#7aa8d9' }}
+    >
+      <button className="campaign-card-main" type="button" onClick={() => openCampaign(campaign)}>
+        <div className="campaign-card-top">
+          <div className="campaign-icon" aria-hidden="true">
+            {system?.icon || '🎲'}
+          </div>
+          <div>
+            <h3>{campaign.title}</h3>
+            <div className="small muted">{system?.label || 'Système de jeu'}</div>
+          </div>
+        </div>
+        <p className="campaign-desc">
+          {campaign.description || 'Aucune description pour le moment.'}
+        </p>
+        <div className="campaign-meta">
+          <RoleBadge role={role} owner={owner} />
+          {status ? <span className={`pill ${status.css}`}>{status.label}</span> : null}
+          {campaign.setting ? <span className="pill">📍 {campaign.setting}</span> : null}
+          {campaign.level_range ? <span className="pill">⚔ {campaign.level_range}</span> : null}
+        </div>
+      </button>
+      <div className="campaign-card-actions">
+        <button className="btn btn-primary btn-sm" type="button" onClick={() => openCampaign(campaign)}>
+          {role === 'gm' ? 'Ouvrir la table' : 'Voir mes fiches'}
+        </button>
+        {role === 'gm' ? (
+          <>
+            <button className="btn btn-ghost btn-sm" data-act="open-members" type="button" onClick={() => openMembers(campaign)}>
+              👥 Membres
+            </button>
+            <button className="btn btn-ghost btn-sm" type="button" onClick={() => openInvite(campaign)}>
+              🔗 Inviter
+            </button>
+          </>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function CampaignSection({ title, items, systems, openCampaign, openMembers, openInvite }) {
+  if (!items.length) return null;
+  return (
+    <section className="campaign-section">
+      <div className="section-heading">
+        <h2>{title}</h2>
+        <span className="muted small">
+          {items.length} campagne{items.length > 1 ? 's' : ''}
+        </span>
+      </div>
+      <div className="campaign-grid">
+        {items.map(({ campaign, role, owner }) => (
+          <CampaignCard
+            key={campaign.id}
+            campaign={campaign}
+            role={role}
+            owner={owner}
+            systems={systems}
+            openCampaign={openCampaign}
+            openMembers={openMembers}
+            openInvite={openInvite}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function CampaignsView() {
   const { campaigns, systems, roleFor, openCampaign, openInvite, openMembers, openCreate, user } = useApp();
+
+  const gmCampaigns = [];
+  const playerCampaigns = [];
+  for (const campaign of campaigns) {
+    const role = roleFor(campaign.id);
+    const owner = user?.campaigns?.find((item) => item.id === campaign.id)?.owner === true;
+    const entry = { campaign, role, owner };
+    // Une campagne plus récente que la liste de rôles du compte est classée côté PJ.
+    if (role === 'gm') gmCampaigns.push(entry);
+    else playerCampaigns.push(entry);
+  }
 
   return (
     <div className="campaigns-view">
@@ -44,58 +131,24 @@ export function CampaignsView() {
           </div>
         </div>
       ) : (
-        <div className="campaign-grid">
-          {campaigns.map((campaign) => {
-            const role = roleFor(campaign.id);
-            const owner = user?.campaigns?.find((item) => item.id === campaign.id)?.owner === true;
-            const system = resolveSystem(systems, campaign.system);
-            const status = CAMPAIGN_STATUS[campaign.status];
-            return (
-              <article
-                key={campaign.id}
-                className={`campaign-card ${role === 'gm' ? 'is-gm' : 'is-player'}`}
-                data-campaign-id={campaign.id}
-                style={{ '--campaign-color': role === 'gm' ? '#d9b25e' : '#7aa8d9' }}
-              >
-                <button className="campaign-card-main" type="button" onClick={() => openCampaign(campaign)}>
-                  <div className="campaign-card-top">
-                    <div className="campaign-icon" aria-hidden="true">
-                      {system?.icon || '🎲'}
-                    </div>
-                    <div>
-                      <h3>{campaign.title}</h3>
-                      <div className="small muted">{system?.label || 'Système de jeu'}</div>
-                    </div>
-                  </div>
-                  <p className="campaign-desc">
-                    {campaign.description || 'Aucune description pour le moment.'}
-                  </p>
-                  <div className="campaign-meta">
-                    <RoleBadge role={role} owner={owner} />
-                    {status ? <span className={`pill ${status.css}`}>{status.label}</span> : null}
-                    {campaign.setting ? <span className="pill">📍 {campaign.setting}</span> : null}
-                    {campaign.level_range ? <span className="pill">⚔ {campaign.level_range}</span> : null}
-                  </div>
-                </button>
-                <div className="campaign-card-actions">
-                  <button className="btn btn-primary btn-sm" type="button" onClick={() => openCampaign(campaign)}>
-                    {role === 'gm' ? 'Ouvrir la table' : 'Voir mes fiches'}
-                  </button>
-                  {role === 'gm' ? (
-                    <>
-                      <button className="btn btn-ghost btn-sm" data-act="open-members" type="button" onClick={() => openMembers(campaign)}>
-                        👥 Membres
-                      </button>
-                      <button className="btn btn-ghost btn-sm" type="button" onClick={() => openInvite(campaign)}>
-                        🔗 Inviter
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        <>
+          <CampaignSection
+            title="Mes campagnes de MJ"
+            items={gmCampaigns}
+            systems={systems}
+            openCampaign={openCampaign}
+            openMembers={openMembers}
+            openInvite={openInvite}
+          />
+          <CampaignSection
+            title="Campagnes où je joue"
+            items={playerCampaigns}
+            systems={systems}
+            openCampaign={openCampaign}
+            openMembers={openMembers}
+            openInvite={openInvite}
+          />
+        </>
       )}
     </div>
   );

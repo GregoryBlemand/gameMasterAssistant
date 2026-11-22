@@ -159,6 +159,7 @@ doc.querySelector('.modal [data-act="ok"]').click();
 // Après suppression, l'application redirige vers la liste des campagnes (#/campaigns).
 check('Redirection vers la liste des campagnes', await waitFor(()=>window.location.hash.replace(/\/+$/,'')==='#/campaigns' && /Bonjour/.test(text('.hero-title'))), window.location.hash+' | '+text('.hero-title'));
 check('Campagne supprimée, seule la campagne d\'origine reste', await waitFor(()=>count('.campaign-card')===1 && /Les Ombres de Valmore/.test(text('.campaign-grid'))), 'cartes='+count('.campaign-card')+' | sélecteur='+doc.querySelectorAll('#campaign-select option').length+' | '+text('.campaign-grid'));
+check('Liste : une seule section MJ', count('.campaign-section')===1 && /Mes campagnes de MJ/.test(text('.section-heading h2')), 'sections='+count('.campaign-section')+' | '+text('.section-heading h2'));
 // Rouvrir la campagne d'origine depuis la liste.
 doc.querySelector('.campaign-card-main').click();
 check('Retour à la campagne d\'origine', await waitFor(()=>/Les Ombres de Valmore/.test(text('.hero-title')) && window.location.hash.replace(/\/+$/,'')==='#/dashboard'), window.location.hash+' | '+text('.hero-title'));
