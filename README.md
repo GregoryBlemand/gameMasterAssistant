@@ -16,7 +16,7 @@ Systèmes pris en charge :
 
 Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Quatre campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons), « La Boîte de découverte » (Donjons & Chatons) et « Nuit rouge à Night City » (Cyberpunk RED), avec des comptes de démonstration.
 
-![D&D 5e](https://img.shields.io/badge/D%26D-5e-c9a227) ![Donjons %26 Chatons](https://img.shields.io/badge/Donjons%20%26%20Chatons-3D6-e8a33d) ![Cyberpunk RED](https://img.shields.io/badge/Cyberpunk-RED-e2231a) ![Symfony](https://img.shields.io/badge/Symfony-7.4-000000) ![API Platform](https://img.shields.io/badge/API%20Platform-4.1-38a3d1) ![PHP](https://img.shields.io/badge/PHP-8.5-777bb4) ![React](https://img.shields.io/badge/React-19-61dafb) ![Vite](https://img.shields.io/badge/Vite-8-646cff) ![Node](https://img.shields.io/badge/Node-26-339933)
+![D&D 5e](https://img.shields.io/badge/D%26D-5e-c9a227) ![Donjons %26 Chatons](https://img.shields.io/badge/Donjons%20%26%20Chatons-3D6-e8a33d) ![Cyberpunk RED](https://img.shields.io/badge/Cyberpunk-RED-e2231a) ![Symfony](https://img.shields.io/badge/Symfony-7.4-000000) ![API Platform](https://img.shields.io/badge/API%20Platform-4.1-38a3d1) ![PHP](https://img.shields.io/badge/PHP-8.5-777bb4) ![React](https://img.shields.io/badge/React-19-61dafb) ![Vite](https://img.shields.io/badge/Vite-8-646cff) ![Node](https://img.shields.io/badge/Node-26.13.1-339933)
 
 ## Fonctionnalités
 
@@ -119,9 +119,12 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - **Frontend** : React 19, Vite 8, CSS existant, routage par hash sans dépendance de routage.
 - **QR code** : bibliothèque npm `qrcode`, génération locale sans service externe.
 - **Build frontend** : Vite produit `public/build/app.js` et `public/build/app.css`.
-- **Développement** : Docker Compose avec un service PHP 8.5 (`app`) et un service Node 26 (`frontend`).
+- **Développement** : Docker Compose avec un service PHP 8.5 (`app`) et un service Node 26.13.1 (`frontend`).
+- **Production** : image multi-stage `Dockerfile.prod` (build Node 26.13.1, Composer `--no-dev`, runtime PHP 8.5 FPM + Nginx).
 - **Documentation API** : OpenAPI 3.1 + Swagger UI.
 - **Thème** : sombre, inspiré des parchemins et du métal, responsive et imprimable.
+
+Versions cibles vérifiées le 22/11/2026 : PHP **8.5.13** (dernier patch de la branche 8.5, retenue pour sa compatibilité hébergeurs) et Node **26.13.1** (LTS stable ; la branche 27 est encore alpha). PHP 8.6 existe mais est volontairement écarté pour l'instant.
 
 ## Prérequis
 
@@ -134,7 +137,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 
 - **PHP 8.5** avec les extensions `ctype`, `iconv`, `pdo_sqlite`, `sqlite3`, `xml`, `dom`, `simplexml`, `xmlreader`, `xmlwriter`, `curl` et `mbstring`.
 - **Composer 2.x**.
-- **Node.js 20.19+ ou 22.12+** (Node 26 recommandé) pour installer les dépendances et compiler le frontend React.
+- **Node.js 20.19+ ou 22.12+** (Node 26.13.1 recommandé) pour installer les dépendances et compiler le frontend React.
 
 Vérification rapide :
 
@@ -149,7 +152,7 @@ Le projet fournit une stack de développement dans `compose.yaml` :
 - PHP 8.5 CLI avec les extensions nécessaires (`pdo_sqlite`, `sqlite3`, `xml`, `curl`, `mbstring`, `opcache`) ;
 - Composer ;
 - serveur PHP intégré sur le port `8000` ;
-- service Node 26 avec Vite sur le port `5173` ;
+- service Node 26.13.1 avec Vite sur le port `5173` ;
 - code source monté depuis l'hôte ;
 - base SQLite persistée dans `data/gamemaster.db`.
 
@@ -175,8 +178,103 @@ L'adresse **http://127.0.0.1:8000** sert le build compilé depuis `public/build`
 Pour compiler le frontend et le servir depuis le port `8000` :
 
 ```bash
-docker compose run --rm frontend sh -c "npm install && npm run build"
+bin/build-frontend                       # npm ci && npm run build avec Node 26.13.1 (local ou Docker)
+composer build:frontend                  # équivalent via Composer
+composer build:frontend:check            # build + vérification que GET / sert le bundle (200)
 ```
+
+Le script `bin/build-frontend` fige l'étape de build : `npm ci` (lockfile), Node 26.13.1 (binaire local ou image `node:26.13.1-alpine` via Docker), puis contrôle des artefacts `public/build/app.js` et `public/build/app.css`. L'option `--check` démarre un serveur PHP éphémère et vérifie que `HomeController` renvoie `200` avec le bundle référencé. Équivalent npm : `npm run build:frontend`.
+
+### Stack de production (`T-PROD-02` / `T-PROD-03` / `T-PROD-06`)
+
+`Dockerfile.prod` construit l'application en trois étapes : build React avec Node 26.13.1, dépendances Composer `--no-dev` sous PHP 8.5.13, puis image runtime PHP-FPM 8.5 + Nginx. `compose.prod.yaml` ajoute un reverse proxy, des volumes persistants et `restart: unless-stopped`. Aucun secret ni montage du code source de l'hôte n'est requis.
+
+Copiez `.env.prod.example` vers `.env.prod` (**non versionné**) puis remplacez toutes les valeurs :
+
+```bash
+cp .env.prod.example .env.prod
+openssl rand -hex 32  # APP_SECRET
+openssl rand -hex 32  # JWT_SECRET
+```
+
+#### Matrice de configuration
+
+| Variable | Requise | Rôle | Contrôle au démarrage |
+| --- | --- | --- | --- |
+| `APP_ENV` | oui | Environnement Symfony | doit valoir `prod` |
+| `APP_DEBUG` | oui | Mode debug | doit valoir `0` |
+| `APP_SECRET` | oui | Secret Symfony | >= 64 caractères, distinct de `JWT_SECRET`, pas de valeur de dev/exemple |
+| `JWT_SECRET` | oui | Signature HS256 des tokens | >= 64 caractères, distinct de `APP_SECRET`, pas de valeur de dev/exemple |
+| `APP_URL` | oui | Liens d'invitation et d'email | URL `http://` ou `https://` |
+| `DEFAULT_URI` | oui | URL absolue utilisée par le routeur | URL `http://` ou `https://` |
+| `MAIL_FROM` | oui | Expéditeur des emails | doit contenir `@` |
+| `MAILER_DSN` | oui | Transport SMTP de production | `smtp://` ou `smtps://`, pas une valeur d’exemple |
+| `DATABASE_URL` | oui | Base SQLite | URL absolue `sqlite:////...` |
+| `SEED_OWNER_EMAIL` | non | Propriétaire vérifié pour `app:seed --prod` | email valide si utilisé |
+| `ALLOW_INSECURE_SECRETS` | non | Assouplit uniquement la **longueur** des secrets pour un smoke test local | les valeurs de dev restent refusées |
+| `PROXY_HTTP_PORT` | non | Port du proxy HTTP (`127.0.0.1`) | défaut `8080` |
+| `CERT_DIR` | non | Répertoire des certificats du profil `tls` | défaut `./certs` |
+
+Le script `docker/check-prod-env.sh`, copié dans l'image et appelé par l'entrypoint, applique ces contrôles avant toute migration. Il peut aussi être lancé localement :
+
+```bash
+set -a
+. ./.env.prod
+set +a
+sh docker/check-prod-env.sh
+```
+
+`.env`, `.env.local`, `.env.local.php` et `.env.prod` sont ignorés par Git **et** par le contexte Docker. Aucune valeur de production n'est figée dans l'image.
+
+#### Smoke test HTTP (par défaut)
+
+Le service `proxy` écoute sur `127.0.0.1:${PROXY_HTTP_PORT:-8080}` (localhost uniquement) et attend que l'application soit `healthy` :
+
+```bash
+docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
+curl -fsS http://127.0.0.1:8080/api/health
+```
+
+#### Déploiement HTTPS
+
+Placez vos certificats dans `./certs/fullchain.pem` et `./certs/privkey.pem` (répertoire ignoré par Git), puis activez le profil `tls` :
+
+```bash
+docker compose --env-file .env.prod -f compose.prod.yaml --profile tls up -d --build
+```
+
+Le proxy TLS redirige le port `80` vers `443`, active HTTP/2 et HSTS, et transmet `X-Forwarded-Proto: https` à l'application. Le proxy HTTP local reste disponible sur `127.0.0.1:8080` pour le smoke test. Le répertoire des certificats peut être surchargé avec `CERT_DIR=/chemin/vers/certs`.
+
+Au démarrage, l'entrypoint refuse les secrets de développement et les DSN d'exemple, applique les migrations, régénère le cache et lance PHP-FPM + Nginx. Aucune donnée d'exemple n'est chargée. Le healthcheck de l'application interroge `GET /api/health` ; le proxy expose `GET /health`. Pour un test local uniquement, `ALLOW_INSECURE_SECRETS=1` désactive le contrôle de longueur des secrets.
+
+#### Emails transactionnels
+
+En production, `MAILER_DSN` doit pointer vers un serveur SMTP réel (`smtp://…` ou `smtps://…`). Les messages de vérification et de réinitialisation utilisent les templates texte `templates/email/{verification,reset-password}.txt.twig` et sont envoyés via Symfony Mailer.
+
+En développement et dans les tests, le transport par défaut reste `var/mail/` : chaque email est écrit au format `.eml`, sans SMTP requis. Ce transport n'est jamais utilisé en production.
+
+#### En-têtes de sécurité et statiques
+
+Nginx sert directement `/build/*` avec `Cache-Control: max-age=3600` (les noms de fichiers `app.js`/`app.css` ne sont pas hashés, donc pas de cache immuable). Les en-têtes suivants sont posés par l'application :
+
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` ;
+- CSP stricte pour l'application (`script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`) ;
+- CSP dédiée, plus permissive, pour `/api/docs` et `/api/graphql/graphiql` afin de préserver Swagger UI/ReDoc/GraphiQL (`'unsafe-inline'` et `'unsafe-eval'` nécessaires à ces outils) ;
+- `Strict-Transport-Security` ajouté uniquement par le profil TLS, avec `X-Forwarded-Proto: https`.
+
+Les en-têtes ne sont pas dupliqués entre l'application et les proxy : ces derniers ne transmettent que HSTS en HTTPS.
+
+#### Seed optionnel en production
+
+L'entrypoint applique uniquement les migrations : aucun seed n'est lancé automatiquement. Si vous souhaitez charger les campagnes d'exemple sans créer `mj@exemple.test` / `pj@exemple.test`, utilisez un compte vérifié existant :
+
+```bash
+# Le compte doit déjà exister (inscription classique), avec un mot de passe choisi.
+docker compose --env-file .env.prod -f compose.prod.yaml run --rm app \
+  php bin/console app:seed --prod --owner=mj@votre-domaine.example
+```
+
+`SEED_OWNER_EMAIL` peut remplacer `--owner`. Le mode `--prod` refuse `--force`, ne crée aucun compte de démonstration et n'assigne pas de joueur aux campagnes. `--force` reste disponible uniquement en développement.
 
 ### Configuration de l'authentification
 
@@ -331,7 +429,7 @@ Le wrapper `bin/php` sélectionne un binaire PHP 8.5 dans cet ordre :
 1. la variable `PHP85_BIN` ;
 2. `$HOME/.local/php85/php` ;
 3. la commande `php8.5` ;
-4. la commande `php` si sa version est supérieure ou égale à 8.5.
+4. la commande `php` si sa version est dans la branche 8.5.
 
 Il charge également `docker/php.ini`. Si PHP 8.5 n'est pas votre interpréteur par défaut, préfixez Composer et les commandes Symfony :
 
@@ -658,7 +756,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns
 - **Docker : dépendances obsolètes** : `docker compose run --rm app composer install` et `docker compose run --rm frontend sh -c "npm install"`.
 - **Docker : le healthcheck reste `starting`** : le premier `composer install` peut prendre plusieurs minutes ; suivez `docker compose logs -f app`.
 - **Frontend non compilé sur le port 8000** : lancez `cd frontend && npm install && npm run build`, ou utilisez Vite sur le port 5173.
-- **Version de Node trop ancienne** : Vite 8 exige Node 20.19+ ou 22.12+ ; utilisez Node 26 ou le conteneur `frontend`.
+- **Version de Node trop ancienne** : Vite 8 exige Node 20.19+ ou 22.12+ ; utilisez Node 26.13.1 ou le conteneur `frontend`.
 - **406 `Requested format "application/json" is not supported`** : utilisez `Accept: application/ld+json`.
 - **401 sur toutes les requêtes API** : l'access token est absent, expiré (15 min) ou sa session a été révoquée. Le frontend tente un `/api/auth/refresh` transparent puis rejoue la requête ; si le refresh échoue (jeton absent, expiré ou révoqué), il purge `gamemaster.token` et `gamemaster.refresh_token` et revient à la connexion. En `curl`, reconnectez-vous via `/api/auth/login`.
 - **403 sur une ressource** : le compte n'a pas le rôle requis sur cette campagne (par exemple un PJ sur le tableau de bord ou les PNJ).

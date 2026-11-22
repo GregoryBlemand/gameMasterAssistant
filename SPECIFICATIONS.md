@@ -34,24 +34,25 @@ Contraintes :
 
 | Élément | Version / choix |
 | --- | --- |
-| Langage backend | PHP 8.5 |
+| Langage backend | PHP 8.5.13 (branche 8.5 retenue pour compatibilité hébergeurs) |
 | Framework | Symfony 7.4 LTS |
 | API | API Platform 4.1 |
 | ORM | Doctrine ORM 3.7 |
 | Base | SQLite |
 | Frontend | React 19, Vite 8, CSS existant |
-| Node | Node 26 en Docker ; 20.19+ ou 22.12+ en local |
+| Node | Node 26.13.1 en Docker et pour le build ; 20.19+ ou 22.12+ en local |
 | Authentification | Symfony Security + service JWT HS256 maison (`src/Security/JwtService.php`) + sessions de rafraîchissement persistées (`RefreshTokenService`) |
 | JWT | Bearer, HS256, access token 15 min (claim `sub` = identifiant utilisateur, `sid` = session) + refresh token opaque 30 jours, révocable |
 | Hachage des mots de passe | `PasswordHasher` Symfony (Argon2id ou bcrypt) |
 | QR code | npm `qrcode`, génération locale sans service externe |
 | Documentation API | OpenAPI 3.1, Swagger UI, ReDoc |
-| Développement | Docker Compose, PHP 8.5 CLI, Node 26 |
+| Développement | Docker Compose, PHP 8.5 CLI, Node 26.13.1 |
+| Production | Image multi-stage `Dockerfile.prod` : build Node 26.13.1, Composer `--no-dev`, runtime PHP 8.5 FPM + Nginx |
 | Tests | suites end-to-end versionnées (`tests/e2e`, jsdom + runner Node) |
 
 Extensions PHP nécessaires : `ctype`, `iconv`, `pdo_sqlite`, `sqlite3`, `xml`, `dom`, `simplexml`, `xmlreader`, `xmlwriter`, `curl`, `mbstring`. L'extension `openssl` est requise si l'algorithme JWT retenu est asymétrique ; l'implémentation de référence utilise HS256 avec `JWT_SECRET`.
 
-Le wrapper `bin/php` sélectionne un binaire PHP 8.5 : variable `PHP85_BIN`, puis `$HOME/.local/php85/php`, puis commande `php8.5`, puis commande `php` si sa version est au moins 8.5. Il charge `docker/php.ini`. L'environnement Docker fournit PHP 8.5 et ses extensions directement dans l'image et ne dépend pas du wrapper.
+Le wrapper `bin/php` sélectionne un binaire PHP 8.5 : variable `PHP85_BIN`, puis `$HOME/.local/php85/php`, puis commande `php8.5`, puis commande `php` si sa version est dans la branche 8.5. Il charge `docker/php.ini`. L'environnement Docker fournit PHP 8.5 et ses extensions directement dans l'image et ne dépend pas du wrapper.
 
 ## 3. Architecture
 
@@ -134,11 +135,11 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 - Les routes publiques sont limitées à `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` (idempotent, sans effet sans jeton valide) et `GET /api/invitations/{token}`.
 - Les tokens d'invitation sont générés avec `random_bytes` (URL-safe), stockés avec leur date d'expiration et ne sont jamais réutilisables au-delà de leur quota.
 - **Limitation de débit** (`App\Security\RateLimiter`, cache applicatif à fenêtre fixe) : échecs de `login` comptés par IP + email (5 / 300 s) et par IP (20 / 300 s, remis à zéro après succès) ; `register` par IP (10 / 3 600 s) ; renvoi de vérification et mot de passe oublié par IP et par email (5 / 900 s) ; réinitialisation par IP (5 / 900 s). Le dépassement renvoie `429` avec `Retry-After`.
-- **Emails transactionnels** : `App\Mail\MailService` écrit des messages RFC 822 dans `var/mail/` (expéditeur `MAIL_FROM`, liens `{APP_URL}/#/...`) et les journalise ; aucun SMTP externe n'est requis pour un usage local.
+- **Emails transactionnels** : `App\Mail\MailService` rend les templates texte `templates/email/{verification,reset-password}.txt.twig` (liens `{APP_URL}/#/...`) et délègue l'envoi à un transport. En dev/test, `FileMailTransport` écrit des messages RFC 822 dans `var/mail/` ; en production, `SmtpMailTransport` utilise Symfony Mailer avec `MAILER_DSN`.
 
 ### 3.3 Environnement de développement Docker
 
-- `compose.yaml` définit deux services : `app` (PHP 8.5 CLI, port `8000`) et `frontend` (Node 26, Vite, port `5173`).
+- `compose.yaml` définit deux services : `app` (PHP 8.5 CLI, port `8000`) et `frontend` (Node 26.13.1, Vite, port `5173`).
 - Le code source est monté en bind mount (`.:/app`) ; `data/` et `var/` restent donc sur l'hôte.
 - Le service `app` tourne avec l'UID/GID de l'hôte (1000 par défaut, surchargeable via `HOST_UID`/`HOST_GID`).
 - `docker/entrypoint.sh` installe les dépendances si `vendor/autoload.php` est absent, applique les migrations, puis lance `app:seed` uniquement si `data/gamemaster.db` n'existait pas avant la migration.
@@ -146,6 +147,15 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 - Le service `frontend` installe les dépendances npm puis lance `vite --host 0.0.0.0` ; `frontend/node_modules` est isolé dans un volume Docker nommé.
 - Le build de production (`public/build/`) est généré par `npm run build` et servi statiquement par le serveur PHP.
 - Le healthcheck du backend interroge `GET /api/health`.
+
+### 3.4 Environnement de production
+
+- `compose.prod.yaml` lance l'application (image `Dockerfile.prod`) derrière un reverse proxy Nginx, avec volumes nommés pour `data/`, `var/` et le cache Nginx.
+- Le profil `tls` active l'exposition HTTPS avec HSTS ; le proxy HTTP par défaut reste limité à `127.0.0.1`.
+- `docker/entrypoint-prod.sh` applique les migrations et régénère le cache, **sans lancer de seed**.
+- La configuration est fournie par `.env.prod` (modèle `.env.prod.example`, jamais versionné). `docker/check-prod-env.sh` valide au démarrage : `APP_ENV=prod`, `APP_DEBUG=0`, `APP_SECRET`/`JWT_SECRET` distincts d'au moins 64 caractères et sans valeur de dev, URL `APP_URL`/`DEFAULT_URI`, `MAIL_FROM`, `MAILER_DSN` SMTP sans valeur d'exemple et `DATABASE_URL` SQLite absolue.
+- `.env`, `.env.local`, `.env.local.php` et `.env.prod` sont ignorés par Git et par le contexte Docker ; `ALLOW_INSECURE_SECRETS=1` ne réduit que la longueur minimale des secrets pour un smoke test local.
+- `app:seed --prod` charge les campagnes d'exemple pour un compte vérifié existant (`--owner` ou `SEED_OWNER_EMAIL`) : aucun compte de démonstration n'est créé et `--force` est refusé.
 
 ## 4. Modèle de données
 
@@ -959,7 +969,7 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 - **Vérification d'email** : jeton aléatoire de 32 octets stocké en SHA-256 sur `User`, expiration 24 h, usage unique. Tant que l'adresse n'est pas vérifiée, la connexion est refusée (`403`). Les comptes antérieurs à la migration sont marqués vérifiés (`email_verified_at = created_at`).
 - **Réinitialisation** : jeton aléatoire de 32 octets stocké en SHA-256 (`password_reset_tokens`), expiration 1 h, usage unique ; chaque demande invalide les jetons actifs précédents et le succès révoque toutes les sessions.
 - **Limitation de débit** : compteur à fenêtre fixe sur `cache.app`, clé hachée (aucune donnée personnelle en clair dans le cache). En-tête `Retry-After` sur `429`. Les compteurs d'échecs de connexion sont remis à zéro après une authentification réussie.
-- **Emails** : écrits au format RFC 822 dans `var/mail/` (hors arborescence publique) avec l'expéditeur `MAIL_FROM` ; les jetons ne sont jamais journalisés.
+- **Emails** : templates texte rendus par `MailService` ; transport `var/mail/` hors production (hors arborescence publique) ou SMTP via `MAILER_DSN` en production, avec l'expéditeur `MAIL_FROM` ; les jetons ne sont jamais journalisés.
 - **Révocation serveur** : l'authentificateur vérifie que la session `sid` existe encore, n'est ni révoquée ni expirée. Révoquer un refresh token (logout, rotation) invalide immédiatement les access tokens associés.
 - **Hachage** : `PasswordHasher` Symfony (Argon2id si disponible, sinon bcrypt). Aucun mot de passe n'est renvoyé par l'API ni journalisé.
 - **Autorisation** : calculée à chaque requête par des voters, jamais figée dans le token.
@@ -977,7 +987,7 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 - Access token court (15 min) et refresh token de 30 jours avec rotation : une session multi-onglets peut rarement nécessiter une reconnexion si deux onglets rafraîchissent simultanément ; la rotation invalide l'ancien jeton.
 - Token stocké dans `localStorage`, donc exposé en cas de faille XSS ; le frontend n'injecte pas de HTML non échappé.
 - La limitation de débit utilise une fenêtre fixe sur le cache local (mono-serveur) : elle freine les attaques en ligne mais ne remplace pas un pare-feu ou un reverse proxy en production.
-- Les emails sont écrits dans `var/mail/` pour un usage local ; aucun envoi SMTP réel n'est configuré. Les liens utilisent `APP_URL`, à ajuster si le port ou l'hôte change.
+- Les emails sont écrits dans `var/mail/` en développement/test ; la production utilise `MAILER_DSN` pour un envoi SMTP réel. Les liens utilisent `APP_URL`, à ajuster si le port ou l'hôte change.
 - Une panne du cache applicatif remet les compteurs à zéro ; un redémarrage du serveur PHP ne les efface pas (cache fichier).
 - Le QR code encode une URL d'invitation ; sa confidentialité dépend du canal de partage choisi par le MJ.
 - SQLite reste mono-serveur ; les accès concurrents importants ne sont pas couverts.
