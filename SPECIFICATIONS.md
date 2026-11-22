@@ -1053,7 +1053,7 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (472 contrôles au total). Une onzième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut :
+Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (470 contrôles au total, rejoués le 22/11/2026). Une onzième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
@@ -1062,11 +1062,11 @@ Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** e
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` | 46 |
 | `cyberpunk.mjs` | rulepack Cyberpunk RED : descripteur et métadonnées, validation des `system_data`, formulaire généré (sections, bornes, répéteurs, formules de PV et d'humanité), création et persistance, fiche détaillée, capacités et cyberware, jet d10 + caractéristique + compétence, tableau de bord, outils et espace PJ | 82 |
 | `campaign-touch.mjs` | rafraîchissement de `updated_at` de la campagne : création/modification/suppression de personnage, PNJ, scène, quête et note, isolation entre campagnes, réordonnancement des scènes, suppression d'une campagne avec enfants | 28 |
-| `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide | 30 |
-| `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 57 |
+| `auth-refresh.mjs` | émission et durée des jetons, rotation du refresh token, rejet de l'ancien access token et de l'ancien refresh token, révocation ciblée au logout, sessions indépendantes, inscription sans session, rejeu automatique côté client et retour à la connexion sur refresh invalide | 36 |
+| `auth-account.mjs` | vérification d'email (inscription sans session, email dans `var/mail/`, `403` avant vérification, jeton à usage unique, auto-login), renvoi sans énumération, mot de passe oublié, réinitialisation (révocation de toutes les sessions, ancien mot de passe refusé), limitation de débit (`429` + `Retry-After`), parcours frontend des trois nouvelles vues | 59 |
 | `flows-auth.mjs` | parcours complet authentifié : création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 29 |
 | `members.mjs` | membres et fiches : droits du propriétaire et du co-MJ, protection du propriétaire, assignation/libération, retrait d'un membre avec libération des fiches et propositions, suppression d'une fiche libre, modale « Membres & fiches » | 56 |
-| `two-factor.mjs` | activation TOTP et QR, mauvais code, challenge à la connexion, code de secours, désactivation, rate limit, reset password | 52 |
+| `two-factor.mjs` | activation TOTP et QR, mauvais code, challenge à la connexion, code de secours, désactivation, rate limit, reset password | 55 |
 | `prod-smoke.mjs` | image prod : proxy `/health`, `/api/health`, coquille et assets `/build/*`, `/api/docs` et `/api/me` anonymes en `401`, connexion d'un compte vérifié non-démo, cookie de refresh, absence des comptes `mj@exemple.test` / `pj@exemple.test` | 22 |
 
 Après une modification du frontend, reconstruire le bundle avant de lancer les tests. Les suites de référence sont versionnées dans `tests/e2e` : le runner démarre un serveur PHP sur un port libre, purge `cache.app`, applique le seed attendu par chaque suite puis exécute les fichiers de `tests/e2e/suites` séquentiellement.
