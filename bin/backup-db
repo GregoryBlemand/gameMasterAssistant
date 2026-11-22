@@ -1,0 +1,286 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Sauvegarde cohérente de la base SQLite (T-PROD-08).
+ *
+ * Par défaut, `VACUUM INTO` produit un instantané transactionnellement cohérent
+ * sans arrêter l'application : le journal WAL est inclus dans la copie.
+ * L'option --cold force d'abord un checkpoint TRUNCATE puis une copie du fichier
+ * principal ; elle ne doit être utilisée que lorsque l'application est arrêtée.
+ */
+
+const BACKUP_PREFIX = 'gamemaster-';
+const BACKUP_PATTERN = '/^gamemaster-\d{8}-\d{6}-[0-9a-f]{8}\.db$/';
+
+/** @return never */
+function abort(string $message, int $status = 1): void
+{
+    fwrite(STDERR, "backup-db : {$message}\n");
+    exit($status);
+}
+
+function usage(): string
+{
+    return <<<'TXT'
+Usage : bin/backup-db [options]
+
+Options :
+  --database=CHEMIN   Base source (défaut : DATABASE_URL, sinon data/gamemaster.db)
+  --output=DOSSIER    Dossier des sauvegardes (défaut : <base>/../backups)
+  --keep=N            Nombre de sauvegardes conservées, 0 = illimité (défaut : 7)
+  --cold              Checkpoint WAL + copie à froid (application arrêtée)
+  --json              Sortie JSON
+  -h, --help          Afficher cette aide
+
+La sauvegarde est vérifiée (PRAGMA integrity_check + schéma identique à la source)
+avant d'être publiée sous son nom définitif.
+TXT;
+}
+
+/**
+ * @param list<string> $argv
+ * @return array{database: ?string, output: ?string, keep: int, cold: bool, json: bool, help: bool}
+ */
+function parseArguments(array $argv): array
+{
+    $options = [
+        'database' => null,
+        'output' => null,
+        'keep' => 7,
+        'cold' => false,
+        'json' => false,
+        'help' => false,
+    ];
+
+    for ($i = 1, $count = \count($argv); $i < $count; ++$i) {
+        $argument = $argv[$i];
+
+        if ('-h' === $argument || '--help' === $argument) {
+            $options['help'] = true;
+        } elseif ('--cold' === $argument) {
+            $options['cold'] = true;
+        } elseif ('--json' === $argument) {
+            $options['json'] = true;
+        } elseif (str_starts_with($argument, '--database=')) {
+            $options['database'] = substr($argument, 11);
+        } elseif ('--database' === $argument || '-d' === $argument) {
+            if (!isset($argv[$i + 1])) {
+                abort('valeur manquante pour --database');
+            }
+            $options['database'] = $argv[++$i];
+        } elseif (str_starts_with($argument, '--output=')) {
+            $options['output'] = substr($argument, 9);
+        } elseif ('--output' === $argument) {
+            if (!isset($argv[$i + 1])) {
+                abort('valeur manquante pour --output');
+            }
+            $options['output'] = $argv[++$i];
+        } elseif (str_starts_with($argument, '--keep=')) {
+            $options['keep'] = parseKeep(substr($argument, 7));
+        } elseif ('--keep' === $argument) {
+            if (!isset($argv[$i + 1])) {
+                abort('valeur manquante pour --keep');
+            }
+            $options['keep'] = parseKeep($argv[++$i]);
+        } else {
+            abort("argument inconnu « {$argument} »\n" . usage(), 2);
+        }
+    }
+
+    return $options;
+}
+
+function parseKeep(string $value): int
+{
+    if (!ctype_digit($value)) {
+        abort('--keep doit être un entier positif ou zéro.');
+    }
+
+    return (int) $value;
+}
+
+function resolveDatabase(?string $configured): string
+{
+    $root = \dirname(__DIR__);
+
+    if (null !== $configured && '' !== $configured) {
+        $path = $configured;
+    } else {
+        $dsn = getenv('DATABASE_URL') ?: ($_ENV['DATABASE_URL'] ?? '');
+        if ('' === $dsn) {
+            $path = $root . '/data/gamemaster.db';
+        } else {
+            if (!str_starts_with($dsn, 'sqlite:')) {
+                abort('DATABASE_URL doit être une DSN SQLite (sqlite:///...).');
+            }
+            $path = substr($dsn, 7);
+            $path = preg_replace('#^//+#', '/', $path) ?? $path;
+            $path = str_replace('%kernel.project_dir%', $root, $path);
+        }
+    }
+
+    if (!str_starts_with($path, '/')) {
+        $path = getcwd() . '/' . $path;
+    }
+
+    if ('db' !== strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+        abort("La base doit être un fichier .db : {$path}");
+    }
+
+    return $path;
+}
+
+function openDatabase(string $path): PDO
+{
+    if (!class_exists(PDO::class) || !\in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        abort('L\'extension PDO SQLite est requise (ext-pdo_sqlite).');
+    }
+    if (!is_file($path) || !is_readable($path)) {
+        abort("Base introuvable ou illisible : {$path}");
+    }
+
+    try {
+        $pdo = new PDO('sqlite:' . $path, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_TIMEOUT => 5,
+        ]);
+        $pdo->exec('PRAGMA busy_timeout = 5000');
+
+        return $pdo;
+    } catch (PDOException $exception) {
+        abort('Ouverture SQLite impossible : ' . $exception->getMessage());
+    }
+}
+
+/** @return list<array{type: string, name: string, sql: string}> */
+function schema(PDO $pdo): array
+{
+    $rows = $pdo->query("SELECT type, name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
+        ->fetchAll(PDO::FETCH_ASSOC);
+    $schema = [];
+    foreach ($rows as $row) {
+        $schema[] = [
+            'type' => (string) $row['type'],
+            'name' => (string) $row['name'],
+            'sql' => (string) $row['sql'],
+        ];
+    }
+
+    return $schema;
+}
+
+function assertIntegrity(PDO $pdo, string $label): void
+{
+    $result = $pdo->query('PRAGMA integrity_check')->fetchColumn();
+    if ('ok' !== $result) {
+        abort("Intégrité invalide pour {$label} : " . (\is_string($result) ? $result : 'résultat inattendu'));
+    }
+}
+
+function checkpointWal(PDO $pdo): void
+{
+    $state = $pdo->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetch(PDO::FETCH_NUM);
+    if (false === $state || 0 !== (int) $state[0]) {
+        abort('Checkpoint WAL impossible : des écritures sont actives. Arrêtez l\'application ou utilisez la sauvegarde à chaud.');
+    }
+}
+
+/** @param array{database: ?string, output: ?string, keep: int, cold: bool, json: bool, help: bool} $options */
+function run(array $options): void
+{
+    $database = resolveDatabase($options['database']);
+    $source = openDatabase($database);
+
+    $directory = $options['output'] ?? \dirname($database) . '/backups';
+    if (!str_starts_with($directory, '/')) {
+        $directory = getcwd() . '/' . $directory;
+    }
+    if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
+        abort("Impossible de créer le dossier de sauvegarde : {$directory}");
+    }
+
+    $sourceSchema = schema($source);
+    $timestamp = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Ymd-His');
+    $final = $directory . '/' . BACKUP_PREFIX . $timestamp . '-' . bin2hex(random_bytes(4)) . '.db';
+    $temporary = $directory . '/.gamemaster-' . bin2hex(random_bytes(8)) . '.tmp';
+
+    try {
+        if ($options['cold']) {
+            checkpointWal($source);
+            if (!@copy($database, $temporary)) {
+                abort('Copie à froid impossible.');
+            }
+            $wal = $database . '-wal';
+            if (is_file($wal) && filesize($wal) > 0) {
+                unlink($temporary);
+                abort('Le fichier WAL n\'est pas vide après checkpoint : la copie à froid n\'est pas sûre.');
+            }
+        } else {
+            $source->exec('VACUUM INTO ' . $source->quote($temporary));
+        }
+
+        $backup = openDatabase($temporary);
+        assertIntegrity($backup, 'sauvegarde');
+        if (schema($backup) !== $sourceSchema) {
+            unlink($temporary);
+            abort('Le schéma de la sauvegarde diffère de la source.');
+        }
+        unset($backup);
+
+        if (!@rename($temporary, $final)) {
+            abort('Publication de la sauvegarde impossible.');
+        }
+        chmod($final, 0600);
+    } catch (PDOException $exception) {
+        @unlink($temporary);
+        abort('Sauvegarde impossible : ' . $exception->getMessage());
+    }
+
+    $deleted = [];
+    if ($options['keep'] > 0) {
+        $backups = glob($directory . '/' . BACKUP_PREFIX . '*.db') ?: [];
+        $backups = array_values(array_filter($backups, static fn (string $file): bool => 1 === preg_match(BACKUP_PATTERN, basename($file))));
+        usort($backups, static fn (string $left, string $right): int => filemtime($right) <=> filemtime($left));
+        foreach (\array_slice($backups, $options['keep']) as $old) {
+            if (@unlink($old)) {
+                $deleted[] = basename($old);
+            }
+        }
+    }
+
+    $result = [
+        'database' => $database,
+        'backup' => $final,
+        'mode' => $options['cold'] ? 'cold' : 'consistent',
+        'integrity' => 'ok',
+        'size' => filesize($final),
+        'sha256' => hash_file('sha256', $final),
+        'kept' => $options['keep'],
+        'deleted' => $deleted,
+    ];
+
+    if ($options['json']) {
+        echo json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), "\n";
+
+        return;
+    }
+
+    printf("Sauvegarde créée : %s\n", $result['backup']);
+    printf("Mode : %s (WAL inclus)\n", 'cold' === $result['mode'] ? 'copie à froid' : 'instantané cohérent');
+    printf("Intégrité : %s — taille : %d octets\n", $result['integrity'], $result['size']);
+    printf("SHA-256 : %s\n", $result['sha256']);
+    if ($options['keep'] > 0) {
+        printf("Rétention : %d sauvegarde(s) conservée(s), %d supprimée(s).\n", $options['keep'], \count($deleted));
+    }
+}
+
+umask(0077);
+$options = parseArguments($argv);
+if ($options['help']) {
+    echo usage(), "\n";
+    exit(0);
+}
+run($options);

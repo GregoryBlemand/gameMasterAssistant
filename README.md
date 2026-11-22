@@ -276,6 +276,35 @@ docker compose --env-file .env.prod -f compose.prod.yaml run --rm app \
 
 `SEED_OWNER_EMAIL` peut remplacer `--owner`. Le mode `--prod` refuse `--force`, ne crée aucun compte de démonstration et n'assigne pas de joueur aux campagnes. `--force` reste disponible uniquement en développement.
 
+#### Sauvegarde et restauration SQLite (`T-PROD-08`)
+
+Le volume `gma_data` est monté sur `/app/data`, **hors du document root** (`/app/public`). Les sauvegardes sont écrites dans `/app/data/backups`, donc persistées avec la base et jamais servies par Nginx.
+
+```bash
+# Instantané cohérent à chaud (WAL inclus, application en service)
+docker compose --env-file .env.prod -f compose.prod.yaml exec app \
+  php bin/backup-db --keep=7 --json
+
+# Copie à froid (uniquement pendant une fenêtre d'arrêt)
+docker compose --env-file .env.prod -f compose.prod.yaml stop app
+docker compose --env-file .env.prod -f compose.prod.yaml run --rm --entrypoint php app \
+  bin/backup-db --cold --keep=7
+docker compose --env-file .env.prod -f compose.prod.yaml start app
+```
+
+Le mode par défaut utilise `VACUUM INTO` : il produit un fichier single-file cohérent sans arrêter l'écriture, même avec un journal WAL actif. Le mode `--cold` force un checkpoint `TRUNCATE`, vérifie que le WAL est vide puis copie le fichier principal ; il refuse de continuer si des écritures sont actives. Dans les deux cas, l'intégrité (`PRAGMA integrity_check`) et le schéma sont vérifiés avant publication, avec un SHA-256 en sortie. `--keep=0` désactive la rotation (défaut : 7).
+
+La restauration exige l'arrêt de l'application (instance writer unique) et contourne l'entrypoint pour ne pas rejouer les migrations avant la copie :
+
+```bash
+docker compose --env-file .env.prod -f compose.prod.yaml stop app
+docker compose --env-file .env.prod -f compose.prod.yaml run --rm --entrypoint php app \
+  bin/restore-db /app/data/backups/<sauvegarde>.db --force
+docker compose --env-file .env.prod -f compose.prod.yaml start app
+```
+
+`--force` archive la base remplacée dans `data/backups/gamemaster.pre-restore-*.db` et supprime les fichiers `-wal`/`-shm` obsolètes. Sans `--force`, la commande refuse d'écraser une base existante. La procédure complète, y compris le rollback, est décrite dans [`docs/runbook-prod.md`](docs/runbook-prod.md). Le test automatisé de restauration s'exécute avec `php tests/backup-db-test.php` (nécessite `ext-pdo_sqlite`).
+
 ### Configuration de l'authentification
 
 L'API signe les tokens en HS256. Configurez un secret dans `.env.local` (ou dans l'environnement du conteneur) :
@@ -667,9 +696,10 @@ gameMasterAssistant/
 
 ## Données et sauvegarde
 
-- Base de données : `data/gamemaster.db` (SQLite).
-- Pour sauvegarder : copiez le fichier `data/gamemaster.db` lorsque le serveur est arrêté.
-- Pour restaurer : replacez le fichier au même emplacement.
+- Base de données : `data/gamemaster.db` (SQLite, journal WAL en production).
+- **Ne copiez jamais seulement le fichier `.db`** pendant que l'application tourne : les transactions en cours peuvent résider dans le `-wal`. Utilisez `bin/backup-db`, qui produit un instantané cohérent, vérifié et horodaté.
+- Restauration : `bin/restore-db <sauvegarde> --force` après arrêt de l'application (voir [procédure production](#sauvegarde-et-restauration-sqlite-t-prod-08) et [`docs/runbook-prod.md`](docs/runbook-prod.md)).
+- Les sauvegardes sont ignorées par Git et stockées dans `data/backups/`, hors du document root.
 - **Réinitialiser les données d'exemple** :
 
 ```bash
