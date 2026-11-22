@@ -1,14 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/app-context.js';
-import { abilityMod, fmtMod } from '../lib/utils.js';
 import { CATS_QUALITIES, catsData } from '../systems/cats.js';
+import { CYBERPUNK_SKILLS, CYBERPUNK_STATS, cyberpunkData } from '../systems/cyberpunk.js';
 import {
-  CYBERPUNK_SKILLS,
-  CYBERPUNK_STATS,
-  cyberpunkData,
-  cyberpunkSkillLevel,
-  cyberpunkSkillStat
-} from '../systems/cyberpunk.js';
+  appendHistory,
+  catsDiceCount,
+  formatDiceRoll,
+  resolveCatsQuality,
+  resolveCyberpunkRollInputs,
+  rollCatsQuality,
+  rollCyberpunkSkill,
+  rollDice
+} from '../lib/dice.js';
+import {
+  addCombatants,
+  advanceTurn,
+  applyRowAction,
+  buildNpcCombatant,
+  buildPartyCombatants,
+  createCombatant,
+  emptyInitiative,
+  initiativeStorageKey,
+  isNpcAlreadyAdded,
+  normalizeRound,
+  parseInitiative,
+  setInitiativeScore as setScore,
+  sortCombatants
+} from '../lib/initiative.js';
 
 const cpStatShort = (key) => CYBERPUNK_STATS.find((stat) => stat.key === key)?.short || String(key).toUpperCase();
 
@@ -16,25 +34,8 @@ const DICE = [4, 6, 8, 10, 12, 20, 100];
 
 const newId = () => `c${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
 
-function sortCombatants(combatants) {
-  return [...combatants].sort((a, b) => b.initiative - a.initiative || a.name.localeCompare(b.name));
-}
-
-function loadInitiative(campaignId) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(`gamemaster.initiative.${campaignId}`) || 'null');
-    if (saved && Array.isArray(saved.combatants)) {
-      return {
-        combatants: saved.combatants,
-        currentId: saved.currentId ?? null,
-        round: Number(saved.round) || 1
-      };
-    }
-  } catch {
-    /* ignore */
-  }
-  return { combatants: [], currentId: null, round: 1 };
-}
+const loadInitiative = (campaignId) =>
+  parseInitiative(localStorage.getItem(initiativeStorageKey(campaignId)));
 
 export function ToolsView() {
   const { api, campaignId, refreshKey, setHeader, toast, system } = useApp();
@@ -105,50 +106,40 @@ export function ToolsView() {
     setNpcs([]);
   }, [campaignId]);
 
-  const storageKey = `gamemaster.initiative.${campaignId}`;
-
   const applyInitiative = (next) => {
     setInitiative(next);
-    localStorage.setItem(storageKey, JSON.stringify(next));
+    localStorage.setItem(initiativeStorageKey(campaignId), JSON.stringify(next));
   };
 
   /* ------------------------------------------------------------- Dés */
 
   const roll = (faces) => {
-    const count = Math.max(1, Math.min(30, Number(countRef.current?.value) || 1));
-    const mod = Number(modRef.current?.value) || 0;
-    const rolls = Array.from({ length: count }, () => 1 + Math.floor(Math.random() * faces));
-    const base = rolls.reduce((sum, value) => sum + value, 0);
-    const total = base + mod;
-    const formula = `${count}d${faces}${mod ? ` ${fmtMod(mod)}` : ''}`;
-    const detail = count > 1 ? `[${rolls.join(', ')}]` : `[${rolls[0]}]`;
-
+    const { rolls, base, mod, total } = rollDice({
+      faces,
+      count: countRef.current?.value,
+      modifier: modRef.current?.value
+    });
+    const { formula, detail } = formatDiceRoll({ count: rolls.length, faces, modifier: mod, rolls });
     setResult({ total, formula, detail, base, mod });
-    setHistory((items) => [{ total, formula, detail }, ...items].slice(0, 12));
+    setHistory((items) => appendHistory(items, { total, formula, detail }));
   };
 
   /* ------------------------------------------------- Jets de qualité */
 
   const selectedCat = characters.find((character) => String(character.id) === String(catChar));
   const selectedSheet = selectedCat ? catsData(selectedCat) : null;
-  const qualityValue = selectedSheet
-    ? Math.max(1, Math.min(5, Number(selectedSheet[catQuality]) || 1))
-    : Math.max(1, Math.min(5, Number(catFree) || 1));
-  const catDiceCount = catModifier === 'advantage' ? 4 : catModifier === 'disadvantage' ? 2 : 3;
+  const qualityValue = resolveCatsQuality({
+    sheet: selectedSheet,
+    qualityKey: catQuality,
+    freeValue: catFree
+  });
+  const catDiceCount = catsDiceCount(catModifier);
 
   const rollQuality = () => {
-    const rolls = Array.from({ length: catDiceCount }, () => 1 + Math.floor(Math.random() * 6));
-    const successes = rolls.filter((value) => value <= qualityValue).length;
-    const difficulty = Math.max(1, Math.min(4, Number(catDifficulty) || 1));
-    const triple = rolls.length === 3 && rolls.every((value) => value === rolls[0]);
     setCatResult({
-      rolls,
-      successes,
-      difficulty,
+      ...rollCatsQuality({ qualityValue, modifier: catModifier, difficulty: catDifficulty }),
       quality: CATS_QUALITIES.find((item) => item.key === catQuality)?.label || catQuality,
       qualityValue,
-      success: successes >= difficulty,
-      triple,
       name: selectedCat?.name || 'Valeur libre'
     });
   };
@@ -157,49 +148,21 @@ export function ToolsView() {
 
   const selectedCp = characters.find((character) => String(character.id) === String(cpChar));
   const cpSheet = selectedCp ? cyberpunkData(selectedCp) : null;
-  const cpStatKey = cyberpunkSkillStat(cpSkill);
-  const cpStatValue = cpSheet
-    ? Math.max(0, Number(cpSheet[cpStatKey]) || 0)
-    : Math.max(0, Number(cpFreeStat) || 0);
-  const cpSkillValue = cpSheet
-    ? cyberpunkSkillLevel(cpSheet, cpSkill)
-    : Math.max(0, Number(cpFreeSkill) || 0);
+  const cpInputs = resolveCyberpunkRollInputs({
+    sheet: cpSheet,
+    skill: cpSkill,
+    freeStat: cpFreeStat,
+    freeSkill: cpFreeSkill
+  });
+  const { statKey: cpStatKey, statValue: cpStatValue, skillValue: cpSkillValue } = cpInputs;
 
   const rollCyberpunk = () => {
-    const rolls = [1 + Math.floor(Math.random() * 10)];
-    let die = rolls[0];
-    let fumble = die === 1;
-    let exploding = die === 10;
-
-    if (fumble) {
-      // Échec critique : le second d10 est soustrait au résultat.
-      const penalty = 1 + Math.floor(Math.random() * 10);
-      rolls.push(penalty);
-      die -= penalty;
-    } else {
-      // Critique : chaque 10 fait relancer un d10 et s'ajoute au total.
-      while (exploding) {
-        const extra = 1 + Math.floor(Math.random() * 10);
-        rolls.push(extra);
-        die += extra;
-        exploding = extra === 10;
-      }
-    }
-
-    const total = die + cpStatValue + cpSkillValue;
-    const dv = Math.max(1, Number(cpDifficulty) || 13);
     setCpResult({
-      rolls,
-      die,
-      fumble,
-      exploding: rolls.length > 1 && !fumble,
+      ...rollCyberpunkSkill({ statValue: cpStatValue, skillValue: cpSkillValue, difficulty: cpDifficulty }),
       stat: cpStatKey,
       statValue: cpStatValue,
       skillValue: cpSkillValue,
       skill: cpSkill,
-      total,
-      dv,
-      success: !fumble && total >= dv,
       name: selectedCp?.name || 'Valeur libre'
     });
   };
@@ -207,19 +170,8 @@ export function ToolsView() {
   /* ------------------------------------------------------ Initiative */
 
   const addCombatant = (name, value, hp) => {
-    const combatant = {
-      id: newId(),
-      name: String(name).trim() || 'Combattant',
-      initiative:
-        value !== '' && Number.isFinite(Number(value))
-          ? Number(value)
-          : 1 + Math.floor(Math.random() * 20),
-      hp: hp !== '' && Number.isFinite(Number(hp)) ? Number(hp) : 0,
-      down: false
-    };
-    const next = { ...initiative, combatants: [...initiative.combatants, combatant] };
-    if (!next.currentId) next.currentId = combatant.id;
-    applyInitiative(next);
+    const combatant = createCombatant({ id: newId(), name, value, hp });
+    applyInitiative(addCombatants(initiative, [combatant]));
   };
 
   const handleAdd = () => {
@@ -241,34 +193,14 @@ export function ToolsView() {
       return;
     }
 
-    const next = { ...initiative, combatants: [...initiative.combatants] };
-    for (const character of characters) {
-      if (next.combatants.some((combatant) => combatant.name === character.name)) continue;
-      const sheet = cyberpunkData(character);
-      const random = isCyberpunk
-        ? 1 + Math.floor(Math.random() * 10)
-        : 1 + Math.floor(Math.random() * 20);
-      const bonus = isCats
-        ? 0
-        : isCyberpunk
-          ? Number(sheet.ref || 0)
-          : abilityMod(character.dex) + Number(character.initiative_bonus || 0);
-      const hp = isCats
-        ? Number(catsData(character).heart_current || 0)
-        : isCyberpunk
-          ? Number(sheet.hp_current || 0)
-          : Number(character.current_hp || 0);
-      const combatant = {
-        id: newId(),
-        name: character.name,
-        initiative: random + bonus,
-        hp,
-        down: false
-      };
-      next.combatants.push(combatant);
-      if (!next.currentId) next.currentId = combatant.id;
-    }
-    applyInitiative(next);
+    const combatants = buildPartyCombatants({
+      characters,
+      systemId: system?.id,
+      rng: Math.random,
+      idFactory: newId,
+      existing: initiative.combatants
+    });
+    applyInitiative(addCombatants(initiative, combatants));
   };
 
   const addNpc = () => {
@@ -277,85 +209,33 @@ export function ToolsView() {
       toast('Sélectionnez un PNJ à ajouter.', 'error');
       return;
     }
-    if (initiative.combatants.some((combatant) => combatant.kind === 'npc' && String(combatant.npcId) === String(npc.id))) {
+    if (isNpcAlreadyAdded(initiative, npc.id)) {
       toast(`${npc.name} est déjà dans l'initiative.`, 'error');
       return;
     }
 
-    // PV courants du PNJ, sinon ses PV maximum, sinon 0 (PNJ non combattant).
-    const hpSource = npc.current_hp ?? npc.max_hp ?? null;
-    const hpTracked = hpSource !== null && hpSource !== undefined;
-    const combatant = {
-      id: newId(),
-      kind: 'npc',
-      npcId: npc.id,
-      name: npc.name,
-      initiative: 1 + Math.floor(Math.random() * 20),
-      hp: hpTracked ? Number(hpSource) || 0 : 0,
-      hpTracked,
-      down: false
-    };
-    const next = { ...initiative, combatants: [...initiative.combatants, combatant] };
-    if (!next.currentId) next.currentId = combatant.id;
-    applyInitiative(next);
+    const combatant = buildNpcCombatant({ npc, rng: Math.random, idFactory: newId });
+    applyInitiative(addCombatants(initiative, [combatant]));
     setNpcSelection('');
   };
 
-  const nextTurn = () => {
-    const rows = sortCombatants(initiative.combatants).filter((combatant) => !combatant.down);
-    if (!rows.length) return;
-    const currentIndex = rows.findIndex((combatant) => combatant.id === initiative.currentId);
-    const nextIndex = currentIndex < 0 ? 0 : currentIndex + 1;
-    if (nextIndex >= rows.length) {
-      applyInitiative({ ...initiative, round: initiative.round + 1, currentId: rows[0].id });
-    } else {
-      applyInitiative({ ...initiative, currentId: rows[nextIndex].id });
-    }
-  };
+  const nextTurn = () => applyInitiative(advanceTurn(initiative));
 
-  const clearInitiative = () => {
-    applyInitiative({ combatants: [], currentId: null, round: 1 });
-  };
+  const clearInitiative = () => applyInitiative(emptyInitiative());
 
   // Édition manuelle du score (jets réalisés IRL) : valeur vide ou invalide
   // ignorée, l'entier saisi est persisté et la liste est re-triée par `rows`.
-  const setInitiativeScore = (combatant, rawValue, input) => {
-    const value = Number(rawValue);
-    if (rawValue === '' || !Number.isFinite(value)) {
-      if (input) input.value = String(combatant.initiative);
-      return;
-    }
-    const nextValue = Math.trunc(value);
-    if (input) input.value = String(nextValue);
-    if (nextValue === combatant.initiative) return;
-
-    const combatants = initiative.combatants.map((item) =>
-      item.id === combatant.id ? { ...item, initiative: nextValue } : { ...item }
-    );
-    applyInitiative({ ...initiative, combatants });
+  const editInitiativeScore = (combatant, rawValue, input) => {
+    const { state, inputValue } = setScore(initiative, combatant.id, rawValue);
+    if (input) input.value = inputValue;
+    if (state !== initiative) applyInitiative(state);
   };
 
-  const rowAction = (combatant, action) => {
-    const combatants = initiative.combatants.map((item) => ({ ...item }));
-    const target = combatants.find((item) => item.id === combatant.id);
-    if (!target) return;
-
-    const next = { ...initiative, combatants };
-    if (action === 'hp-minus') target.hp = Math.max(0, Number(target.hp || 0) - 5);
-    else if (action === 'hp-plus') target.hp = Number(target.hp || 0) + 5;
-    else if (action === 'down') target.down = !target.down;
-    else if (action === 'remove') {
-      next.combatants = combatants.filter((item) => item.id !== combatant.id);
-      if (next.currentId === combatant.id) {
-        next.currentId = sortCombatants(next.combatants).find((item) => !item.down)?.id || null;
-      }
-    } else return;
-
-    applyInitiative(next);
-  };
+  const rowAction = (combatant, action) =>
+    applyInitiative(applyRowAction(initiative, combatant.id, action));
 
   const rows = sortCombatants(initiative.combatants);
-  const round = Number(initiative.round) || 1;
+  const round = normalizeRound(initiative);
 
   return (
     <div className="tool-grid">
@@ -737,7 +617,7 @@ export function ToolsView() {
                     title="Score d'initiative (Entrée pour valider, Échap pour annuler)"
                     autoComplete="off"
                     onFocus={(event) => event.currentTarget.select()}
-                    onBlur={(event) => setInitiativeScore(combatant, event.currentTarget.value, event.currentTarget)}
+                    onBlur={(event) => editInitiativeScore(combatant, event.currentTarget.value, event.currentTarget)}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault();

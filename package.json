@@ -8,6 +8,7 @@
     "build:frontend": "bin/build-frontend",
     "build:frontend:check": "bin/build-frontend --check",
     "test": "node tests/e2e/run.mjs",
+    "test:unit:frontend": "npm --prefix frontend run test:unit",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:e2e:build": "node tests/e2e/run.mjs --build",
     "test:prod-smoke": "node tests/e2e/run.mjs --only=prod-smoke",
