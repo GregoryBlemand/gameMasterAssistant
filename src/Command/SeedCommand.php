@@ -32,6 +32,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class SeedCommand extends Command
 {
     private const DEMO_PASSWORD = 'motdepasse';
+    private const PROD_OWNER_EMAIL_ENV = 'SEED_OWNER_EMAIL';
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -49,6 +50,8 @@ final class SeedCommand extends Command
         $this->addOption('cats-box', null, InputOption::VALUE_NONE, 'Charge uniquement la boîte de découverte Donjons & Chatons.');
         $this->addOption('dnd', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple D&D 5e.');
         $this->addOption('cyberpunk', null, InputOption::VALUE_NONE, 'Charge uniquement l’exemple Cyberpunk RED.');
+        $this->addOption('prod', null, InputOption::VALUE_NONE, 'Mode production : aucun compte de démonstration n’est créé ; un propriétaire existant est requis.');
+        $this->addOption('owner', null, InputOption::VALUE_REQUIRED, 'Email du propriétaire existant à utiliser en mode --prod (défaut : SEED_OWNER_EMAIL).');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -59,6 +62,8 @@ final class SeedCommand extends Command
         $isDnd = (bool) $input->getOption('dnd');
         $isCyberpunk = (bool) $input->getOption('cyberpunk');
         $force = (bool) $input->getOption('force');
+        $isProd = (bool) $input->getOption('prod');
+        $ownerOption = $input->getOption('owner');
 
         if ((int) $isCats + (int) $isCatsBox + (int) $isDnd + (int) $isCyberpunk > 1) {
             $io->error('Les options --cats, --cats-box, --dnd et --cyberpunk sont incompatibles : choisissez un seul chargement ou aucune pour tout charger.');
@@ -66,7 +71,42 @@ final class SeedCommand extends Command
             return Command::FAILURE;
         }
 
-        $accounts = $this->ensureDemoAccounts();
+        if ($isProd && $force) {
+            $io->error('Les options --prod et --force sont incompatibles : le seed de production ne supprime jamais de données existantes.');
+
+            return Command::FAILURE;
+        }
+
+        if ($isProd) {
+            $ownerEmail = \is_string($ownerOption) && '' !== $ownerOption
+                ? $ownerOption
+                : (string) ($_SERVER[self::PROD_OWNER_EMAIL_ENV] ?? $_ENV[self::PROD_OWNER_EMAIL_ENV] ?? getenv(self::PROD_OWNER_EMAIL_ENV) ?? '');
+
+            if (false === filter_var($ownerEmail, \FILTER_VALIDATE_EMAIL)) {
+                $io->error(sprintf(
+                    'Le mode --prod exige un propriétaire existant : utilisez --owner=email ou définissez %s.',
+                    self::PROD_OWNER_EMAIL_ENV
+                ));
+
+                return Command::FAILURE;
+            }
+
+            $owner = $this->users->findOneByEmail($ownerEmail);
+            if (null === $owner) {
+                $io->error(sprintf('Aucun compte ne correspond à %s. Créez-le avant de lancer le seed de production.', $ownerEmail));
+
+                return Command::FAILURE;
+            }
+            if (!$owner->isEmailVerified()) {
+                $io->error(sprintf('Le compte %s doit avoir son email vérifié avant de recevoir les campagnes de production.', $ownerEmail));
+
+                return Command::FAILURE;
+            }
+
+            $accounts = ['mj' => $owner, 'pj' => null];
+        } else {
+            $accounts = $this->ensureDemoAccounts();
+        }
 
         $files = match (true) {
             $isCats => ['seed-cats.json', 'seed-cats-box.json'],
@@ -97,7 +137,9 @@ final class SeedCommand extends Command
                 'Les campagnes d’exemple sont déjà présentes : %s (utilisez --force pour recharger).',
                 implode(', ', $skipped)
             ));
-            $io->writeln('Comptes de démonstration : mj@exemple.test et pj@exemple.test (mot de passe : motdepasse).');
+            if (!$isProd) {
+                $io->writeln('Comptes de démonstration : mj@exemple.test et pj@exemple.test (mot de passe : motdepasse).');
+            }
 
             return Command::SUCCESS;
         }
@@ -146,7 +188,11 @@ final class SeedCommand extends Command
             'Données d’exemple chargées : %s.',
             implode(', ', array_column($seeds, 'title'))
         ));
-        $io->writeln('Comptes de démonstration : mj@exemple.test et pj@exemple.test (mot de passe : motdepasse).');
+        if ($isProd) {
+            $io->writeln(sprintf('Propriétaire des campagnes : %s. Aucun compte de démonstration créé.', $owner->getEmail()));
+        } else {
+            $io->writeln('Comptes de démonstration : mj@exemple.test et pj@exemple.test (mot de passe : motdepasse).');
+        }
 
         return Command::SUCCESS;
     }
@@ -184,7 +230,7 @@ final class SeedCommand extends Command
     }
 
     /** @param array<string, mixed> $data */
-    private function createCampaign(array $data, User $owner, User $player): void
+    private function createCampaign(array $data, User $owner, ?User $player = null): void
     {
         $campaign = new Campaign();
         $campaign->setTitle($data['campaign']['title'] ?? 'Campagne sans titre');
@@ -196,8 +242,10 @@ final class SeedCommand extends Command
         $campaign->setOwner($owner);
         $this->entityManager->persist($campaign);
 
-        $playerMembership = new CampaignMembership($campaign, $player, CampaignMembership::ROLE_PLAYER);
-        $this->entityManager->persist($playerMembership);
+        if (null !== $player) {
+            $playerMembership = new CampaignMembership($campaign, $player, CampaignMembership::ROLE_PLAYER);
+            $this->entityManager->persist($playerMembership);
+        }
 
         $assignedName = $data['assigned_character']
             ?? ('cats' === $campaign->getSystem() ? 'Moustache de Ronceval' : 'Elara Vent-d\'Argent');
@@ -209,7 +257,7 @@ final class SeedCommand extends Command
             $character = new Character();
             $character->setCampaign($campaign);
             $this->hydrateCharacter($character, $row);
-            if (($row['name'] ?? '') === $assignedName) {
+            if (null !== $player && ($row['name'] ?? '') === $assignedName) {
                 $character->setPlayer($player);
             }
             $this->entityManager->persist($character);
