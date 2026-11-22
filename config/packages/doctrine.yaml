@@ -27,11 +27,8 @@ doctrine:
         controller_resolver:
             auto_mapping: false
 
-when@test:
-    doctrine:
-        dbal:
-            # "TEST_TOKEN" is typically set by ParaTest
-            dbname_suffix: '_test%env(default::TEST_TOKEN)%'
+# Le suffixe dbname_suffix Doctrine est ignoré par SQLite : l'isolation des
+# tests est assurée par DATABASE_URL dans .env.test (voir T-FIX-05).
 
 when@prod:
     doctrine:
