@@ -225,7 +225,7 @@ set +a
 sh docker/check-prod-env.sh
 ```
 
-`.env`, `.env.local`, `.env.local.php` et `.env.prod` sont ignorés par Git **et** par le contexte Docker. Aucune valeur de production n'est figée dans l'image.
+`.env`, `.env.test` et `.env.prod.example` sont versionnés (valeurs de développement ou modèle sans secret) ; `.env.local`, `.env.local.php`, `.env.prod` et `.env.*.local` sont ignorés par Git **et** par le contexte Docker. Aucune valeur de production n'est figée dans l'image.
 
 #### Smoke test HTTP (par défaut)
 
@@ -715,13 +715,26 @@ curl -X POST http://127.0.0.1:8000/api/invitations/{token}/accept \
 ```text
 gameMasterAssistant/
 ├── bin/
+│   ├── backup-db              # Sauvegarde SQLite (script PHP)
+│   ├── build-frontend         # Build Vite vérifié
+│   ├── composer               # Wrapper Composer
 │   ├── console                # Console Symfony
-│   └── php                    # Wrapper local (extensions PHP)
+│   ├── php                    # Wrapper local (PHP 8.5 / extensions)
+│   └── smoke-prod             # Smoke HTTP de production
 ├── docker/
+│   ├── check-prod-env.sh      # Contrôle des variables de production
 │   ├── entrypoint.sh          # Installation/migrations/seed au démarrage
 │   └── php.ini                # Configuration PHP de développement
+├── docs/
+│   ├── checklist-livraison.md # Contrôles datés de livraison
+│   ├── recette-v1.md          # Recette manuelle (4 campagnes, 3 systèmes)
+│   ├── revue-securite.md      # Revue sécurité/exploitation datée
+│   └── runbook-prod.md        # Exploitation, alertes, sauvegardes
 ├── compose.yaml               # Stack Docker de développement (app + frontend)
-├── Dockerfile
+├── compose.prod.yaml          # Stack de production (FPM + Nginx + TLS optionnel)
+├── Dockerfile                 # Image de développement PHP 8.5
+├── Dockerfile.prod            # Image multi-stage Node → Composer → FPM/Nginx
+├── Backlog.md                 # Évolutions et dette à arbitrer
 ├── config/
 │   ├── packages/              # API Platform, Doctrine, Security, JWT maison, Twig...
 │   └── routes.yaml
@@ -762,6 +775,12 @@ gameMasterAssistant/
 │   ├── Repository/            # Dont TwoFactorRecoveryCodeRepository
 │   └── Security/              # JWT, refresh, rate limits, 2FA (TOTP/challenges/codes), voters
 ├── templates/                 # Templates Twig (Swagger UI)
+├── tests/
+│   ├── Integration/           # Base SQLite isolée, idempotence du seed
+│   ├── Smoke/                 # Kernel, route health, wiring des services
+│   ├── Support/               # Traits et helpers partagés
+│   ├── Unit/                  # Tests sans kernel ni base
+│   └── e2e/                   # 11 suites Node (dont prod-smoke)
 └── var/                       # Cache et logs
 ```
 
@@ -846,6 +865,8 @@ Les suites couvrent au total **271 tests / 1196 assertions** :
 - `CharacterAssignmentControllerTest`, `CharacterProposalControllerTest` et `CampaignMembersControllerTest` : attribution/libération par le MJ, proposition/acceptation/refus par le PJ, rôles des membres et libération des fiches lors d'un retrait ;
 - `InvitationControllerTest` : génération du token, limites d'usage et d'expiration, consultation, révocation, erreurs `410` et acceptation idempotente ;
 - `CampaignStatsControllerTest`, `SceneOrderControllerTest` et `CharacterAbilitiesTest` : agrégation du dashboard (scène courante, quêtes, compteurs), collecte des capacités enrichies, réordonnancement des scènes et slots D&D.
+
+Les preuves d’exécution sont regroupées dans `docs/checklist-livraison.md`, la recette humaine dans `docs/recette-v1.md` et la revue datée dans `docs/revue-securite.md`.
 
 ### Tests end-to-end
 

@@ -1110,7 +1110,7 @@ PHPUnit 13 (`tests/Unit`, `phpunit.dist.xml`, `composer test:unit`) couvre sans 
 3. `POST /api/auth/login` retourne une paire de jetons valide pour un compte vérifié ; des identifiants incorrects renvoient `401` sans indiquer si l'email existe ; un compte non vérifié renvoie `403` avec `code: "email_not_verified"`.
 4. Toute route protégée sans access token valide ou dont la session est révoquée renvoie `401`.
 5. `GET /api/me` retourne l'identité de l'utilisateur et ses campagnes avec leur rôle (`gm` ou `player`).
-6. La déconnexion révoque la session côté serveur, supprime les deux jetons côté client et ramène à `#/login`.
+6. La déconnexion révoque la session côté serveur, efface le cookie `gma_refresh` via l'API, vide l'access token conservé en mémoire et ramène à `#/login`.
 7. Aucun mot de passe en clair n'est stocké, sérialisé ou journalisé.
 
 **Vérification d'email et réinitialisation**
