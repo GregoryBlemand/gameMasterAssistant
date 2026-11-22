@@ -815,17 +815,20 @@ bin/php vendor/bin/phpunit          # ou : composer test:unit
 bin/php vendor/bin/phpunit --testdox
 ```
 
-Ils couvrent (28 tests, 250 assertions) :
+Ils couvrent (81 tests, 505 assertions) :
 
 - `TwoFactorServiceTest`, `TwoFactorChallengeTest`, `TwoFactorRecoveryCodeTest` et `TwoFactorRateLimiterTest` : vecteurs RFC 6238, fenêtre ±30 s, anti-rejeux, chiffrement AES-256-GCM, challenges opaques à usage unique, codes de secours et limitation 5/5 min ;
 - `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
 - `SeedCommandTest` : incompatibilité `--prod`/`--force`, propriétaire requis/vérifié, et absence de comptes démo ou de joueur assigné en mode `--prod` ;
 - `ProdArtifactsTest` : présence de `public/build/app.{js,css}`, références dans `public/index.html`, versions figées du `Dockerfile.prod` ;
-- `ProdEntrypointTest` : exécution de l'entrypoint avec des commandes factices, ordre des étapes, absence de `app:seed`, arrêt immédiat sur configuration invalide.
+- `ProdEntrypointTest` : exécution de l'entrypoint avec des commandes factices, ordre des étapes, absence de `app:seed`, arrêt immédiat sur configuration invalide ;
+- `JwtServiceTest` : claims émis, durée de vie configurable, jetons malformés/expirés, signature altérée ou signée avec un autre secret, algorithme `none` refusé ;
+- `RefreshTokenServiceTest`, `EmailVerificationServiceTest`, `PasswordResetServiceTest` : empreintes SHA-256 stockées, expirations, rotation et révocation, usage unique, messages d'erreur non divulgateurs ;
+- `RateLimiterTest` et `AuthNonDisclosureTest` : comptage par clé/fenêtre, réinitialisation, clés de cache hachées, réponses identiques pour les emails connus et inconnus sur les parcours d'envoi.
 
 ### Tests end-to-end
 
-Les suites end-to-end sont versionnées dans `tests/e2e`. Pour les dix suites locales, le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis les exécute séquentiellement. La suite locale complète dure environ 2 min et totalise environ 463 assertions. La onzième suite, `prod-smoke.mjs`, est **externe** : elle cible une image de production déjà démarrée et ne lance ni serveur PHP local, ni seed, ni email de test.
+Les suites end-to-end sont versionnées dans `tests/e2e`. Pour les dix suites locales, le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis les exécute séquentiellement. La suite locale complète dure environ 2 min et totalise 470 contrôles. La onzième suite, `prod-smoke.mjs`, est **externe** : elle cible une image de production déjà démarrée et ne lance ni serveur PHP local, ni seed, ni email de test.
 
 Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19 pour lancer les suites, et bundle frontend construit (`public/build/app.js`).
 
