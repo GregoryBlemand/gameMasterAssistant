@@ -310,27 +310,27 @@ final class AuthController extends AbstractController
 
     private function sendVerificationEmail(User $user, string $token): void
     {
-        $link = $this->mailer->link('verify-email/' . $token);
-        $this->mailer->send(
+        $this->mailer->sendTemplate(
             $user->getEmail(),
             'Vérifiez votre adresse email',
-            "Bonjour {$user->getDisplayName()},\n\n"
-            . "Confirmez votre adresse email pour activer votre compte Table du Maître :\n\n"
-            . $link . "\n\n"
-            . "Ce lien expire dans 24 heures. Si vous n'êtes pas à l'origine de cette inscription, ignorez ce message.\n"
+            'email/verification.txt.twig',
+            [
+                'displayName' => $user->getDisplayName(),
+                'link' => $this->mailer->link('verify-email/' . $token),
+            ]
         );
     }
 
     private function sendPasswordResetEmail(User $user, string $token): void
     {
-        $link = $this->mailer->link('reset-password/' . $token);
-        $this->mailer->send(
+        $this->mailer->sendTemplate(
             $user->getEmail(),
             'Réinitialisation de votre mot de passe',
-            "Bonjour {$user->getDisplayName()},\n\n"
-            . "Pour choisir un nouveau mot de passe, ouvrez ce lien :\n\n"
-            . $link . "\n\n"
-            . "Ce lien expire dans 1 heure et ne peut être utilisé qu'une fois. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n"
+            'email/reset-password.txt.twig',
+            [
+                'displayName' => $user->getDisplayName(),
+                'link' => $this->mailer->link('reset-password/' . $token),
+            ]
         );
     }
 

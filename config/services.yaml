@@ -28,5 +28,12 @@ services:
         arguments:
             $systems: !tagged_iterator app.game_system
 
+    # Transport d'emails : fichiers .eml en dev/test, SMTP en production.
+    App\Mail\Transport\MailTransportInterface: '@App\Mail\Transport\FileMailTransport'
+
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
+
+when@prod:
+    services:
+        App\Mail\Transport\MailTransportInterface: '@App\Mail\Transport\SmtpMailTransport'
