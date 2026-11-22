@@ -56,14 +56,24 @@ final class JwtAuthenticator extends AbstractAuthenticator implements Authentica
             throw new CustomUserMessageAuthenticationException('Session expirée ou révoquée.');
         }
 
-        return new SelfValidatingPassport(new UserBadge((string) $userId, function (string $id): object {
-            $user = $this->users->find((int) $id);
-            if (null === $user) {
-                throw new CustomUserMessageAuthenticationException('Utilisateur introuvable.');
-            }
+        $issuedAt = isset($payload['iat']) ? (int) $payload['iat'] : 0;
 
-            return $user;
-        }));
+        return new SelfValidatingPassport(new UserBadge(
+            (string) $userId,
+            function (string $id) use ($issuedAt): object {
+                $user = $this->users->find((int) $id);
+                if (null === $user) {
+                    throw new CustomUserMessageAuthenticationException('Utilisateur introuvable.');
+                }
+
+                $enabledAt = $user->getTwoFactorEnabledAt();
+                if ($user->isTwoFactorEnabled() && null !== $enabledAt && $issuedAt < $enabledAt->getTimestamp()) {
+                    throw new CustomUserMessageAuthenticationException('Session antérieure à l’activation de la 2FA.');
+                }
+
+                return $user;
+            }
+        ));
     }
 
     public function onAuthenticationSuccess(Request $request, \Symfony\Component\Security\Core\Authentication\Token\TokenInterface $token, string $firewallName): ?Response

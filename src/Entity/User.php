@@ -46,6 +46,15 @@ class User extends BaseEntity implements UserInterface, PasswordAuthenticatedUse
     #[ORM\Column(type: 'datetime_immutable', nullable: true)]
     private ?\DateTimeImmutable $emailVerificationExpiresAt = null;
 
+    /** Secret TOTP chiffré (AES-256-GCM), jamais exposé aux API. */
+    #[ORM\Column(type: 'string', length: 255, nullable: true)]
+    private ?string $twoFactorSecret = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[SerializedName('two_factor_configured_at')]
+    #[Groups(['user:read'])]
+    private ?\DateTimeImmutable $twoFactorEnabledAt = null;
+
     public function getEmail(): string
     {
         return $this->email;
@@ -157,6 +166,39 @@ class User extends BaseEntity implements UserInterface, PasswordAuthenticatedUse
             && hash_equals($this->emailVerificationTokenHash, $tokenHash);
     }
 
+    public function isTwoFactorEnabled(): bool
+    {
+        return null !== $this->twoFactorEnabledAt && null !== $this->twoFactorSecret;
+    }
+
+    public function getTwoFactorSecret(): ?string
+    {
+        return $this->twoFactorSecret;
+    }
+
+    public function setTwoFactorSecret(?string $secret): self
+    {
+        $this->twoFactorSecret = $secret;
+
+        return $this;
+    }
+
+    public function getTwoFactorEnabledAt(): ?\DateTimeImmutable
+    {
+        return $this->twoFactorEnabledAt;
+    }
+
+    public function enableTwoFactor(?\DateTimeImmutable $at = null): void
+    {
+        $this->twoFactorEnabledAt = $at ?? new \DateTimeImmutable();
+    }
+
+    public function disableTwoFactor(): void
+    {
+        $this->twoFactorSecret = null;
+        $this->twoFactorEnabledAt = null;
+    }
+
     /** @return array<string, mixed> */
     public function toPublicArray(): array
     {
@@ -165,6 +207,8 @@ class User extends BaseEntity implements UserInterface, PasswordAuthenticatedUse
             'email' => $this->email,
             'display_name' => $this->displayName,
             'email_verified' => $this->isEmailVerified(),
+            'two_factor_enabled' => $this->isTwoFactorEnabled(),
+            'two_factor_configured_at' => $this->twoFactorEnabledAt?->format(\DateTimeInterface::ATOM),
         ];
     }
 }

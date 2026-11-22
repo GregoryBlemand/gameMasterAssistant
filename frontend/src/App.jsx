@@ -11,6 +11,7 @@ import { AuthView } from './views/AuthView.jsx';
 import { VerifyEmailView } from './views/VerifyEmailView.jsx';
 import { ForgotPasswordView } from './views/ForgotPasswordView.jsx';
 import { ResetPasswordView } from './views/ResetPasswordView.jsx';
+import { TwoFactorView } from './views/TwoFactorView.jsx';
 import { CampaignsView } from './views/CampaignsView.jsx';
 import { InviteView } from './views/InviteView.jsx';
 import { DashboardView } from './views/DashboardView.jsx';
@@ -248,7 +249,7 @@ export function App() {
   useEffect(() => {
     if (!user) return;
     // Les parcours de compte restent accessibles même connecté (lien d’email).
-    if (['verify-email', 'forgot-password', 'reset-password'].includes(route.name)) return;
+    if (['verify-email', 'forgot-password', 'reset-password', '2fa'].includes(route.name)) return;
     if (route.name === 'login' || route.name === 'register') {
       window.location.hash = pendingInvite ? `#/invite/${pendingInvite}` : '#/campaigns';
       return;
@@ -418,6 +419,20 @@ export function App() {
         token={route.params[0]}
         onAuthenticated={handleAuthenticated}
         onGoLogin={() => navigate('login')}
+      />
+    );
+  }
+
+  if (route.name === '2fa') {
+    if (!user) {
+      window.location.hash = '#/login';
+      return null;
+    }
+    return (
+      <TwoFactorView
+        user={user}
+        onUpdated={refreshSession}
+        onGoCampaigns={() => navigate('campaigns')}
       />
     );
   }
@@ -655,6 +670,15 @@ export function App() {
                 <strong>{user.display_name}</strong>
                 <span>{user.email}</span>
               </div>
+              <button
+                className="icon-btn"
+                id="account-2fa"
+                type="button"
+                title={user.two_factor_enabled ? 'Double authentification activée' : 'Activer la double authentification'}
+                onClick={() => navigate('2fa')}
+              >
+                🔐
+              </button>
               <button className="icon-btn" type="button" title="Se déconnecter" onClick={handleLogout}>
                 ⎋
               </button>

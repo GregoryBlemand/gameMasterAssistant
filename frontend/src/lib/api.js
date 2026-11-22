@@ -165,6 +165,15 @@ export const api = {
   logout: () => request('/auth/logout', { method: 'POST', body: {}, retry: false }),
   me: () => request('/me'),
 
+  // Double authentification TOTP
+  twoFactorEnable: () => request('/auth/2fa/enable', { method: 'POST', body: {} }),
+  twoFactorConfirm: (body) => request('/auth/2fa/confirm', { method: 'POST', body }),
+  twoFactorVerify: (body) =>
+    request('/auth/2fa/verify', { method: 'POST', body, auth: false, retry: false }),
+  twoFactorDisable: (body) => request('/auth/2fa/disable', { method: 'POST', body, retry: false }),
+  regenerateRecoveryCodes: (body) =>
+    request('/auth/2fa/recovery-codes', { method: 'POST', body, retry: false }),
+
   // Invitations
   createInvitation: (campaignId, body = {}) =>
     request(`/campaigns/${campaignId}/invitations`, { method: 'POST', body }),

@@ -1756,6 +1756,18 @@ details > summary::-webkit-details-marker { color: var(--gold); }
 .form-notice code { color: var(--gold-strong); }
 .form-notice .btn { margin-top: 10px; }
 
+.recovery-list {
+  margin: 8px 0;
+  padding-left: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  font-size: 12.5px;
+}
+
+.recovery-list code { color: var(--gold-strong); letter-spacing: 0.04em; }
+.form-notice img { display: block; margin: 8px auto; border-radius: 10px; background: #fffdf7; }
+
 .demo-hint {
   margin-top: 16px;
   padding: 12px 14px;

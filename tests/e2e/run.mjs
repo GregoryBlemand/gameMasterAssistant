@@ -47,6 +47,7 @@ const SUITES = [
   { file: 'npc-stats.mjs', seed: ['--dnd'] },
   { file: 'flows-auth.mjs', seed: ['--dnd'] },
   { file: 'members.mjs', seed: [] },
+  { file: 'two-factor.mjs', seed: ['--dnd'], clearMail: true },
   // `external: true` = cible l'image prod, pas le serveur PHP du runner.
   { file: 'prod-smoke.mjs', seed: null, external: true }
 ];

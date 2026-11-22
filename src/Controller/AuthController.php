@@ -18,6 +18,11 @@ use App\Security\RateLimit;
 use App\Security\RateLimiter;
 use App\Security\RefreshTokenException;
 use App\Security\RefreshTokenService;
+use App\Security\TwoFactorChallengeService;
+use App\Security\TwoFactorException;
+use App\Security\TwoFactorRateLimiter;
+use App\Security\TwoFactorRecoveryCodeService;
+use App\Security\TwoFactorService;
 use App\Security\VerificationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -46,6 +51,10 @@ final class AuthController extends AbstractController
         private readonly PasswordResetService $passwordResets,
         private readonly MailService $mailer,
         private readonly RateLimiter $rateLimiter,
+        private readonly TwoFactorService $twoFactor,
+        private readonly TwoFactorChallengeService $twoFactorChallenges,
+        private readonly TwoFactorRateLimiter $twoFactorLimiter,
+        private readonly TwoFactorRecoveryCodeService $recoveryCodes,
         private readonly EntityManagerInterface $entityManager,
         #[Autowire('%env(int:LOGIN_RATE_LIMIT)%')]
         private readonly int $loginLimit = 5,
@@ -163,6 +172,19 @@ final class AuthController extends AbstractController
             ], Response::HTTP_FORBIDDEN);
         }
 
+        // Avec 2FA, aucun jeton n'est émis avant la vérification du second facteur.
+        if ($user->isTwoFactorEnabled()) {
+            $challenge = $this->twoFactorChallenges->issue('login', (int) $user->getId(), $ip);
+
+            return $this->noStore(new JsonResponse([
+                'two_factor_required' => true,
+                'code' => 'two_factor_required',
+                'challenge_token' => $challenge['token'],
+                'expires_in' => $challenge['expires_in'],
+                'email' => $user->getEmail(),
+            ]));
+        }
+
         return $this->tokenResponse($user);
     }
 
@@ -267,7 +289,23 @@ final class AuthController extends AbstractController
 
         $user->setPassword($this->passwordHasher->hashPassword($user, $password));
         $this->refreshTokens->revokeAllForUser($user);
+        // Un reset de mot de passe révoque aussi le second facteur : il devra
+        // être reconfiguré après reconnexion (T-2FA-09).
+        $wasEnabled = $user->isTwoFactorEnabled();
+        $secret = $user->getTwoFactorSecret();
+        $user->disableTwoFactor();
+        $this->recoveryCodes->deleteForUser($user);
+        if (null !== $secret && null !== $user->getId()) {
+            $this->twoFactor->clearReplay((int) $user->getId(), $this->twoFactor->decryptSecret($secret));
+        }
         $this->entityManager->flush();
+        if ($wasEnabled) {
+            $this->sendSecurityEmail(
+                $user,
+                'two-factor-disabled.txt.twig',
+                'Double authentification désactivée après réinitialisation'
+            );
+        }
 
         return $this->tokenResponse($user);
     }
@@ -342,6 +380,240 @@ final class AuthController extends AbstractController
         return $response;
     }
 
+    #[Route('/api/auth/2fa/enable', name: 'api_auth_2fa_enable', methods: ['POST'])]
+    public function enableTwoFactor(#[CurrentUser] User $user, Request $request): JsonResponse
+    {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+        if ($user->isTwoFactorEnabled()) {
+            return new JsonResponse([
+                'error' => 'La double authentification est déjà activée.',
+                'code' => 'two_factor_already_enabled',
+            ], Response::HTTP_CONFLICT);
+        }
+
+        $secret = $this->twoFactor->generateSecret();
+        $challenge = $this->twoFactorChallenges->issue(
+            'enable',
+            (int) $user->getId(),
+            $this->clientIp($request),
+            ['secret' => $this->twoFactor->encryptSecret($secret)]
+        );
+
+        return $this->noStore(new JsonResponse([
+            'challenge_token' => $challenge['token'],
+            'expires_in' => $challenge['expires_in'],
+            'secret' => $secret,
+            'otpauth_url' => $this->twoFactor->provisioningUri($user->getEmail(), $secret),
+        ]));
+    }
+
+    #[Route('/api/auth/2fa/confirm', name: 'api_auth_2fa_confirm', methods: ['POST'])]
+    public function confirmTwoFactor(#[CurrentUser] User $user, Request $request): JsonResponse
+    {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+
+        $payload = $this->payload($request);
+        $token = (string) ($payload['challenge_token'] ?? '');
+        $code = (string) ($payload['code'] ?? '');
+        $limit = $this->twoFactorLimiter->hit((int) $user->getId(), $this->clientIp($request));
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+
+        try {
+            $data = $this->twoFactorChallenges->peek($token, 'enable', (int) $user->getId());
+            $secret = $this->twoFactor->decryptSecret((string) $data['secret']);
+            if (!$this->twoFactor->verifyCode($secret, $code)) {
+                return new JsonResponse([
+                    'error' => 'Code de vérification invalide.',
+                    'code' => 'invalid_2fa_code',
+                ], Response::HTTP_BAD_REQUEST);
+            }
+            $this->twoFactorChallenges->consume($token, 'enable', (int) $user->getId());
+        } catch (TwoFactorException $exception) {
+            return new JsonResponse([
+                'error' => $exception->getMessage(),
+                'code' => 'invalid_challenge',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        // Le secret lisible sert uniquement à valider le code ; la base ne
+        // conserve jamais que la version chiffrée (AES-256-GCM).
+        $user->setTwoFactorSecret($this->twoFactor->encryptSecret($secret));
+        $user->enableTwoFactor();
+        // Toute session ouverte avant l'activation est révoquée ; une nouvelle
+        // est émise ci-dessous pour ne pas déconnecter l'utilisateur courant.
+        $this->refreshTokens->revokeAllForUser($user);
+        $recoveryCodes = $this->recoveryCodes->regenerate($user);
+        $this->entityManager->flush();
+        $this->twoFactorLimiter->reset((int) $user->getId(), $this->clientIp($request));
+
+        $this->sendSecurityEmail(
+            $user,
+            'two-factor-enabled.txt.twig',
+            'Double authentification activée'
+        );
+
+        return $this->withSessionData($this->tokenResponse($user), [
+            'two_factor_enabled' => true,
+            'two_factor_configured_at' => $user->getTwoFactorEnabledAt()?->format(\DateTimeInterface::ATOM),
+            'recovery_codes' => $recoveryCodes,
+        ]);
+    }
+
+    #[Route('/api/auth/2fa/verify', name: 'api_auth_2fa_verify', methods: ['POST'])]
+    public function verifyTwoFactor(Request $request): JsonResponse
+    {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+
+        $payload = $this->payload($request);
+        $token = (string) ($payload['challenge_token'] ?? '');
+        $code = (string) ($payload['code'] ?? $payload['recovery_code'] ?? '');
+        $ip = $this->clientIp($request);
+
+        try {
+            $data = $this->twoFactorChallenges->peek($token, 'login');
+        } catch (TwoFactorException $exception) {
+            return $this->noStore(new JsonResponse([
+                'error' => $exception->getMessage(),
+                'code' => 'invalid_challenge',
+            ], Response::HTTP_BAD_REQUEST));
+        }
+
+        $userId = (int) $data['user_id'];
+        $limit = $this->twoFactorLimiter->hit($userId, $ip);
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+
+        $user = $this->users->find($userId);
+        if (null === $user || !$user->isTwoFactorEnabled()) {
+            $this->twoFactorChallenges->invalidate($token);
+
+            return new JsonResponse([
+                'error' => 'Challenge 2FA invalide.',
+                'code' => 'invalid_challenge',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $verified = false;
+        try {
+            if ($this->recoveryCodes->isRecoveryCode($code)) {
+                $verified = $this->recoveryCodes->consume($user, $code);
+            } else {
+                $secret = $user->getTwoFactorSecret();
+                $verified = null !== $secret
+                    && $this->twoFactor->verifyCode($this->twoFactor->decryptSecret($secret), $code, $userId);
+            }
+        } catch (TwoFactorException) {
+            $verified = false;
+        }
+
+        if (!$verified) {
+            return new JsonResponse([
+                'error' => 'Code de vérification invalide.',
+                'code' => 'invalid_2fa_code',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $this->twoFactorChallenges->consume($token, 'login', $userId);
+        $this->twoFactorLimiter->reset($userId, $ip);
+
+        return $this->tokenResponse($user);
+    }
+
+    #[Route('/api/auth/2fa/disable', name: 'api_auth_2fa_disable', methods: ['POST'])]
+    public function disableTwoFactor(#[CurrentUser] User $user, Request $request): JsonResponse
+    {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+        if (!$user->isTwoFactorEnabled()) {
+            return new JsonResponse([
+                'error' => 'La double authentification n’est pas activée.',
+                'code' => 'two_factor_not_enabled',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $payload = $this->payload($request);
+        $ip = $this->clientIp($request);
+        $limit = $this->twoFactorLimiter->hit((int) $user->getId(), $ip);
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+        if (!$this->verifySecondFactorWithPassword($user, $payload)) {
+            return new JsonResponse([
+                'error' => 'Mot de passe ou code 2FA invalide.',
+                'code' => 'invalid_2fa_credentials',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $secret = $user->getTwoFactorSecret();
+        $user->disableTwoFactor();
+        $this->recoveryCodes->deleteForUser($user);
+        $this->refreshTokens->revokeAllForUser($user);
+        if (null !== $secret) {
+            $this->twoFactor->clearReplay((int) $user->getId(), $this->twoFactor->decryptSecret($secret));
+        }
+        $this->entityManager->flush();
+        $this->twoFactorLimiter->reset((int) $user->getId(), $ip);
+
+        $this->sendSecurityEmail(
+            $user,
+            'two-factor-disabled.txt.twig',
+            'Double authentification désactivée'
+        );
+
+        return $this->withSessionData($this->tokenResponse($user), ['two_factor_enabled' => false]);
+    }
+
+    #[Route('/api/auth/2fa/recovery-codes', name: 'api_auth_2fa_recovery_codes', methods: ['POST'])]
+    public function regenerateRecoveryCodes(#[CurrentUser] User $user, Request $request): JsonResponse
+    {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+        if (!$user->isTwoFactorEnabled()) {
+            return new JsonResponse([
+                'error' => 'La double authentification n’est pas activée.',
+                'code' => 'two_factor_not_enabled',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $payload = $this->payload($request);
+        $ip = $this->clientIp($request);
+        $limit = $this->twoFactorLimiter->hit((int) $user->getId(), $ip);
+        if (!$limit->allowed) {
+            return $this->tooManyRequests($limit);
+        }
+        if (!$this->verifySecondFactorWithPassword($user, $payload)) {
+            return new JsonResponse([
+                'error' => 'Mot de passe ou code 2FA invalide.',
+                'code' => 'invalid_2fa_credentials',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $codes = $this->recoveryCodes->regenerate($user);
+        $this->twoFactorLimiter->reset((int) $user->getId(), $ip);
+        $this->sendSecurityEmail(
+            $user,
+            'two-factor-recovery-regenerated.txt.twig',
+            'Codes de secours 2FA régénérés'
+        );
+
+        return $this->noStore(new JsonResponse([
+            'recovery_codes' => $codes,
+            'count' => \count($codes),
+            'message' => 'Enregistrez ces codes : ils ne seront plus affichés.',
+        ]));
+    }
+
     #[Route('/api/me', name: 'api_me', methods: ['GET'])]
     public function me(#[CurrentUser] User $user): JsonResponse
     {
@@ -372,6 +644,62 @@ final class AuthController extends AbstractController
                 'link' => $this->mailer->link('reset-password/' . $token),
             ]
         );
+    }
+
+    private function sendSecurityEmail(User $user, string $template, string $subject): void
+    {
+        $this->mailer->sendTemplate(
+            $user->getEmail(),
+            $subject,
+            'email/' . $template,
+            [
+                'displayName' => $user->getDisplayName(),
+                'link' => $this->mailer->link('reset-password'),
+            ]
+        );
+    }
+
+    private function verifySecondFactorWithPassword(User $user, array $payload): bool
+    {
+        $password = (string) ($payload['password'] ?? '');
+        $code = (string) ($payload['code'] ?? '');
+        if (!$this->passwordHasher->isPasswordValid($user, $password)) {
+            return false;
+        }
+
+        $stored = $user->getTwoFactorSecret();
+        if (null === $stored || '' === $code) {
+            return false;
+        }
+
+        try {
+            if ($this->twoFactor->verifyCode(
+                $this->twoFactor->decryptSecret($stored),
+                $code,
+                (int) $user->getId()
+            )) {
+                return true;
+            }
+        } catch (TwoFactorException) {
+            return false;
+        }
+
+        return $this->recoveryCodes->isRecoveryCode($code) && $this->recoveryCodes->consume($user, $code);
+    }
+
+    private function noStore(JsonResponse $response): JsonResponse
+    {
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function withSessionData(JsonResponse $response, array $data): JsonResponse
+    {
+        $response->setData(array_merge((array) $response->getData(), $data));
+
+        return $response;
     }
 
     private function tokenResponse(User $user, int $status = Response::HTTP_OK): JsonResponse
@@ -463,6 +791,8 @@ final class AuthController extends AbstractController
             'email' => $user->getEmail(),
             'display_name' => $user->getDisplayName(),
             'email_verified' => $user->isEmailVerified(),
+            'two_factor_enabled' => $user->isTwoFactorEnabled(),
+            'two_factor_configured_at' => $user->getTwoFactorEnabledAt()?->format(\DateTimeInterface::ATOM),
             'campaigns' => array_values($campaigns),
         ];
     }

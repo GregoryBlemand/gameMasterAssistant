@@ -24,7 +24,8 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 - **Inscription libre** et connexion par email + mot de passe ; access token JWT de 15 min conservé en mémoire et refresh token de 30 jours dans un cookie **HttpOnly / Secure / SameSite=Strict**, renouvelé automatiquement.
 - **Vérification d'email obligatoire** : l'inscription envoie un lien d'activation (24 h) ; la connexion est refusée tant que l'adresse n'est pas vérifiée, avec renvoi possible du message.
 - **Mot de passe oublié** : lien de réinitialisation à usage unique (1 h) ; le changement révoque toutes les sessions ouvertes.
-- **Limitation de débit** sur la connexion (5 échecs / 5 min par IP + email), les inscriptions (10 / h) et les demandes de récupération (5 / 15 min), avec réponse `429` et `Retry-After`.
+- **Double authentification TOTP** optionnelle : secret chiffré au repos, QR code local, codes de secours à usage unique, challenge court lors de la connexion, désactivation protégée par mot de passe + code, et révocation automatique lors d'un reset de mot de passe.
+- **Limitation de débit** sur la connexion (5 échecs / 5 min par IP + email), la vérification 2FA (5 essais / 5 min par utilisateur et par IP), les inscriptions (10 / h) et les demandes de récupération (5 / 15 min), avec réponse `429` et `Retry-After`.
 - Les emails sont écrits localement dans `var/mail/` : aucun serveur SMTP n'est nécessaire pour développer.
 - **Rôles calculés par campagne** : un même compte peut être MJ d'une campagne et PJ d'une autre. Le propriétaire peut promouvoir un membre en **co-MJ** : celui-ci gère alors tout le contenu (fiches, PNJ, scènes, quêtes, notes, invitations), mais seul le propriétaire supprime la campagne et gère les membres.
 - Les **MJ** voient la liste de leurs campagnes et ouvrent le tableau de bord d'un clic.
@@ -369,7 +370,8 @@ openssl rand -hex 32
 - Aucun token n'est écrit dans `localStorage` : une faille XSS ne peut lire ni le refresh token (HttpOnly) ni le jeton d'accès (mémoire uniquement). Les valeurs déjà présentes dans `localStorage` lors d'une migration sont ignorées.
 - Les refresh tokens ne sont stockés qu'en empreinte SHA-256 dans la table `refresh_tokens` (migration `Version20261112181842`).
 - Les jetons de vérification et de réinitialisation ne sont stockés qu'en empreinte SHA-256 (`users`, `password_reset_tokens`).
-- Limites de débit configurables : `LOGIN_RATE_LIMIT`/`LOGIN_RATE_WINDOW`, `REGISTER_RATE_LIMIT`/`REGISTER_RATE_WINDOW`, `RECOVERY_RATE_LIMIT`/`RECOVERY_RATE_WINDOW`. Elles s'appuient sur `cache.app` ; vider le pool remet les compteurs à zéro.
+- Limites de débit configurables : `LOGIN_RATE_LIMIT`/`LOGIN_RATE_WINDOW`, `REGISTER_RATE_LIMIT`/`REGISTER_RATE_WINDOW`, `RECOVERY_RATE_LIMIT`/`RECOVERY_RATE_WINDOW`, `TWO_FACTOR_RATE_LIMIT`/`TWO_FACTOR_RATE_WINDOW`. Elles s'appuient sur `cache.app` ; vider le pool remet les compteurs à zéro.
+- La 2FA dérive sa clé de chiffrement d'`APP_SECRET` (aucune nouvelle variable à produire) : secret TOTP en AES-256-GCM dans `users.two_factor_secret`, codes de secours en SHA-256 dans `two_factor_recovery_codes`. Les challenges `enable`/`login` sont opaques, non-JWT, stockés sous empreinte dans `cache.app` pendant 5 min et consommés une seule fois. Les codes TOTP acceptent une fenêtre de ±30 s, avec anti-rejeux par compteur mémorisé 90 s. L'activation et la désactivation envoient un email de sécurité avec un lien « ce n'est pas moi » vers la réinitialisation du mot de passe.
 
 ### Première connexion
 
@@ -516,7 +518,7 @@ Les scripts Composer `setup:local` et `start:local` utilisent déjà ce wrapper.
 
 Toutes les routes sont préfixées par `/api`. Les ressources API Platform utilisent **JSON-LD** : l'en-tête `Accept: application/ld+json` est obligatoire (une requête avec `Accept: application/json` renvoie `406`). Les endpoints personnalisés (`/api/health`, `/api/auth/*`, `/api/me`, `/overview`, `/full`, `/abilities`, `/reorder`, invitations) renvoient du JSON standard.
 
-L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
+L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/2fa/verify` et `GET /api/invitations/{token}` sont publiques.
 
 ```bash
 # Connexion : l'access token est dans le JSON, le refresh token dans le cookie
@@ -564,10 +566,33 @@ curl -X POST http://127.0.0.1:8000/api/auth/forgot-password \
   -H 'Content-Type: application/json' \
   -d '{"email":"nouveau@exemple.test"}'
 
-# Réinitialisation : révoque les autres sessions et ouvre une nouvelle paire
+# Réinitialisation : révoque les autres sessions, la 2FA et ouvre une nouvelle paire
 curl -X POST http://127.0.0.1:8000/api/auth/reset-password \
   -H 'Content-Type: application/json' \
   -d '{"token":"<jeton>","password":"nouveaupass"}'
+```
+
+Parcours 2FA (le secret n'est affiché qu'une fois, à l'activation) :
+
+```bash
+# 1. Activer : renvoie challenge_token, secret et otpauth_url (QR généré côté client)
+curl -X POST http://127.0.0.1:8000/api/auth/2fa/enable \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{}'
+
+# 2. Confirmer avec le code de l'application : renvoie une nouvelle session et 10 codes de secours
+curl -X POST http://127.0.0.1:8000/api/auth/2fa/confirm \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"challenge_token":"<jeton>","code":"123456"}'
+
+# 3. Connexion : plus de token ni de cookie, seulement un challenge
+curl -X POST http://127.0.0.1:8000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"nouveau@exemple.test","password":"motdepasse"}'
+
+# 4. Échanger challenge + code (ou code de secours) contre la paire access/refresh
+curl -c cookies.txt -X POST http://127.0.0.1:8000/api/auth/2fa/verify \
+  -H 'Content-Type: application/json' \
+  -d '{"challenge_token":"<jeton>","code":"123456"}'
 ```
 
 ### Documentation
@@ -588,7 +613,12 @@ curl -H 'Accept: application/vnd.openapi+json' http://127.0.0.1:8000/api/docs
 | POST | `/api/auth/login` | Se connecter : access token JSON + cookie `gma_refresh` HttpOnly | public |
 | POST | `/api/auth/refresh` | Renouveler l'access token via le cookie (rotation) | public |
 | POST | `/api/auth/logout` | Révoquer la session et effacer le cookie (idempotent) | public |
-| GET | `/api/me` | Identité et campagnes de l'utilisateur | authentifié |
+| POST | `/api/auth/2fa/enable` | Générer un secret TOTP et un challenge d'activation (QR) | authentifié |
+| POST | `/api/auth/2fa/confirm` | Valider le code, activer la 2FA et renvoyer les codes de secours | authentifié |
+| POST | `/api/auth/2fa/verify` | Échanger un challenge de connexion + un code contre une session | public |
+| POST | `/api/auth/2fa/disable` | Désactiver avec mot de passe + code et renouveler la session | authentifié |
+| POST | `/api/auth/2fa/recovery-codes` | Régénérer les 10 codes de secours avec mot de passe + code | authentifié |
+| GET | `/api/me` | Identité, campagnes et état 2FA (jamais le secret) | authentifié |
 | GET / POST | `/api/campaigns` | Lister ses campagnes / créer une campagne | authentifié (le créateur devient MJ propriétaire) |
 | GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer | lecture : membres ; modification : MJ ou co-MJ ; suppression : propriétaire |
 | GET | `/api/game-systems` | Catalogue des systèmes de jeu | authentifié |
@@ -713,7 +743,7 @@ gameMasterAssistant/
 │       ├── lib/               # Client API authentifié, labels, utilitaires, hash
 │       ├── systems/           # Registre local, dnd5e.js, cats.js, cyberpunk.js
 │       ├── styles.css         # CSS de l'application
-│       └── views/             # Auth, campagnes, dashboard, personnages, etc.
+│       └── views/             # Auth (dont challenge 2FA), TwoFactorView, campagnes, etc.
 │           ├── cats/          # Liste, fiche et formulaire Donjons & Chatons
 │           ├── cyberpunk/     # Liste, fiche et formulaire Cyberpunk RED
 │           └── player/        # Espace PJ : fiches et propositions
@@ -726,11 +756,11 @@ gameMasterAssistant/
 │   ├── Command/               # SeedCommand (app:seed, --dnd, --cats, --cats-box, --cyberpunk)
 │   ├── Controller/            # Accueil, santé, auth, invitations, statistiques...
 │   ├── Doctrine/              # Filtre campaignId + portée utilisateur
-│   ├── Entity/                # Campaign, Character, Npc, Scene, Quest, Note, User...
+│   ├── Entity/                # Campaign, Character, Npc, Scene, Quest, Note, User, TwoFactorRecoveryCode
 │   ├── EventSubscriber/       # Validation des systèmes et verrouillage
 │   ├── GameSystem/            # Interface, registre, Dnd5eSystem, CatsSystem, CyberpunkSystem
-│   ├── Repository/
-│   └── Security/              # Voters Campaign, Character, CampaignResource
+│   ├── Repository/            # Dont TwoFactorRecoveryCodeRepository
+│   └── Security/              # JWT, refresh, rate limits, 2FA (TOTP/challenges/codes), voters
 ├── templates/                 # Templates Twig (Swagger UI)
 └── var/                       # Cache et logs
 ```
@@ -785,8 +815,9 @@ bin/php vendor/bin/phpunit          # ou : composer test:unit
 bin/php vendor/bin/phpunit --testdox
 ```
 
-Ils couvrent :
+Ils couvrent (28 tests, 250 assertions) :
 
+- `TwoFactorServiceTest`, `TwoFactorChallengeTest`, `TwoFactorRecoveryCodeTest` et `TwoFactorRateLimiterTest` : vecteurs RFC 6238, fenêtre ±30 s, anti-rejeux, chiffrement AES-256-GCM, challenges opaques à usage unique, codes de secours et limitation 5/5 min ;
 - `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
 - `SeedCommandTest` : incompatibilité `--prod`/`--force`, propriétaire requis/vérifié, et absence de comptes démo ou de joueur assigné en mode `--prod` ;
 - `ProdArtifactsTest` : présence de `public/build/app.{js,css}`, références dans `public/index.html`, versions figées du `Dockerfile.prod` ;
@@ -794,7 +825,7 @@ Ils couvrent :
 
 ### Tests end-to-end
 
-Les suites end-to-end sont versionnées dans `tests/e2e`. Pour les neuf suites locales, le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis les exécute séquentiellement. La suite locale complète dure environ 1 à 2 min et totalise 407 assertions. La dixième suite, `prod-smoke.mjs`, est **externe** : elle cible une image de production déjà démarrée et ne lance ni serveur PHP local, ni seed, ni email de test.
+Les suites end-to-end sont versionnées dans `tests/e2e`. Pour les dix suites locales, le runner démarre un serveur PHP éphémère sur un port libre, purge `cache.app` (compteurs de limitation de débit), applique le seed attendu par chaque suite, puis les exécute séquentiellement. La suite locale complète dure environ 2 min et totalise environ 463 assertions. La onzième suite, `prod-smoke.mjs`, est **externe** : elle cible une image de production déjà démarrée et ne lance ni serveur PHP local, ni seed, ni email de test.
 
 Prérequis : dépendances Composer installées, base migrée, Node ≥ 20.19 pour lancer les suites, et bundle frontend construit (`public/build/app.js`).
 
@@ -822,9 +853,10 @@ PROD_BASE_URL=http://127.0.0.1:8080 \
 | `cyberpunk.mjs` | rulepack Cyberpunk RED : descripteur, validation, formulaire généré, fiche, jets d10, outils, espace PJ | 82 |
 | `campaign-touch.mjs` | `updated_at` de la campagne rafraîchi par ses enfants | 28 |
 | `members.mjs` | rôles et co-MJ, retrait d'un membre, assignation/libération et suppression de fiches, modale « Membres & fiches » | 56 |
+| `two-factor.mjs` | activation TOTP et QR, mauvais code, challenge de connexion, code de secours, régénération, désactivation, limite 5/5 min, reset de mot de passe | ~56 |
 | `prod-smoke.mjs` | image prod : proxy, `/api/health`, bundle, assets, routes protégées, connexion non-démo, absence des comptes démo | 22 |
 
-> Les seeds du runner utilisent `--force` : ils réinitialisent les campagnes d'exemple (les comptes utilisateurs sont conservés). Ne lancez pas les tests sur une base dont vous voulez préserver les campagnes. Le journal du serveur est écrit dans `var/log/e2e-server.log` ; `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite. Une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`. `prod-smoke.mjs` n'est incluse dans un `npm test` que si `PROD_BASE_URL` est défini (sinon seul `--only=prod-smoke` la sélectionne) : elle n'utilise jamais `var/mail`, puisque la production envoie ses emails par SMTP réel. `PROD_TEST_EMAIL`/`PROD_TEST_PASSWORD` doivent désigner un compte vérifié existant ; `E2E_HTTP_TIMEOUT` (10 000 ms) borne chaque requête.
+> `two-factor.mjs` crée ses propres comptes vérifiés et purge `var/mail` au préalable pour lire les jetons d'email ; `prod-smoke.mjs` n'utilise jamais `var/mail`. Les seeds du runner utilisent `--force` : ils réinitialisent les campagnes d'exemple (les comptes utilisateurs sont conservés). Ne lancez pas les tests sur une base dont vous voulez préserver les campagnes. Le journal du serveur est écrit dans `var/log/e2e-server.log` ; `E2E_TIMEOUT` (millisecondes, 180 000 par défaut) borne chaque suite. Une suite peut aussi être lancée seule contre un serveur déjà démarré : `BASE_URL=http://127.0.0.1:8123 node tests/e2e/suites/auth-refresh.mjs`. `prod-smoke.mjs` n'est incluse dans un `npm test` que si `PROD_BASE_URL` est défini (sinon seul `--only=prod-smoke` la sélectionne) : la production envoie ses emails par SMTP réel. `PROD_TEST_EMAIL`/`PROD_TEST_PASSWORD` doivent désigner un compte vérifié existant ; `E2E_HTTP_TIMEOUT` (10 000 ms) borne chaque requête.
 
 `flows-auth.mjs` vérifie notamment : création d'une scène avec plusieurs PNJ, pastille d'assignation sur la carte, cases conservées à la réédition, même PNJ sur deux scènes, retrait d'assignation, suppression de scène sans orphelin, puis suppression de campagne. `npc-stats.mjs` couvre les PV optionnels, le répéteur de capacités, les résistances et immunités, leur persistance et leur affichage sur les cartes (barre de PV, badges, cas sans PV). `initiative.mjs` couvre la sélection d'un PNJ, ses PV préremplis, le badge PNJ, le refus des doublons, les PV non suivis, l'édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), le re-tri avec conservation du tour courant, la persistance au rechargement et l'isolation par campagne. `cats-schema.mjs` vérifie que le formulaire de création D&C est bien généré depuis `character_schema` : sections et champs par type, bornes `min`/`max`, sélection multiple, répéteurs, maximums dynamiques recalculés en direct, création complète et persistance des `system_data`. `cyberpunk.mjs` couvre le rulepack Cyberpunk RED : descripteur exposé par l'API (dix caractéristiques, dix rôles, 23 compétences, types de capacités), validation des `system_data` (caractéristique hors bornes, humanité au-delà du maximum, compétence inconnue), formulaire généré depuis le schéma (sections, bornes, répéteurs, formules de PV et d'humanité recalculées), création complète et persistance, fiche détaillée (caractéristiques, compétences, armes, cyberware, capacité de rôle), ajustement des PV, vues capacités et tableau de bord, jet d10 + caractéristique + compétence, puis parcours PJ (fiche en lecture seule, notes du MJ masquées, PV ajustables). `campaign-touch.mjs` vérifie que `updated_at` de la campagne est rafraîchi à la création, la modification et la suppression d'un personnage, d'un PNJ, d'une scène, d'une quête et d'une note, avec isolation entre campagnes, réordonnancement des scènes et suppression d'une campagne contenant des enfants. `auth-refresh.mjs` couvre l'émission des deux jetons et leurs durées, la rotation du refresh token, le rejet de l'ancien access token et de l'ancien refresh token, la révocation ciblée au logout, l'indépendance des sessions, l'inscription sans session, puis côté client le rejeu automatique après expiration de l'access token et le retour à la connexion lorsque le refresh échoue. `auth-account.mjs` couvre l'inscription sans session avec email écrit dans `var/mail/`, le refus `403` avant vérification, la vérification à usage unique avec auto-login, le renvoi sans énumération, le mot de passe oublié, la réinitialisation (jeton à usage unique, révocation de toutes les sessions, ancien mot de passe refusé), la limitation de débit (`429` + `Retry-After`) et les parcours frontend des vues `#/verify-email`, `#/forgot-password` et `#/reset-password`. Le runner purge `cache.app` avant chaque suite, ce qui réinitialise les compteurs de limitation de débit. Les anciennes suites historiques (rendu D&D 5e, rôles, invitations) restent hors dépôt dans `/tmp/gm-test` ; elles précèdent l'authentification JWT et ne font pas partie de la couverture versionnée. `members.mjs` couvre les droits du propriétaire et des co-MJ, la protection du propriétaire (`422`), l'assignation immédiate et la libération d'une fiche, le retrait d'un membre avec libération de ses fiches et propositions, la suppression d'une fiche libre, puis le parcours complet de la modale « Membres & fiches » (rôle, assignation, retrait, confirmation).
 

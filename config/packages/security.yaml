@@ -26,7 +26,7 @@ security:
     # Note: Only the *first* matching rule is applied
     access_control:
         - { path: ^/api/health$, roles: PUBLIC_ACCESS, methods: [GET] }
-        - { path: ^/api/auth/(register|login|refresh|logout|verify-email|resend-verification|forgot-password|reset-password)$, roles: PUBLIC_ACCESS, methods: [POST] }
+        - { path: ^/api/auth/(register|login|refresh|logout|verify-email|resend-verification|forgot-password|reset-password|2fa/verify)$, roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: ^/api/invitations/[^/]+$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/api, roles: ROLE_USER }
         - { path: ^/, roles: PUBLIC_ACCESS }

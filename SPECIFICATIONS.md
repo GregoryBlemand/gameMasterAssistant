@@ -122,8 +122,8 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 - `Symfony SecurityBundle` gère l'authentification ; `JwtService` (implémentation HS256 maison, sans dépendance JWT externe) émet et vérifie les access tokens.
 - `POST /api/auth/register` crée un `User` non vérifié, hache le mot de passe, envoie un email de vérification et retourne `201` **sans session** (`verification_required: true`).
 - `POST /api/auth/verify-email` consomme le jeton reçu par email, marque l'adresse comme vérifiée et retourne une paire de jetons (connexion immédiate). `POST /api/auth/resend-verification` émet un nouveau lien sans révéler l'existence du compte (`202` constant).
-- `POST /api/auth/login` vérifie les identifiants, retourne l'access token dans le JSON et pose le refresh token dans le cookie `gma_refresh` (`HttpOnly`, `Path=/api/auth`, `SameSite=Strict`, `Secure` dès que `APP_URL` est HTTPS). Un compte dont l'email n'est pas vérifié reçoit `403` avec `code: "email_not_verified"`. L'access token vit 15 minutes ; le refresh token opaque vit 30 jours et est stocké sous forme d'empreinte SHA-256 (`refresh_tokens`).
-- `POST /api/auth/forgot-password` envoie un lien de réinitialisation (réponse `202` constante, sans énumération) ; `POST /api/auth/reset-password` consomme le jeton (1 heure, usage unique), révoque toutes les sessions de l'utilisateur et retourne une nouvelle paire (connexion immédiate).
+- `POST /api/auth/login` vérifie les identifiants, retourne l'access token dans le JSON et pose le refresh token dans le cookie `gma_refresh` (`HttpOnly`, `Path=/api/auth`, `SameSite=Strict`, `Secure` dès que `APP_URL` est HTTPS). Si la 2FA est active, aucun jeton ni cookie n'est émis : la réponse contient `two_factor_required: true`, `code: "two_factor_required"` et un `challenge_token` opaque à échanger via `POST /api/auth/2fa/verify`. Un compte dont l'email n'est pas vérifié reçoit `403` avec `code: "email_not_verified"`. L'access token vit 15 minutes ; le refresh token opaque vit 30 jours et est stocké sous forme d'empreinte SHA-256 (`refresh_tokens`).
+- `POST /api/auth/forgot-password` envoie un lien de réinitialisation (réponse `202` constante, sans énumération) ; `POST /api/auth/reset-password` consomme le jeton (1 heure, usage unique), révoque toutes les sessions de l'utilisateur **et désactive sa 2FA**, puis retourne une nouvelle paire (connexion immédiate). Un email de sécurité « désactivée » est envoyé si la 2FA était active.
 - `POST /api/auth/refresh` effectue une rotation : l'ancien refresh token est révoqué et remplacé. `POST /api/auth/logout` révoque la session (`sid`) et le refresh token transmis.
 - L'access token contient `sub` (identifiant utilisateur), `email`, `iat`, `exp`, `roles` (`ROLE_USER`) et `sid` (identifiant de la session de rafraîchissement). L'authentificateur refuse un token dont la session est révoquée ou expirée, ce qui rend la révocation serveur immédiate.
 - Les rôles métier (`gm`, `player`) ne sont **pas** figés dans le token : ils sont résolus à chaque requête via `Campaign.owner` et `CampaignMembership`, afin qu'une invitation ou un changement de campagne soit immédiatement pris en compte.
@@ -132,10 +132,11 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
   - `CharacterVoter` : `VIEW`, `EDIT`, `DELETE`, `PROPOSE`, `ACCEPT` ;
   - `CampaignResourceVoter` : PNJ, scènes, quêtes, notes, dashboard, exports et réordonnancement.
 - Les collections API sont filtrées côté serveur ; un PJ ne peut jamais lister les personnages d'un autre joueur, même en manipulant les paramètres de requête.
-- Les routes publiques sont limitées à `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` (idempotent, sans effet sans jeton valide) et `GET /api/invitations/{token}`.
+- Les routes publiques sont limitées à `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` (idempotent, sans effet sans jeton valide), `POST /api/auth/2fa/verify` et `GET /api/invitations/{token}`.
 - Les tokens d'invitation sont générés avec `random_bytes` (URL-safe), stockés avec leur date d'expiration et ne sont jamais réutilisables au-delà de leur quota.
-- **Limitation de débit** (`App\Security\RateLimiter`, cache applicatif à fenêtre fixe) : échecs de `login` comptés par IP + email (5 / 300 s) et par IP (20 / 300 s, remis à zéro après succès) ; `register` par IP (10 / 3 600 s) ; renvoi de vérification et mot de passe oublié par IP et par email (5 / 900 s) ; réinitialisation par IP (5 / 900 s). Le dépassement renvoie `429` avec `Retry-After`.
-- **Emails transactionnels** : `App\Mail\MailService` rend les templates texte `templates/email/{verification,reset-password}.txt.twig` (liens `{APP_URL}/#/...`) et délègue l'envoi à un transport. En dev/test, `FileMailTransport` écrit des messages RFC 822 dans `var/mail/` ; en production, `SmtpMailTransport` utilise Symfony Mailer avec `MAILER_DSN`.
+- **Limitation de débit** (`App\Security\RateLimiter`, cache applicatif à fenêtre fixe) : échecs de `login` comptés par IP + email (5 / 300 s) et par IP (20 / 300 s, remis à zéro après succès) ; vérification 2FA par utilisateur (5 / 300 s) et par IP (20 / 300 s, remis à zéro après succès) ; `register` par IP (10 / 3 600 s) ; renvoi de vérification et mot de passe oublié par IP et par email (5 / 900 s) ; réinitialisation par IP (5 / 900 s). Le dépassement renvoie `429` avec `Retry-After`. `TWO_FACTOR_RATE_LIMIT`/`TWO_FACTOR_RATE_WINDOW` surchargent les valeurs 2FA.
+- **Double authentification** (`App\Security\TwoFactorService`) : secret Base32 chiffré en AES-256-GCM avec une clé dérivée d'`APP_SECRET`, TOTP HMAC-SHA1 à 6 chiffres et fenêtre de ±30 s avec anti-rejeux par compteur (90 s). Les challenges d'activation et de connexion sont des jetons opaques non-JWT, stockés sous empreinte dans `cache.app` pendant 5 min et consommés une seule fois. Dix codes de secours SHA-256 à usage unique sont générés à l'activation et affichés une seule fois.
+- **Emails transactionnels** : `App\Mail\MailService` rend les templates texte `templates/email/{verification,reset-password,two-factor-enabled,two-factor-disabled,two-factor-recovery-regenerated}.txt.twig` (liens `{APP_URL}/#/...`) et délègue l'envoi à un transport. En dev/test, `FileMailTransport` écrit des messages RFC 822 dans `var/mail/` ; en production, `SmtpMailTransport` utilise Symfony Mailer avec `MAILER_DSN`.
 
 ### 3.3 Environnement de développement Docker
 
@@ -375,6 +376,8 @@ Règles du système :
 | `emailVerifiedAt` | datetime nullable | `email_verified_at` | date de vérification de l'adresse email (`null` = non vérifiée) |
 | `emailVerificationTokenHash` | string(64) nullable | jamais sérialisé | empreinte SHA-256 du jeton de vérification en cours |
 | `emailVerificationExpiresAt` | datetime nullable | jamais sérialisé | expiration du jeton de vérification (24 h) |
+| `twoFactorSecret` | string(255) nullable | jamais sérialisé | secret TOTP chiffré (AES-256-GCM) ; `null` = 2FA inactive |
+| `twoFactorEnabledAt` | datetime nullable | `two_factor_configured_at` | date d'activation de la 2FA |
 | `createdAt`, `updatedAt` | datetime | `created_at`, `updated_at` | audit |
 
 Règles :
@@ -383,6 +386,8 @@ Règles :
 - mot de passe haché avec `PasswordHasher` Symfony, jamais renvoyé par l'API ;
 - l'inscription est libre ; un utilisateur devient MJ en créant une campagne et PJ en acceptant une invitation ;
 - la connexion est refusée (`403`) tant que `emailVerifiedAt` est nul ; la vérification marque l'adresse et efface le jeton ;
+- le secret TOTP n'est jamais exposé par l'API ; seul l'état `two_factor_enabled` et la date de configuration le sont ;
+- l'activation, la désactivation, la régénération des codes de secours et la réinitialisation du mot de passe révoquent toutes les sessions ouvertes et envoient un email de sécurité ;
 - les rôles métier ne sont pas stockés sur `User` : ils dépendent de la campagne.
 
 ### 4.11 `CampaignMembership` (table `campaign_memberships`)
@@ -460,6 +465,22 @@ Règles :
 - un jeton expiré ou déjà utilisé est refusé (`400`) ;
 - la consommation réussie révoque toutes les sessions de l'utilisateur avant d'en ouvrir une nouvelle.
 
+### 4.15 `TwoFactorRecoveryCode` (table `two_factor_recovery_codes`)
+
+| Champ | Type | Rôle |
+| --- | --- | --- |
+| `user` | ManyToOne `User` | propriétaire des codes |
+| `codeHash` | string(64) | empreinte SHA-256 du code en clair |
+| `usedAt` | datetime nullable | consommation du code (usage unique) |
+| `createdAt`, `updatedAt` | datetime | audit |
+
+Règles :
+
+- dix codes `XXXX-XXXX-XXXX` (alphabet hexadécimal) sont générés à l'activation ou à la régénération ;
+- seul le hash est persisté ; les codes en clair ne sont renvoyés qu'une seule fois, dans la réponse qui les génère ;
+- une régénération révoque tous les codes précédents ;
+- la consommation est atomique (mise à jour conditionnelle sur `usedAt IS NULL`) pour empêcher le rejeu simultané.
+
 ## 5. API HTTP
 
 ### 5.1 Conventions
@@ -535,7 +556,7 @@ Le filtre est combiné à un scope utilisateur :
 
 ### 5.4 Endpoints personnalisés
 
-Sauf mention contraire, toutes les routes de cette section exigent un access token valide. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
+Sauf mention contraire, toutes les routes de cette section exigent un access token valide. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/auth/2fa/verify` et `GET /api/invitations/{token}` sont publiques.
 
 #### `POST /api/auth/register`
 
@@ -582,7 +603,7 @@ Corps :
 { "email": "mj@exemple.test", "password": "motdepasse" }
 ```
 
-Réponse de session : `token`, `expires_in`, `refresh_expires_in`, `user` ; le refresh token n'apparaît jamais dans le corps, seulement dans le cookie `gma_refresh`. Des identifiants invalides renvoient `401` avec un message générique, sans révéler si l'email existe. Un compte non vérifié renvoie `403 { "code": "email_not_verified", "email": "..." }`. Le compteur d'échecs est remis à zéro après une connexion réussie ; au-delà de 5 échecs pour un couple IP + email (ou 20 pour une IP) en 5 minutes, la réponse est `429` avec `Retry-After`.
+Réponse de session : `token`, `expires_in`, `refresh_expires_in`, `user` ; le refresh token n'apparaît jamais dans le corps, seulement dans le cookie `gma_refresh`. Si la 2FA est active, la réponse est `200 { "two_factor_required": true, "code": "two_factor_required", "challenge_token": "...", "expires_in": 300, "email": "..." }` : aucun token ni cookie n'est émis avant validation du second facteur. Des identifiants invalides renvoient `401` avec un message générique, sans révéler si l'email existe. Un compte non vérifié renvoie `403 { "code": "email_not_verified", "email": "..." }`. Le compteur d'échecs est remis à zéro après une connexion réussie ; au-delà de 5 échecs pour un couple IP + email (ou 20 pour une IP) en 5 minutes, la réponse est `429` avec `Retry-After`.
 
 #### `POST /api/auth/refresh`
 
@@ -591,6 +612,18 @@ Le refresh token est lu dans le cookie `gma_refresh` (un corps `{ "refresh_token
 #### `POST /api/auth/logout`
 
 Révoque la session portée par l'access token (`sid`) et le refresh token du cookie `gma_refresh` (ou du corps pour les anciens clients). Réponse `{ "ok": true }` avec effacement du cookie ; l'appel est idempotent et n'échoue pas sans jeton. Un `Origin` hostile est refusé (`403`). Après révocation, l'access token et le refresh token de la session renvoient `401`.
+
+#### Double authentification (TOTP)
+
+| Méthode | Route | Corps | Réponse |
+| --- | --- | --- | --- |
+| POST | `/api/auth/2fa/enable` | `{}` | `challenge_token`, `secret` (Base32), `otpauth_url`, `expires_in`. Le secret provisionnel est chiffré dans le challenge et n'est affiché qu'ici. |
+| POST | `/api/auth/2fa/confirm` | `challenge_token`, `code` | Active la 2FA, révoque les sessions, renvoie une nouvelle paire et les 10 codes de secours en clair (une seule fois). |
+| POST | `/api/auth/2fa/verify` | `challenge_token`, `code` (TOTP ou code de secours) | Échange le challenge de connexion contre une session (`token` + cookie). Public. |
+| POST | `/api/auth/2fa/disable` | `password`, `code` | Désactive la 2FA et renouvelle la session. |
+| POST | `/api/auth/2fa/recovery-codes` | `password`, `code` | Régénère 10 codes de secours (`recovery_codes`, `count`, `message`) ; la session courante reste valide. |
+
+Un challenge invalide, expiré ou déjà consommé renvoie `400 { "code": "invalid_challenge" }` ; un mauvais code `400 { "code": "invalid_2fa_code" }` ; des identifiants de protection invalides `400 { "code": "invalid_2fa_credentials" }`. Au-delà de 5 essais par utilisateur (ou 20 par IP) en 5 minutes sur `/verify`, la réponse est `429` avec `Retry-After`. L'activation, la désactivation et la régénération envoient un email de sécurité contenant un lien `reset-password`.
 
 #### `GET /api/me`
 
@@ -601,6 +634,8 @@ Retourne l'utilisateur connecté et ses appartenances :
   "id": 1,
   "email": "mj@exemple.test",
   "display_name": "Maître de jeu",
+  "two_factor_enabled": false,
+  "two_factor_configured_at": null,
   "campaigns": [
     { "id": 1, "title": "Les Ombres de Valmore", "role": "gm", "owner": true },
     { "id": 2, "title": "Sur les toits de Ronceval", "role": "player", "owner": false }
@@ -827,6 +862,7 @@ Routage par hash :
 | `#/reset-password/{token}` | Choix d'un nouveau mot de passe | public |
 | `#/invite/{token}` | Aperçu et acceptation d'invitation | public (aperçu) / authentifié (acceptation) |
 | `#/campaigns` | Liste des campagnes de l'utilisateur | authentifié |
+| `#/2fa` | Activation, codes de secours et désactivation de la 2FA | authentifié |
 | `#/dashboard` | Tableau de bord de la campagne | MJ ou co-MJ |
 | `#/characters` | Personnages (MJ) ou mes fiches (PJ) | authentifié |
 | `#/characters/{id}` | Fiche personnage | MJ, co-MJ ou PJ propriétaire/destinataire |
@@ -836,7 +872,9 @@ Routage par hash :
 
 Sans token valide, toute route autre que `#/login`, `#/register`, `#/verify-email/{token}`, `#/forgot-password`, `#/reset-password/{token}` et `#/invite/{token}` redirige vers `#/login`. Sans campagne sélectionnée, `#/campaigns` sert d'écran d'accueil.
 
-**Compte** : l'inscription affiche un écran « Vérifiez votre boîte mail » avec un bouton de renvoi ; une connexion sur un compte non vérifié (`403`) propose le même renvoi. Le lien de vérification ouvre une session. `#/forgot-password` affiche une confirmation identique que le compte existe ou non, et `#/reset-password/{token}` connecte l'utilisateur après validation.
+**Compte** : l'inscription affiche un écran « Vérifiez votre boîte mail » avec un bouton de renvoi ; une connexion sur un compte non vérifié (`403`) propose le même renvoi. Le lien de vérification ouvre une session. `#/forgot-password` affiche une confirmation identique que le compte existe ou non, et `#/reset-password/{token}` connecte l'utilisateur après validation. Si le compte a la 2FA active, `POST /api/auth/login` renvoie un challenge : l'écran de connexion bascule alors sur un formulaire de code TOTP/code de secours, sans stocker le challenge hors mémoire.
+
+**Double authentification** : l'icône 🔐 de la barre de compte ouvre `#/2fa`. L'activation génère un QR code via `qrcode`, affiche le secret manuel une seule fois, puis demande un code de l'application avant d'enregistrer l'état et de révéler les 10 codes de secours (une seule fois également). La désactivation et la régénération exigent le mot de passe et un code 2FA. Un lien « Ce n'est pas moi : changer mon mot de passe » renvoie vers `#/reset-password`.
 
 **Liste des campagnes** : deux sections si l'utilisateur cumule les rôles :
 
@@ -899,12 +937,14 @@ Le rendu dépend du système de la campagne :
 - Réponse `401` : tentative de rafraîchissement via le cookie ; en cas d'échec, vidage du jeton en mémoire et redirection vers `#/login`. Réponse `403` : message d'accès refusé sans fuite de données ; le code `email_not_verified` affiche le bouton de renvoi de l'email de vérification.
 - Vérification d'email : le jeton est consommé une seule fois (garde `useRef` contre la double exécution de `StrictMode`) ; la paire de jetons renvoyée est stockée puis l'utilisateur est redirigé vers `#/campaigns`.
 - Réinitialisation : le jeton est lu dans le fragment, jamais persisté ; la paire renvoyée remplace l'ancienne session (les autres sessions ont été révoquées côté serveur).
+- 2FA : le `challenge_token` de connexion, le secret provisionnel et les codes de secours ne vivent que dans l'état React du composant ; aucun n'est écrit dans `localStorage`/`sessionStorage`. Le client `api.js` expose `twoFactorEnable`, `twoFactorConfirm`, `twoFactorVerify` (sans Authorization ni refresh automatique), `twoFactorDisable` et `regenerateRecoveryCodes`.
 
 ### 6.3 Organisation React
 
 - `frontend/src/App.jsx` : chargement de la session, des campagnes accessibles et du catalogue des systèmes, barre latérale, en-tête, sélection de campagne et routage. Le contexte expose `user`, `campaigns`, `systems`, `system`, `role`, `login`, `logout` et `refreshChrome`.
-- `frontend/src/views/AuthView.jsx` : connexion et inscription (écran de vérification, renvoi, accès au mot de passe oublié).
+- `frontend/src/views/AuthView.jsx` : connexion et inscription (écran de vérification, renvoi, accès au mot de passe oublié, challenge 2FA à la connexion).
 - `frontend/src/views/VerifyEmailView.jsx`, `ForgotPasswordView.jsx`, `ResetPasswordView.jsx` : parcours de compte (activation, demande et choix d'un nouveau mot de passe).
+- `frontend/src/views/TwoFactorView.jsx` : gestion de la 2FA (QR code, secret manuel, confirmation, codes de secours, régénération, désactivation).
 - `frontend/src/views/CampaignsView.jsx` : liste MJ/PJ, assistant de création et suppression.
 - `frontend/src/views/InviteView.jsx` : aperçu public et acceptation d'invitation.
 - `frontend/src/views/` : `DashboardView`, `CharactersView`, `AbilitiesView`, `AdventureView`, `ToolsView`, formulaires de création et éditeurs de sections (`CharacterSectionEditors.jsx`).
@@ -940,7 +980,8 @@ Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés 
 
 Identifiants utilisés par les tests et les formulaires :
 
-- authentification : `#auth-form`, `#auth-email`, `#auth-password`, `#auth-display-name`, `[data-auth="login"]`, `[data-auth="register"]`, `#auth-logout` ;
+- authentification : `#auth-form`, `#auth-email`, `#auth-password`, `#auth-display-name`, `[data-auth="login"]`, `[data-auth="register"]`, `#auth-logout` ; challenge 2FA à la connexion : `#2fa-login-form`, `#2fa-login-code`, `#2fa-login-error`, `#2fa-login-submit` ; gestion du compte : `#account-2fa` ;
+- double authentification : `#2fa-status`, `#2fa-enable`, `#2fa-qr`, `#2fa-secret`, `#2fa-setup-form`, `#2fa-confirm`, `#2fa-protected-form`, `#2fa-password`, `#2fa-recovery-codes`, `[data-recovery-code]`, `#2fa-ack`, `#2fa-ack-check`, `#2fa-regenerate`, `#2fa-disable`, `#2fa-error`, `#2fa-not-me` ;
 - campagnes : `#campaigns-view`, `[data-campaign-id]`, `[data-role="gm"]`, `[data-role="player"]`, `[data-act="new-campaign"]`, `[data-act="open-members"]`, `#campaign-system-picker`, `#c-system-option-{id}`, `#campaign-form`, `#c-system` (sélection), `#c-system-locked` (verrouillage), `#campaign-select` ;
 - membres : `.member-row[data-member-id]`, `[data-act="member-role"]` (sélecteur de rôle), `[data-act="member-remove"]` (retirer un membre), `.member-row[data-character-id]`, `[data-act="character-assign"]` (assigner/libérer une fiche), `[data-role="character-owner"]` (libellé d'assignation), `[data-act="character-remove"]` (supprimer une fiche libre) ;
 - suppression : `[data-act="delete-campaign"]`, `.modal [data-act="confirm"]` ;
