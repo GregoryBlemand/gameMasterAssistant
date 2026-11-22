@@ -5,6 +5,7 @@
 // puis le parcours de la modale « Membres & fiches » dans le navigateur simulé.
 import { JSDOM } from 'jsdom';
 import { BASE, HTML as html, BUNDLE as bundle } from '../lib/env.mjs';
+import { loginCookie, installBrowserFetch } from '../lib/session.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
@@ -14,18 +15,12 @@ function check(label, ok, extra = '') {
 }
 
 async function login(email) {
-  const response = await fetch(BASE + '/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'motdepasse' })
-  });
-  const data = await response.json();
-  if (!data.token) throw new Error(`Connexion ${email} impossible : ` + JSON.stringify(data));
-  return data.token;
+  return loginCookie(email);
 }
 
-function client(token) {
+function client(getToken) {
   return async function api(path, { method = 'GET', body, contentType = 'application/ld+json' } = {}) {
+    const token = getToken();
     const response = await fetch(BASE + path, {
       method,
       headers: {
@@ -46,10 +41,11 @@ function client(token) {
   };
 }
 
-const gmToken = await login('mj@exemple.test');
-const playerToken = await login('pj@exemple.test');
-const gm = client(gmToken);
-const player = client(playerToken);
+const gmAuth = await login('mj@exemple.test');
+const playerAuth = await login('pj@exemple.test');
+let gmSession;
+const gm = client(() => gmSession?.token || gmAuth.token);
+const player = client(() => playerAuth.token);
 
 const gmMe = (await gm('/api/me')).data;
 const playerMe = (await player('/api/me')).data;
@@ -177,8 +173,7 @@ const dom = new JSDOM(html, { url: BASE + '/', runScripts: 'outside-only', prete
 const { window } = dom;
 const doc = window.document;
 const errors = [];
-window.fetch = (input, options) =>
-  fetch(typeof input === 'string' && input.startsWith('/') ? BASE + input : input, options);
+gmSession = installBrowserFetch(window, gmAuth.cookie);
 window.print = () => {};
 window.HTMLFormElement.prototype.reportValidity = function () {
   return true;
@@ -207,7 +202,6 @@ function setSelect(select, value) {
   select.dispatchEvent(new window.Event('change', { bubbles: true }));
 }
 
-window.localStorage.setItem('gamemaster.token', gmToken);
 window.localStorage.removeItem('gamemaster.campaignId');
 window.eval(bundle);
 await waitFor(() => window.location.hash.replace(/\/+$/, '') === '#/campaigns');

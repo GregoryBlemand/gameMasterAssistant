@@ -1,9 +1,10 @@
 import { JSDOM } from 'jsdom';
 import { BASE, HTML as html, BUNDLE as bundle } from '../lib/env.mjs';
+import { loginCookie, installBrowserFetch } from '../lib/session.mjs';
 const errors=[]; const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 const dom=new JSDOM(html,{url:BASE+'/',runScripts:'outside-only',pretendToBeVisual:true});
 const {window}=dom; const doc=window.document;
-window.fetch=(i,o)=>fetch(typeof i==='string'&&i.startsWith('/')?BASE+i:i,o);
+const browserSession=installBrowserFetch(window);
 window.print=()=>{};
 window.HTMLFormElement.prototype.reportValidity=function(){return true;};
 window.addEventListener('error',e=>errors.push('window.error: '+(e.error?.stack||e.message)));
@@ -30,14 +31,12 @@ function setSelect(sel,val){
   return el;
 }
 
-const authData = await fetch(BASE+'/api/auth/login', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email: 'mj@exemple.test', password: 'motdepasse' })
-}).then((r) => r.json());
-if (!authData.token) throw new Error('Connexion MJ impossible: ' + JSON.stringify(authData));
+const session = await loginCookie('mj@exemple.test');
+const authData = { token: session.token };
+browserSession.cookie = session.cookie;
 const api = (path, options = {}) => fetch(BASE + path, {
   ...options,
-  headers: { Authorization: `Bearer ${authData.token}`, 'Content-Type': 'application/json', ...(options.headers || {}) }
+  headers: { Authorization: `Bearer ${browserSession.token || authData.token}`, 'Content-Type': 'application/json', ...(options.headers || {}) }
 });
 const me = await api('/api/me').then((r) => r.json());
 const catsCampaign = (me.campaigns || []).find((c) => c.system === 'cats' && /Ronceval/.test(c.title || ''));
@@ -45,7 +44,6 @@ if (!catsCampaign) throw new Error('Campagne D&C introuvable: ' + JSON.stringify
 const before = await api(`/api/characters?campaignId=${catsCampaign.id}`).then((r) => r.json());
 const beforeCount = (before.member || []).length;
 
-window.localStorage.setItem('gamemaster.token', authData.token);
 window.localStorage.setItem('gamemaster.campaignId', String(catsCampaign.id));
 window.eval(bundle); await sleep(700);
 

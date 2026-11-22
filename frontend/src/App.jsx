@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, clearToken, getToken, setToken } from './lib/api.js';
+import { api, clearToken, setToken } from './lib/api.js';
 import { AppContext } from './lib/app-context.js';
 import { hashTarget, useHashRoute } from './lib/hash.js';
 import { initials } from './lib/utils.js';
@@ -160,11 +160,8 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (!getToken()) {
-        if (!cancelled) setAuthReady(true);
-        return;
-      }
       try {
+        // Sans token en mémoire, le client tente le refresh via le cookie HttpOnly.
         const me = await api.me();
         if (!cancelled) setUser(me);
       } catch {

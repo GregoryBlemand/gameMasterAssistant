@@ -1,6 +1,7 @@
 const BASE = '/api';
-const TOKEN_KEY = 'gamemaster.token';
-const REFRESH_KEY = 'gamemaster.refresh_token';
+// Le refresh token vit dans un cookie HttpOnly posé par l'API ; seul l'access
+// token est conservé en mémoire (jamais dans localStorage).
+let accessToken = '';
 let refreshPromise = null;
 
 function normalizeItem(item) {
@@ -39,28 +40,20 @@ function makeError(data, status) {
 }
 
 export function getToken() {
-  return localStorage.getItem(TOKEN_KEY) || '';
-}
-
-export function getRefreshToken() {
-  return localStorage.getItem(REFRESH_KEY) || '';
+  return accessToken;
 }
 
 export function setToken(token) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  accessToken = token || '';
 }
 
-/** Enregistre la paire access token / refresh token renvoyée par l'API. */
+/** L'API renvoie l'access token ; le refresh token est déjà dans le cookie HttpOnly. */
 export function setSession(data) {
   setToken(data?.token || '');
-  if (data?.refresh_token) localStorage.setItem(REFRESH_KEY, data.refresh_token);
-  else localStorage.removeItem(REFRESH_KEY);
 }
 
 export function clearToken() {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_KEY);
+  accessToken = '';
 }
 
 /**
@@ -68,19 +61,21 @@ export function clearToken() {
  * émise même si plusieurs appels échouent en 401 en parallèle.
  */
 async function refreshAccessToken() {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
-
   refreshPromise ??= (async () => {
     try {
       const response = await fetch(`${BASE}/auth/refresh`, {
         method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken })
+        credentials: 'same-origin',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: '{}'
       });
       if (!response.ok) return false;
       const data = await response.json();
-      if (!data?.token || !data?.refresh_token) return false;
+      if (!data?.token) return false;
       setSession(data);
       return true;
     } catch {
@@ -96,7 +91,11 @@ async function refreshAccessToken() {
 }
 
 async function request(path, { method = 'GET', body, collection = false, auth = true, retry = true } = {}) {
-  const options = { method, headers: { Accept: 'application/ld+json' } };
+  const options = {
+    method,
+    credentials: 'same-origin',
+    headers: { Accept: 'application/ld+json', 'X-Requested-With': 'XMLHttpRequest' }
+  };
   const token = getToken();
   if (auth && token) options.headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) {
@@ -127,8 +126,10 @@ async function request(path, { method = 'GET', body, collection = false, auth = 
   }
 
   if (!response.ok) {
-    if (response.status === 401 && auth && token) {
-      if (retry && (await refreshAccessToken())) {
+    if (response.status === 401 && auth && retry) {
+      // Au rechargement, l'access token est en mémoire donc absent : le cookie
+      // HttpOnly permet de reconstruire la session sans rien stocker côté JS.
+      if (await refreshAccessToken()) {
         return request(path, { method, body, collection, auth, retry: false });
       }
       clearToken();
@@ -161,12 +162,7 @@ export const api = {
     request('/auth/forgot-password', { method: 'POST', body: { email }, auth: false }),
   resetPassword: (token, password) =>
     request('/auth/reset-password', { method: 'POST', body: { token, password }, auth: false }),
-  logout: () =>
-    request('/auth/logout', {
-      method: 'POST',
-      body: { refresh_token: getRefreshToken() },
-      retry: false
-    }),
+  logout: () => request('/auth/logout', { method: 'POST', body: {}, retry: false }),
   me: () => request('/me'),
 
   // Invitations

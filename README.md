@@ -21,7 +21,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ## Fonctionnalités
 
 ### Comptes, rôles et invités
-- **Inscription libre** et connexion par email + mot de passe ; access token JWT de 15 min et refresh token de 30 jours, renouvelé automatiquement.
+- **Inscription libre** et connexion par email + mot de passe ; access token JWT de 15 min conservé en mémoire et refresh token de 30 jours dans un cookie **HttpOnly / Secure / SameSite=Strict**, renouvelé automatiquement.
 - **Vérification d'email obligatoire** : l'inscription envoie un lien d'activation (24 h) ; la connexion est refusée tant que l'adresse n'est pas vérifiée, avec renvoi possible du message.
 - **Mot de passe oublié** : lien de réinitialisation à usage unique (1 h) ; le changement révoque toutes les sessions ouvertes.
 - **Limitation de débit** sur la connexion (5 échecs / 5 min par IP + email), les inscriptions (10 / h) et les demandes de récupération (5 / 15 min), avec réponse `429` et `Retry-After`.
@@ -115,7 +115,7 @@ Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db
 ## Stack technique
 
 - **Backend** : Symfony 7.4 LTS, API Platform 4.1, Doctrine ORM 3, SQLite.
-- **Authentification** : Symfony Security, service JWT HS256 maison (`src/Security/JwtService.php`), access tokens de 15 min et refresh tokens opaques de 30 jours (`src/Security/RefreshTokenService.php`) avec rotation et révocation serveur.
+- **Authentification** : Symfony Security, service JWT HS256 maison (`src/Security/JwtService.php`), access tokens de 15 min et refresh tokens opaques de 30 jours (`src/Security/RefreshTokenService.php`) avec rotation et révocation serveur. Le refresh token transite uniquement par cookie HttpOnly (`gma_refresh`) ; le navigateur n'en a jamais connaissance via JavaScript.
 - **Frontend** : React 19, Vite 8, CSS existant, routage par hash sans dépendance de routage.
 - **QR code** : bibliothèque npm `qrcode`, génération locale sans service externe.
 - **Build frontend** : Vite produit `public/build/app.js` et `public/build/app.css`.
@@ -323,8 +323,10 @@ openssl rand -hex 32
 - `JWT_SECRET` ne doit jamais être versionné ni partagé.
 - `APP_URL` sert à construire les liens d'invitation (`{APP_URL}/#/invite/{token}`) et ceux des emails de vérification/réinitialisation.
 - `MAIL_FROM` est l'expéditeur des emails transactionnels, écrits au format RFC 822 dans `var/mail/` (ouvrir le fichier le plus récent pour récupérer le lien).
-- Les access tokens expirent après **15 min** ; le frontend les renouvelle automatiquement avec le refresh token (valable **30 jours**). Chaque rafraîchissement effectue une rotation : l'ancien refresh token est révoqué.
-- La déconnexion révoque la session côté serveur : l'access token et le refresh token associés ne sont plus acceptés, même s'ils n'ont pas encore expiré.
+- Les access tokens expirent après **15 min** ; le frontend les conserve uniquement en mémoire et les renouvelle automatiquement via le cookie de refresh (valable **30 jours**). Chaque rafraîchissement effectue une rotation : l'ancien refresh token est révoqué et le cookie est remplacé.
+- Le cookie `gma_refresh` est posé sur `/api/auth`, en `HttpOnly`, `SameSite=Strict` et `Secure` dès que `APP_URL` utilise HTTPS. Les réponses d'authentification sont en `Cache-Control: no-store`. Un `Origin` hostile est rejeté sur tous les endpoints d'authentification qui posent ou consomment le cookie (`login`, `verify-email`, `reset-password`, `refresh`, `logout`).
+- La déconnexion révoque la session côté serveur et efface le cookie : l'access token et le refresh token associés ne sont plus acceptés, même s'ils n'ont pas encore expiré.
+- Aucun token n'est écrit dans `localStorage` : une faille XSS ne peut lire ni le refresh token (HttpOnly) ni le jeton d'accès (mémoire uniquement). Les valeurs déjà présentes dans `localStorage` lors d'une migration sont ignorées.
 - Les refresh tokens ne sont stockés qu'en empreinte SHA-256 dans la table `refresh_tokens` (migration `Version20261112181842`).
 - Les jetons de vérification et de réinitialisation ne sont stockés qu'en empreinte SHA-256 (`users`, `password_reset_tokens`).
 - Limites de débit configurables : `LOGIN_RATE_LIMIT`/`LOGIN_RATE_WINDOW`, `REGISTER_RATE_LIMIT`/`REGISTER_RATE_WINDOW`, `RECOVERY_RATE_LIMIT`/`RECOVERY_RATE_WINDOW`. Elles s'appuient sur `cache.app` ; vider le pool remet les compteurs à zéro.
@@ -477,30 +479,29 @@ Toutes les routes sont préfixées par `/api`. Les ressources API Platform utili
 L'API est protégée par **JWT Bearer**. Seules `GET /api/health`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/resend-verification`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `POST /api/auth/refresh`, `POST /api/auth/logout` et `GET /api/invitations/{token}` sont publiques.
 
 ```bash
-# Connexion : renvoie un access token, un refresh token et l'utilisateur
-SESSION=$(curl -s -X POST http://127.0.0.1:8000/api/auth/login \
+# Connexion : l'access token est dans le JSON, le refresh token dans le cookie
+curl -s -c cookies.txt -o login.json -X POST http://127.0.0.1:8000/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"mj@exemple.test","password":"motdepasse"}')
-TOKEN=$(echo "$SESSION" | jq -r '.token')
-REFRESH=$(echo "$SESSION" | jq -r '.refresh_token')
+  -d '{"email":"mj@exemple.test","password":"motdepasse"}'
+TOKEN=$(jq -r '.token' login.json)
 
 # Requête authentifiée
 curl -H 'Accept: application/ld+json' \
   -H "Authorization: Bearer $TOKEN" \
   http://127.0.0.1:8000/api/campaigns
 
-# Renouvellement (rotation) et déconnexion
-curl -X POST http://127.0.0.1:8000/api/auth/refresh \
-  -H 'Content-Type: application/json' \
-  -d "{\"refresh_token\":\"$REFRESH\"}"
+# Renouvellement (rotation) et déconnexion : le cookie est renvoyé à chaque appel
+curl -s -b cookies.txt -c cookies.txt -o refresh.json -X POST \
+  http://127.0.0.1:8000/api/auth/refresh \
+  -H 'Content-Type: application/json' -d '{}'
+TOKEN=$(jq -r '.token' refresh.json)
 
-curl -X POST http://127.0.0.1:8000/api/auth/logout \
+curl -b cookies.txt -X POST http://127.0.0.1:8000/api/auth/logout \
   -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d "{\"refresh_token\":\"$REFRESH\"}"
+  -H 'Content-Type: application/json' -d '{}'
 ```
 
-Sans token valide — ou si la session a été révoquée — l'API renvoie `401` ; un accès interdit renvoie `403` et un email non vérifié `403` avec `code: "email_not_verified"`. Le client peut alors appeler `/api/auth/refresh` pour obtenir une nouvelle paire. Au-delà des limites de débit, l'API renvoie `429` avec un en-tête `Retry-After`.
+Le corps des réponses d'authentification ne contient **jamais** `refresh_token` : les clients non-navigateur doivent conserver le fichier de cookies renvoyé par `-c`. Sans token valide — ou si la session a été révoquée — l'API renvoie `401` ; un accès interdit renvoie `403` et un email non vérifié `403` avec `code: "email_not_verified"`. Le client peut alors appeler `/api/auth/refresh` avec son cookie pour obtenir un nouvel access token. Au-delà des limites de débit, l'API renvoie `429` avec un en-tête `Retry-After`.
 
 Parcours de compte (les emails sont écrits dans `var/mail/`) :
 
@@ -543,10 +544,10 @@ curl -H 'Accept: application/vnd.openapi+json' http://127.0.0.1:8000/api/docs
 
 | Méthode | Route | Description | Accès |
 | --- | --- | --- | --- |
-| POST | `/api/auth/register` | Créer un compte et obtenir une paire access/refresh token | public |
-| POST | `/api/auth/login` | Se connecter et obtenir une paire access/refresh token | public |
-| POST | `/api/auth/refresh` | Renouveler l'access token (rotation du refresh token) | public |
-| POST | `/api/auth/logout` | Révoquer la session et le refresh token (idempotent) | public |
+| POST | `/api/auth/register` | Créer un compte (email de vérification, aucune session) | public |
+| POST | `/api/auth/login` | Se connecter : access token JSON + cookie `gma_refresh` HttpOnly | public |
+| POST | `/api/auth/refresh` | Renouveler l'access token via le cookie (rotation) | public |
+| POST | `/api/auth/logout` | Révoquer la session et effacer le cookie (idempotent) | public |
 | GET | `/api/me` | Identité et campagnes de l'utilisateur | authentifié |
 | GET / POST | `/api/campaigns` | Lister ses campagnes / créer une campagne | authentifié (le créateur devient MJ propriétaire) |
 | GET / PATCH / DELETE | `/api/campaigns/{id}` | Lire / modifier / supprimer | lecture : membres ; modification : MJ ou co-MJ ; suppression : propriétaire |
@@ -788,7 +789,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/api/campaigns
 - **Frontend non compilé sur le port 8000** : lancez `cd frontend && npm install && npm run build`, ou utilisez Vite sur le port 5173.
 - **Version de Node trop ancienne** : Vite 8 exige Node 20.19+ ou 22.12+ ; utilisez Node 26.13.1 ou le conteneur `frontend`.
 - **406 `Requested format "application/json" is not supported`** : utilisez `Accept: application/ld+json`.
-- **401 sur toutes les requêtes API** : l'access token est absent, expiré (15 min) ou sa session a été révoquée. Le frontend tente un `/api/auth/refresh` transparent puis rejoue la requête ; si le refresh échoue (jeton absent, expiré ou révoqué), il purge `gamemaster.token` et `gamemaster.refresh_token` et revient à la connexion. En `curl`, reconnectez-vous via `/api/auth/login`.
+- **401 sur toutes les requêtes API** : l'access token est absent, expiré (15 min) ou sa session a été révoquée. Le frontend tente un `/api/auth/refresh` transparent via le cookie puis rejoue la requête ; si le refresh échoue, il vide le jeton en mémoire et revient à la connexion. En `curl`, reconnectez-vous via `/api/auth/login` avec `-c cookies.txt`.
 - **403 sur une ressource** : le compte n'a pas le rôle requis sur cette campagne (par exemple un PJ sur le tableau de bord ou les PNJ).
 - **`JWT_SECRET` manquant ou invalide** : définissez un secret de 64 caractères dans `.env.local`, puis videz le cache.
 - **Invitation refusée** : le lien est expiré, révoqué ou a atteint son quota `max_uses`. Générez-en un nouveau.

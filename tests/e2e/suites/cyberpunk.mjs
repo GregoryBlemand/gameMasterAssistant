@@ -5,6 +5,7 @@
 // schéma, fiche, tableau de bord, capacités, outils) puis l’espace joueur.
 import { JSDOM } from 'jsdom';
 import { BASE, HTML as html, BUNDLE as bundle } from '../lib/env.mjs';
+import { loginCookie, installBrowserFetch } from '../lib/session.mjs';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
@@ -14,21 +15,14 @@ function check(label, ok, extra = '') {
 }
 
 async function login(email) {
-  const response = await fetch(BASE + '/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password: 'motdepasse' })
-  });
-  const data = await response.json();
-  if (!data.token) throw new Error(`Connexion ${email} impossible : ` + JSON.stringify(data));
-  return data.token;
+  return loginCookie(email);
 }
 
-function client(token) {
+function client(getToken) {
   return async function api(path, { method = 'GET', body, contentType = 'application/ld+json' } = {}) {
     const response = await fetch(BASE + path, {
       method,
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': contentType },
+      headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': contentType },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
     let data = null;
@@ -44,13 +38,12 @@ function client(token) {
   };
 }
 
-function createSession(token, campaignId, errors) {
+function createSession(auth, campaignId, errors) {
   const dom = new JSDOM(html, { url: BASE + '/', runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
   const doc = window.document;
 
-  window.fetch = (input, options) =>
-    fetch(typeof input === 'string' && input.startsWith('/') ? BASE + input : input, options);
+  const browserSession = installBrowserFetch(window, auth.cookie);
   window.print = () => {};
   window.HTMLFormElement.prototype.reportValidity = function () {
     return true;
@@ -97,16 +90,21 @@ function createSession(token, campaignId, errors) {
     return element;
   };
 
-  window.localStorage.setItem('gamemaster.token', token);
   window.localStorage.setItem('gamemaster.campaignId', String(campaignId));
 
-  return { dom, window, doc, count, text, waitFor, nav, setInput, setSelect, errors };
+  return {
+    dom, window, doc, count, text, waitFor, nav, setInput, setSelect, errors,
+    get token() {
+      return browserSession.token || auth.token;
+    }
+  };
 }
 
 /* --------------------------------------------------------------- API / MJ */
 
-const mjToken = await login('mj@exemple.test');
-const mj = client(mjToken);
+const mjAuth = await login('mj@exemple.test');
+let mjSession;
+const mj = client(() => mjSession?.token || mjAuth.token);
 const me = await mj('/api/me');
 const campaign = (me.data.campaigns || []).find((item) => item.system === 'cyberpunk');
 if (!campaign) throw new Error('Campagne Cyberpunk introuvable : ' + JSON.stringify(me.data.campaigns));
@@ -166,7 +164,7 @@ check('Compétence inconnue refusée', invalidSkill.status === 422, invalidSkill
 /* ------------------------------------------------------------ Frontend MJ */
 
 const errors = [];
-const session = createSession(mjToken, campaign.id, errors);
+const session = (mjSession = createSession(mjAuth, campaign.id, errors));
 const { window, doc, count, text, waitFor, nav, setInput, setSelect } = session;
 
 session.window.eval(bundle);
@@ -329,8 +327,9 @@ check('Aucune erreur JavaScript (MJ)', errors.length === 0, errors.join(' | '));
 
 /* ------------------------------------------------------------ Frontend PJ */
 
-const pjToken = await login('pj@exemple.test');
-const pj = client(pjToken);
+const pjAuth = await login('pj@exemple.test');
+let pjSession;
+const pj = client(() => pjSession?.token || pjAuth.token);
 const pjMe = await pj('/api/me');
 const pjCampaign = (pjMe.data.campaigns || []).find((item) => item.system === 'cyberpunk');
 check('Le PJ appartient à la campagne Cyberpunk', !!pjCampaign, JSON.stringify(pjMe.data.campaigns));
@@ -338,7 +337,7 @@ const vex = (before.data.member || []).find((character) => character.player_disp
 check('Une fiche est assignée au PJ', !!vex, JSON.stringify((before.data.member || []).map((c) => c.name)));
 
 const pjErrors = [];
-const pjSession = createSession(pjToken, pjCampaign.id, pjErrors);
+pjSession = createSession(pjAuth, pjCampaign.id, pjErrors);
 const pjDoc = pjSession.doc;
 pjSession.window.eval(bundle);
 await sleep(700);

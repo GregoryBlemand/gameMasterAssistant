@@ -1,9 +1,10 @@
 import { JSDOM } from 'jsdom';
 import { BASE, HTML as html, BUNDLE as bundle } from '../lib/env.mjs';
+import { loginCookie, installBrowserFetch } from '../lib/session.mjs';
 const errors=[]; const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
 const dom=new JSDOM(html,{url:BASE + '/',runScripts:'outside-only',pretendToBeVisual:true});
 const {window}=dom; const doc=window.document;
-window.fetch=(i,o)=>fetch(typeof i==='string'&&i.startsWith('/')?BASE + i:i,o);
+const browserSession=installBrowserFetch(window);
 window.print=()=>{};
 window.HTMLFormElement.prototype.reportValidity=function(){return true;};
 window.addEventListener('error',e=>errors.push('window.error: '+(e.error?.stack||e.message)));
@@ -34,12 +35,9 @@ function commitInit(row,val,key){
   return input;
 }
 
-const authData = await fetch(BASE + '/api/auth/login', {
-  method: 'POST', headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email: 'mj@exemple.test', password: 'motdepasse' })
-}).then((r) => r.json());
-if (!authData.token) throw new Error('Connexion MJ impossible: ' + JSON.stringify(authData));
-window.localStorage.setItem('gamemaster.token', authData.token);
+const session = await loginCookie('mj@exemple.test');
+const authData = { token: session.token };
+browserSession.cookie = session.cookie;
 window.localStorage.setItem('gamemaster.campaignId', '1');
 window.localStorage.removeItem('gamemaster.initiative.1');
 

@@ -3,6 +3,7 @@ import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
 import { BASE, HTML as html, BUNDLE as bundle, MAIL_DIR } from '../lib/env.mjs';
+import { createApiClient, installBrowserFetch, REFRESH_COOKIE } from '../lib/session.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
@@ -11,25 +12,8 @@ function check(label, ok, extra = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'} — ${label}${ok ? '' : '  ' + extra}`);
 }
 
-async function call(path, { method = 'GET', body, token } = {}) {
-  const response = await fetch(BASE + path, {
-    method,
-    headers: {
-      Accept: 'application/ld+json',
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
-    },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
-  });
-  const text = await response.text();
-  let data = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = text;
-  }
-  return { status: response.status, data, headers: response.headers };
-}
+const apiClient = createApiClient();
+const call = apiClient.request;
 
 const register = (email, extra = {}) =>
   call('/api/auth/register', { method: 'POST', body: { email, password: 'motdepasse', ...extra } });
@@ -87,7 +71,8 @@ check('Jeton de vérification vide refusé', (await verify('')).status === 400);
 
 const verified = await verify(verificationToken);
 check('Vérification acceptée', verified.status === 200, JSON.stringify(verified.data));
-check('Auto-login après vérification', typeof verified.data?.token === 'string' && /^[0-9a-f]{64}$/.test(verified.data?.refresh_token || ''));
+check('Auto-login après vérification', typeof verified.data?.token === 'string' && apiClient.cookie?.startsWith(`${REFRESH_COOKIE}=`), String(apiClient.cookie));
+check('Aucun refresh token exposé', !verified.data?.refresh_token, JSON.stringify(verified.data));
 check('Email marqué comme vérifié', verified.data?.user?.email_verified === true, JSON.stringify(verified.data?.user));
 check('Access token utilisable', (await call('/api/me', { token: verified.data?.token })).status === 200);
 check('Jeton de vérification à usage unique', (await verify(verificationToken)).status === 400);
@@ -129,7 +114,7 @@ const resetTokenValue = mailToken(email, 'reset-password');
 check('Jeton de réinitialisation dans l’email', /^[0-9a-f]{64}$/.test(resetTokenValue || ''), String(resetTokenValue));
 
 const beforeReset = await login(email);
-const previousRefresh = beforeReset.data?.refresh_token;
+const previousCookie = apiClient.cookie;
 
 const badReset = await call('/api/auth/reset-password', {
   method: 'POST',
@@ -147,14 +132,16 @@ const reset = await call('/api/auth/reset-password', {
   body: { token: resetTokenValue, password: 'nouveaupass' }
 });
 check('Réinitialisation acceptée', reset.status === 200, JSON.stringify(reset.data));
-check('Auto-login après réinitialisation', typeof reset.data?.token === 'string' && !!reset.data?.refresh_token);
+const resetCookie = apiClient.cookie;
+check('Auto-login après réinitialisation', typeof reset.data?.token === 'string' && resetCookie?.startsWith(`${REFRESH_COOKIE}=`), String(resetCookie));
+check('Aucun refresh token exposé au reset', !reset.data?.refresh_token, JSON.stringify(reset.data));
 check('Jeton de réinitialisation à usage unique', (await call('/api/auth/reset-password', { method: 'POST', body: { token: resetTokenValue, password: 'autrepasse' } })).status === 400);
 check('Ancien mot de passe refusé', (await login(email)).status === 401);
 check('Nouveau mot de passe accepté', (await login(email, 'nouveaupass')).status === 200);
-check('Anciennes sessions révoquées', (await call('/api/auth/refresh', { method: 'POST', body: { refresh_token: previousRefresh } })).status === 401);
+check('Anciennes sessions révoquées', (await createApiClient(previousCookie).request('/api/auth/refresh', { method: 'POST', body: {} })).status === 401);
 check(
-  'Refresh token de la réinitialisation utilisable',
-  (await call('/api/auth/refresh', { method: 'POST', body: { refresh_token: reset.data?.refresh_token } })).status === 200
+  'Cookie de la réinitialisation utilisable',
+  (await createApiClient(resetCookie).request('/api/auth/refresh', { method: 'POST', body: {} })).status === 200
 );
 
 // ---- limitation de débit ---------------------------------------------------
@@ -181,8 +168,7 @@ function makeDom() {
     pretendToBeVisual: true
   });
   const { window } = dom;
-  window.fetch = (input, options) =>
-    fetch(typeof input === 'string' && input.startsWith('/') ? BASE + input : input, options);
+  installBrowserFetch(window);
   window.print = () => {};
   window.HTMLFormElement.prototype.reportValidity = function () {
     return true;
@@ -263,7 +249,7 @@ function submit(window, doc) {
   await waitFor(
     () => window.location.hash === '#/campaigns' || !!doc.querySelector('.form-error')
   );
-  check('Lien email : session ouverte', window.localStorage.getItem('gamemaster.token')?.split('.').length === 3, window.location.hash);
+  check('Lien email : session ouverte', !!doc.querySelector('#campaign-select') && !window.localStorage.getItem('gamemaster.token'), window.location.hash);
   check('Hash de redirection après vérification', window.location.hash === '#/campaigns', window.location.hash);
   check('Lien email : aucune erreur JavaScript', errors.length === 0, errors.join(' | '));
 }
@@ -304,7 +290,7 @@ function submit(window, doc) {
   fill(window, '#reset-confirm', 'encoreunpass');
   submit(window, doc);
   await waitFor(() => window.location.hash === '#/campaigns');
-  check('Réinitialisation : session ouverte', window.localStorage.getItem('gamemaster.token')?.split('.').length === 3);
+  check('Réinitialisation : session ouverte', !!doc.querySelector('#campaign-select') && !window.localStorage.getItem('gamemaster.token'));
   check('Réinitialisation : redirection', window.location.hash === '#/campaigns', window.location.hash);
   check('Réinitialisation : aucune erreur JavaScript', errors.length === 0, errors.join(' | '));
   check('Nouveau mot de passe effectif', (await login(email, 'encoreunpass')).status === 200);

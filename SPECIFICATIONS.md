@@ -42,7 +42,7 @@ Contraintes :
 | Frontend | React 19, Vite 8, CSS existant |
 | Node | Node 26.13.1 en Docker et pour le build ; 20.19+ ou 22.12+ en local |
 | Authentification | Symfony Security + service JWT HS256 maison (`src/Security/JwtService.php`) + sessions de rafraîchissement persistées (`RefreshTokenService`) |
-| JWT | Bearer, HS256, access token 15 min (claim `sub` = identifiant utilisateur, `sid` = session) + refresh token opaque 30 jours, révocable |
+| JWT | Bearer, HS256, access token 15 min (claim `sub` = identifiant utilisateur, `sid` = session) conservé en mémoire côté navigateur + refresh token opaque 30 jours dans un cookie `HttpOnly`/`Secure`/`SameSite=Strict`, révocable |
 | Hachage des mots de passe | `PasswordHasher` Symfony (Argon2id ou bcrypt) |
 | QR code | npm `qrcode`, génération locale sans service externe |
 | Documentation API | OpenAPI 3.1, Swagger UI, ReDoc |
@@ -122,7 +122,7 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 - `Symfony SecurityBundle` gère l'authentification ; `JwtService` (implémentation HS256 maison, sans dépendance JWT externe) émet et vérifie les access tokens.
 - `POST /api/auth/register` crée un `User` non vérifié, hache le mot de passe, envoie un email de vérification et retourne `201` **sans session** (`verification_required: true`).
 - `POST /api/auth/verify-email` consomme le jeton reçu par email, marque l'adresse comme vérifiée et retourne une paire de jetons (connexion immédiate). `POST /api/auth/resend-verification` émet un nouveau lien sans révéler l'existence du compte (`202` constant).
-- `POST /api/auth/login` vérifie les identifiants et retourne la paire access token / refresh token. Un compte dont l'email n'est pas vérifié reçoit `403` avec `code: "email_not_verified"`. L'access token vit 15 minutes ; le refresh token opaque vit 30 jours et est stocké sous forme d'empreinte SHA-256 (`refresh_tokens`).
+- `POST /api/auth/login` vérifie les identifiants, retourne l'access token dans le JSON et pose le refresh token dans le cookie `gma_refresh` (`HttpOnly`, `Path=/api/auth`, `SameSite=Strict`, `Secure` dès que `APP_URL` est HTTPS). Un compte dont l'email n'est pas vérifié reçoit `403` avec `code: "email_not_verified"`. L'access token vit 15 minutes ; le refresh token opaque vit 30 jours et est stocké sous forme d'empreinte SHA-256 (`refresh_tokens`).
 - `POST /api/auth/forgot-password` envoie un lien de réinitialisation (réponse `202` constante, sans énumération) ; `POST /api/auth/reset-password` consomme le jeton (1 heure, usage unique), révoque toutes les sessions de l'utilisateur et retourne une nouvelle paire (connexion immédiate).
 - `POST /api/auth/refresh` effectue une rotation : l'ancien refresh token est révoqué et remplacé. `POST /api/auth/logout` révoque la session (`sid`) et le refresh token transmis.
 - L'access token contient `sub` (identifiant utilisateur), `email`, `iat`, `exp`, `roles` (`ROLE_USER`) et `sid` (identifiant de la session de rafraîchissement). L'authentificateur refuse un token dont la session est révoquée ou expirée, ce qui rend la révocation serveur immédiate.
@@ -558,7 +558,7 @@ Un email déjà utilisé renvoie `409` (ou `422` avec violation sur `email`). Un
 
 #### `POST /api/auth/verify-email`
 
-Corps : `{ "token": "<jeton reçu par email>" }`. Valide le jeton (24 h, usage unique), marque l'adresse comme vérifiée et retourne une paire `token` / `refresh_token` avec `user` (`email_verified: true`) : la connexion est immédiate. Un jeton inconnu, expiré ou déjà consommé renvoie `400`.
+Corps : `{ "token": "<jeton reçu par email>" }`. Valide le jeton (24 h, usage unique), marque l'adresse comme vérifiée, retourne `token` + `user` (`email_verified: true`) et pose le cookie `gma_refresh` : la connexion est immédiate. Un jeton inconnu, expiré ou déjà consommé renvoie `400`.
 
 #### `POST /api/auth/resend-verification`
 
@@ -580,21 +580,15 @@ Corps :
 { "email": "mj@exemple.test", "password": "motdepasse" }
 ```
 
-Réponse identique à une session (`token`, `refresh_token`, `user`). Des identifiants invalides renvoient `401` avec un message générique, sans révéler si l'email existe. Un compte non vérifié renvoie `403 { "code": "email_not_verified", "email": "..." }`. Le compteur d'échecs est remis à zéro après une connexion réussie ; au-delà de 5 échecs pour un couple IP + email (ou 20 pour une IP) en 5 minutes, la réponse est `429` avec `Retry-After`.
+Réponse de session : `token`, `expires_in`, `refresh_expires_in`, `user` ; le refresh token n'apparaît jamais dans le corps, seulement dans le cookie `gma_refresh`. Des identifiants invalides renvoient `401` avec un message générique, sans révéler si l'email existe. Un compte non vérifié renvoie `403 { "code": "email_not_verified", "email": "..." }`. Le compteur d'échecs est remis à zéro après une connexion réussie ; au-delà de 5 échecs pour un couple IP + email (ou 20 pour une IP) en 5 minutes, la réponse est `429` avec `Retry-After`.
 
 #### `POST /api/auth/refresh`
 
-Corps :
-
-```json
-{ "refresh_token": "<jeton opaque>" }
-```
-
-Valide le refresh token, le révoque et en émet un nouveau (rotation), puis retourne une nouvelle paire `token` / `refresh_token` avec `user` et les durées `expires_in`/`refresh_expires_in`. Un jeton inconnu, expiré ou déjà tourné renvoie `401`. Les access tokens rattachés à l'ancienne session (`sid`) sont immédiatement refusés.
+Le refresh token est lu dans le cookie `gma_refresh` (un corps `{ "refresh_token": "..." }` reste accepté pour les anciens clients). Valide le jeton, le révoque et en émet un nouveau (rotation), puis retourne `token`, `user`, `expires_in`/`refresh_expires_in` et remplace le cookie. Un jeton inconnu, expiré ou déjà tourné renvoie `401` et efface le cookie. Un `Origin` d'un autre hôte est refusé (`403`) sur tous les endpoints d'authentification qui posent ou consomment le cookie. Les access tokens rattachés à l'ancienne session (`sid`) sont immédiatement refusés.
 
 #### `POST /api/auth/logout`
 
-Révoque la session portée par l'access token (`sid`) et, si le corps contient `refresh_token`, ce jeton. Réponse `{ "ok": true }` ; l'appel est idempotent et n'échoue pas sans jeton. Après révocation, l'access token et le refresh token de la session renvoient `401`.
+Révoque la session portée par l'access token (`sid`) et le refresh token du cookie `gma_refresh` (ou du corps pour les anciens clients). Réponse `{ "ok": true }` avec effacement du cookie ; l'appel est idempotent et n'échoue pas sans jeton. Un `Origin` hostile est refusé (`403`). Après révocation, l'access token et le refresh token de la session renvoient `401`.
 
 #### `GET /api/me`
 
@@ -888,13 +882,13 @@ Le rendu dépend du système de la campagne :
 
 ### 6.2 État, session et persistance locale
 
-- Access token : `localStorage["gamemaster.token"]`, envoyé en `Authorization: Bearer`.
-- Refresh token : `localStorage["gamemaster.refresh_token"]`, utilisé sur `401` pour renouveler l'access token de façon transparente (une seule requête de rafraîchissement même en cas d'appels parallèles), puis la requête initiale est rejouée.
+- Access token : variable en mémoire dans `frontend/src/lib/api.js`, envoyée en `Authorization: Bearer` ; aucune copie dans `localStorage`.
+- Refresh token : cookie `HttpOnly` `gma_refresh`, envoyé automatiquement sur `/api/auth/refresh` et `/api/auth/logout`. Sur `401`, le frontend appelle le refresh (une seule requête même en cas d'appels parallèles), puis rejoue la requête initiale.
 - Utilisateur courant : chargé via `GET /api/me` au démarrage, conservé en mémoire (contexte React).
 - Campagne sélectionnée : `localStorage["gamemaster.campaignId"]`, revalidée parmi les campagnes accessibles à l'utilisateur.
 - État d'initiative : conservé par campagne dans le navigateur (`localStorage["gamemaster.initiative.{campaignId}"]`), y compris les PNJ ajoutés (`kind: "npc"`, `npcId`, nom, PV, `hpTracked`). Changer de campagne charge l'initiative de la campagne cible et ne propose que ses PNJ. Le MJ peut corriger un score (jets réalisés hors application) ; la correction est persistée dans le même état.
-- Déconnexion : révocation serveur de la session et du refresh token, suppression des deux jetons et de la campagne sélectionnée, retour à `#/login`.
-- Réponse `401` : tentative de rafraîchissement ; en cas d'échec, purge des deux jetons et redirection vers `#/login`. Réponse `403` : message d'accès refusé sans fuite de données ; le code `email_not_verified` affiche le bouton de renvoi de l'email de vérification.
+- Déconnexion : révocation serveur de la session, effacement du cookie par l'API, vidage du jeton en mémoire et de la campagne sélectionnée, retour à `#/login`.
+- Réponse `401` : tentative de rafraîchissement via le cookie ; en cas d'échec, vidage du jeton en mémoire et redirection vers `#/login`. Réponse `403` : message d'accès refusé sans fuite de données ; le code `email_not_verified` affiche le bouton de renvoi de l'email de vérification.
 - Vérification d'email : le jeton est consommé une seule fois (garde `useRef` contre la double exécution de `StrictMode`) ; la paire de jetons renvoyée est stockée puis l'utilisateur est redirigé vers `#/campaigns`.
 - Réinitialisation : le jeton est lu dans le fragment, jamais persisté ; la paire renvoyée remplace l'ancienne session (les autres sessions ont été révoquées côté serveur).
 
@@ -923,7 +917,7 @@ Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés 
 - Envoie `Accept: application/ld+json` sur toutes les requêtes.
 - Ajoute `Authorization: Bearer <token>` dès qu'un token est présent.
 - Expose `register()`, `login()`, `verifyEmail()`, `resendVerification()`, `forgotPassword()`, `resetPassword()`, `refresh()`, `me()`, `logout()` pour l'authentification.
-- Enregistre la paire `token`/`refresh_token` (`setSession`) et rafraîchit automatiquement l'access token sur `401` avant de rejouer la requête ; en cas d'échec, purge la session et émet `auth:expired`.
+- Enregistre l'access token en mémoire (`setSession`) et rafraîchit automatiquement sur `401` via le cookie HttpOnly avant de rejouer la requête ; en cas d'échec, vide la session et émet `auth:expired`.
 - Expose `invitation(token)`, `acceptInvitation(token)`, `createInvitation()`, `listInvitations()`, `revokeInvitation()`.
 - Expose `proposeCharacter()`, `acceptCharacter()`, `refuseCharacter()`, `assignCharacter()`, `campaignMembers()`, `updateMemberRole()`, `removeMember()`.
 - Normalise les collections `hydra:member` ou `member`.
@@ -985,7 +979,7 @@ Le champ `initiative_bonus` reste à `0` dans les données d'exemple ; l'initiat
 
 - Application prévue pour un usage local ou un réseau de confiance ; le serveur PHP intégré n'est pas destiné à une exposition publique.
 - Access token court (15 min) et refresh token de 30 jours avec rotation : une session multi-onglets peut rarement nécessiter une reconnexion si deux onglets rafraîchissent simultanément ; la rotation invalide l'ancien jeton.
-- Token stocké dans `localStorage`, donc exposé en cas de faille XSS ; le frontend n'injecte pas de HTML non échappé.
+- Access token conservé uniquement en mémoire et refresh token dans un cookie HttpOnly : une faille XSS ne peut lire aucun des deux jetons (le frontend n'injecte pas de HTML non échappé). L'access token reste néanmoins transmis en `Authorization: Bearer` et doit donc être protégé par HTTPS en production.
 - La limitation de débit utilise une fenêtre fixe sur le cache local (mono-serveur) : elle freine les attaques en ligne mais ne remplace pas un pare-feu ou un reverse proxy en production.
 - Les emails sont écrits dans `var/mail/` en développement/test ; la production utilise `MAILER_DSN` pour un envoi SMTP réel. Les liens utilisent `APP_URL`, à ajuster si le port ou l'hôte change.
 - Une panne du cache applicatif remet les compteurs à zéro ; un redémarrage du serveur PHP ne les efface pas (cache fichier).
@@ -1066,9 +1060,9 @@ Les seeds utilisés par le runner sont déclarés par suite (`tests/e2e/run.mjs`
 
 **Jetons de rafraîchissement**
 
-65. `POST /api/auth/refresh` valide un refresh token actif, le révoque, en émet un nouveau et renvoie une nouvelle paire ; l'ancien refresh token et l'access token de l'ancienne session sont refusés.
-66. `POST /api/auth/logout` révoque la session courante (access token `sid`) et le refresh token transmis ; les autres sessions du même utilisateur restent valides.
-67. Le frontend rafraîchit automatiquement l'access token sur `401` et rejoue la requête ; si le refresh échoue, il purge `gamemaster.token` et `gamemaster.refresh_token` puis revient à la connexion.
+65. `POST /api/auth/refresh` lit le refresh token dans le cookie `gma_refresh`, le valide, le révoque, en émet un nouveau (cookie remplacé) et renvoie un nouvel access token ; l'ancien refresh token et l'access token de l'ancienne session sont refusés. Un `Origin` hostile est rejeté (`403`).
+66. `POST /api/auth/logout` révoque la session courante (access token `sid`) et le refresh token du cookie ; les autres sessions du même utilisateur restent valides et le cookie est effacé.
+67. Le frontend rafraîchit automatiquement l'access token sur `401` via le cookie HttpOnly et rejoue la requête ; si le refresh échoue, il vide le jeton en mémoire puis revient à la connexion. Aucun token n'est écrit dans `localStorage`.
 
 **Campagnes et rôles**
 

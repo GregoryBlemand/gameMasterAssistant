@@ -22,6 +22,7 @@ use App\Security\VerificationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,6 +32,9 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 final class AuthController extends AbstractController
 {
+    /** Cookie opaque : le refresh token n'est jamais exposé au JavaScript. */
+    private const REFRESH_COOKIE = 'gma_refresh';
+
     public function __construct(
         private readonly UserRepository $users,
         private readonly CampaignRepository $campaigns,
@@ -55,6 +59,8 @@ final class AuthController extends AbstractController
         private readonly int $recoveryLimit = 5,
         #[Autowire('%env(int:RECOVERY_RATE_WINDOW)%')]
         private readonly int $recoveryWindow = 900,
+        #[Autowire('%env(APP_URL)%')]
+        private readonly string $appUrl = 'http://127.0.0.1:8000',
     ) {
     }
 
@@ -115,6 +121,10 @@ final class AuthController extends AbstractController
     #[Route('/api/auth/login', name: 'api_auth_login', methods: ['POST'])]
     public function login(Request $request): JsonResponse
     {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+
         $payload = $this->payload($request);
         $email = mb_strtolower(trim((string) ($payload['email'] ?? '')));
         $password = (string) ($payload['password'] ?? '');
@@ -159,6 +169,10 @@ final class AuthController extends AbstractController
     #[Route('/api/auth/verify-email', name: 'api_auth_verify_email', methods: ['POST'])]
     public function verifyEmail(Request $request): JsonResponse
     {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+
         $payload = $this->payload($request);
         $token = (string) ($payload['token'] ?? '');
 
@@ -224,6 +238,10 @@ final class AuthController extends AbstractController
     #[Route('/api/auth/reset-password', name: 'api_auth_reset_password', methods: ['POST'])]
     public function resetPassword(Request $request): JsonResponse
     {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+
         $limit = $this->rateLimiter->hit(
             'reset:' . $this->clientIp($request),
             $this->recoveryLimit,
@@ -257,16 +275,28 @@ final class AuthController extends AbstractController
     #[Route('/api/auth/refresh', name: 'api_auth_refresh', methods: ['POST'])]
     public function refresh(Request $request): JsonResponse
     {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+
         $payload = $this->payload($request);
-        $refreshToken = (string) ($payload['refresh_token'] ?? '');
+        $cookieToken = $request->cookies->get(self::REFRESH_COOKIE);
+        // Le cookie reste la source de vérité ; le corps n'est accepté que pour
+        // les anciens clients qui n'ont pas encore le cookie.
+        $refreshToken = \is_string($cookieToken) && '' !== $cookieToken
+            ? $cookieToken
+            : (string) ($payload['refresh_token'] ?? '');
 
         try {
             $rotated = $this->refreshTokens->rotate($refreshToken);
         } catch (RefreshTokenException $exception) {
-            return new JsonResponse([
+            $response = new JsonResponse([
                 'error' => 'Session expirée.',
                 'detail' => $exception->getMessage(),
             ], Response::HTTP_UNAUTHORIZED);
+            $this->clearRefreshCookie($response);
+
+            return $response;
         }
 
         $this->entityManager->flush();
@@ -281,6 +311,10 @@ final class AuthController extends AbstractController
     #[Route('/api/auth/logout', name: 'api_auth_logout', methods: ['POST'])]
     public function logout(Request $request): JsonResponse
     {
+        if (null !== $rejection = $this->rejectCrossSite($request)) {
+            return $rejection;
+        }
+
         $sessionId = null;
         $header = (string) $request->headers->get('Authorization');
         if (str_starts_with($header, 'Bearer ')) {
@@ -294,12 +328,18 @@ final class AuthController extends AbstractController
         }
 
         $body = $this->payload($request);
-        $refreshToken = isset($body['refresh_token']) ? (string) $body['refresh_token'] : null;
+        $cookieToken = $request->cookies->get(self::REFRESH_COOKIE);
+        $refreshToken = \is_string($cookieToken) && '' !== $cookieToken
+            ? $cookieToken
+            : (isset($body['refresh_token']) ? (string) $body['refresh_token'] : null);
 
         $this->refreshTokens->revoke($sessionId, $refreshToken);
         $this->entityManager->flush();
 
-        return new JsonResponse(['ok' => true]);
+        $response = new JsonResponse(['ok' => true]);
+        $this->clearRefreshCookie($response);
+
+        return $response;
     }
 
     #[Route('/api/me', name: 'api_me', methods: ['GET'])]
@@ -353,13 +393,39 @@ final class AuthController extends AbstractController
         int $sessionId,
         int $status = Response::HTTP_OK
     ): JsonResponse {
-        return new JsonResponse([
+        $response = new JsonResponse([
             'token' => $this->jwt->issue($user, $sessionId),
             'expires_in' => $this->jwt->getTtl(),
-            'refresh_token' => $refreshToken,
             'refresh_expires_in' => RefreshTokenService::TTL,
             'user' => $this->userPayload($user),
         ], $status);
+        $response->headers->set('Cache-Control', 'no-store');
+        $response->headers->setCookie(new Cookie(
+            self::REFRESH_COOKIE,
+            $refreshToken,
+            time() + RefreshTokenService::TTL,
+            '/api/auth',
+            null,
+            str_starts_with($this->appUrl, 'https://'),
+            true,
+            false,
+            Cookie::SAMESITE_STRICT
+        ));
+
+        return $response;
+    }
+
+    private function clearRefreshCookie(JsonResponse $response): void
+    {
+        $response->headers->clearCookie(
+            self::REFRESH_COOKIE,
+            '/api/auth',
+            null,
+            str_starts_with($this->appUrl, 'https://'),
+            true,
+            Cookie::SAMESITE_STRICT
+        );
+        $response->headers->set('Cache-Control', 'no-store');
     }
 
     /** @return array<string, mixed> */
@@ -434,6 +500,29 @@ final class AuthController extends AbstractController
     private function clientIp(Request $request): string
     {
         return $request->getClientIp() ?? 'inconnu';
+    }
+
+    /**
+     * Le cookie de session est SameSite=Strict ; on refuse en plus toute requête
+     * dont l'en-tête Origin provient d'un autre hôte, même si un proxy la transmet.
+     */
+    private function rejectCrossSite(Request $request): ?JsonResponse
+    {
+        return $this->isCrossSite($request)
+            ? new JsonResponse(['error' => 'Requête refusée (CSRF).'], Response::HTTP_FORBIDDEN)
+            : null;
+    }
+
+    private function isCrossSite(Request $request): bool
+    {
+        $origin = $request->headers->get('Origin');
+        if (null === $origin || '' === $origin) {
+            return false;
+        }
+
+        $host = parse_url($origin, \PHP_URL_HOST);
+
+        return !\is_string($host) || !hash_equals($request->getHost(), $host);
     }
 
     private function tooManyRequests(RateLimit $limit): JsonResponse
