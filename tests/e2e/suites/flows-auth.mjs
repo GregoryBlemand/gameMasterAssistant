@@ -132,9 +132,20 @@ setVal('#n-name','PNJ UI Test'); setVal('#n-role','Espion'); setVal('#n-secret',
 doc.querySelector('.modal [data-act="save"]').click();
 check('PNJ créé', await waitFor(()=>/PNJ UI Test/.test(text('#tab-content'))), count('.npc-card'));
 
-// ---- create campaign
+// ---- create campaign (assistant en deux étapes, T-FIX-06)
 doc.querySelector('#new-campaign').click();
 await waitFor(()=>!!doc.querySelector('#campaign-form'));
+check('Assistant : étape 1 avec choix du système', count('[data-system]')===3 && !!doc.querySelector('.modal [data-act="next"]') && !doc.querySelector('#c-title'), 'systèmes='+count('[data-system]')+' next='+count('.modal [data-act="next"]')+' titre='+count('#c-title'));
+doc.querySelector('[data-system="dnd5e"]').click();
+check('Système dnd5e sélectionné', doc.querySelector('[data-system="dnd5e"]')?.getAttribute('aria-checked')==='true', doc.querySelector('[data-system="dnd5e"]')?.getAttribute('aria-checked'));
+doc.querySelector('#campaign-form').closest('.modal').querySelector('[data-act="next"]').click();
+await waitFor(()=>!!doc.querySelector('#c-title'));
+check('Assistant : étape 2 avec détails', !!doc.querySelector('.wizard-summary') && /Donjons & Dragons/.test(text('.wizard-summary')) && !!doc.querySelector('#campaign-form input[name="system"][value="dnd5e"]'), text('.wizard-summary'));
+doc.querySelector('#campaign-form').closest('.modal').querySelector('[data-act="back"]').click();
+await waitFor(()=>!!doc.querySelector('[data-system="dnd5e"]'));
+check('Retour à l’étape 1 : système conservé', doc.querySelector('[data-system="dnd5e"]')?.getAttribute('aria-checked')==='true', doc.querySelector('[data-system="dnd5e"]')?.getAttribute('aria-checked'));
+doc.querySelector('#campaign-form').closest('.modal').querySelector('[data-act="next"]').click();
+await waitFor(()=>!!doc.querySelector('#c-title'));
 setVal('#c-title','Campagne UI Test');
 doc.querySelector('#campaign-form').closest('.modal').querySelector('[data-act="save"]').click();
 check('Campagne créée et sélectionnée', await waitFor(()=>/Campagne UI Test/.test(text('.hero-title'))), text('.hero-title'));
