@@ -815,7 +815,7 @@ bin/php vendor/bin/phpunit          # ou : composer test:unit
 bin/php vendor/bin/phpunit --testdox
 ```
 
-Ils couvrent (199 tests, 905 assertions) :
+Ils couvrent (255 tests, 1111 assertions) :
 
 - `TwoFactorServiceTest`, `TwoFactorChallengeTest`, `TwoFactorRecoveryCodeTest` et `TwoFactorRateLimiterTest` : vecteurs RFC 6238, fenêtre ±30 s, anti-rejeux, chiffrement AES-256-GCM, challenges opaques à usage unique, codes de secours et limitation 5/5 min ;
 - `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
@@ -827,7 +827,10 @@ Ils couvrent (199 tests, 905 assertions) :
 - `RateLimiterTest` et `AuthNonDisclosureTest` : comptage par clé/fenêtre, réinitialisation, clés de cache hachées, réponses identiques pour les emails connus et inconnus sur les parcours d'envoi ;
 - `EntitiesTest`, `CampaignTouchSubscriberTest` et `SecurityEntitySubscriberTest` : horodatages, normalisations et invariants métier, rafraîchissement de campagne, protections des fiches joueur (réassignation, notes MJ, recharge des capacités) ;
 - `VotersTest`, `CampaignFilterExtensionTest` et `CampaignMembershipRepositoryTest` : matrice de droits, filtrage par campagne et rôle effectif des membres ;
-- `GameSystemRegistryTest`, `GameSystemsTest` et `GameSystemValidationSubscriberTest` : registre, rulepacks D&D 5e/D&C/Cyberpunk RED, validation `system_data` et verrouillage du système d'une campagne.
+- `GameSystemRegistryTest`, `GameSystemsTest` et `GameSystemValidationSubscriberTest` : registre, rulepacks D&D 5e/D&C/Cyberpunk RED, validation `system_data` et verrouillage du système d'une campagne ;
+- `CharacterAssignmentControllerTest`, `CharacterProposalControllerTest` et `CampaignMembersControllerTest` : attribution/libération par le MJ, proposition/acceptation/refus par le PJ, rôles des membres et libération des fiches lors d'un retrait ;
+- `InvitationControllerTest` : génération du token, limites d'usage et d'expiration, consultation, révocation, erreurs `410` et acceptation idempotente ;
+- `CampaignStatsControllerTest`, `SceneOrderControllerTest` et `CharacterAbilitiesTest` : agrégation du dashboard (scène courante, quêtes, compteurs), collecte des capacités enrichies, réordonnancement des scènes et slots D&D.
 
 ### Tests end-to-end
 
