@@ -158,9 +158,11 @@ const replay = await call('/api/auth/2fa/verify', {
 check('Code de secours déjà utilisé refusé', replay.status === 400 && replay.data?.code === 'invalid_2fa_code', JSON.stringify(replay.data));
 
 tokenA = recoveryVerify.data?.token || tokenA;
+// Le TOTP vient d'être consommé par le challenge de connexion : utiliser un
+// code de secours encore intact pour la régénération (anti-rejeu TOTP).
 const regenerated = await call('/api/auth/2fa/recovery-codes', {
   method: 'POST',
-  body: { password, code: totp(secretA) },
+  body: { password, code: recoveryCodes[1] },
   token: tokenA
 });
 check('Régénération des codes de secours', regenerated.status === 200 && regenerated.data?.recovery_codes?.length === 10, JSON.stringify(regenerated.data));
@@ -169,7 +171,7 @@ check('Email de sécurité « régénérés »', mailContains(emailA, 'régéné
 
 const disabled = await call('/api/auth/2fa/disable', {
   method: 'POST',
-  body: { password, code: totp(secretA) },
+  body: { password, code: regenerated.data?.recovery_codes?.[0] || recoveryCodes[2] },
   token: tokenA
 });
 check('Désactivation par mot de passe + code', disabled.status === 200 && disabled.data?.user?.two_factor_enabled === false, JSON.stringify(disabled.data));

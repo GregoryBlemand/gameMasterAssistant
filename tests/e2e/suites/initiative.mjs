@@ -166,7 +166,9 @@ const charRows=[...doc.querySelectorAll('.init-row')].filter(r=>r.dataset.kind==
 check('Personnages sans badge PNJ', charRows.length===4 && charRows.every(r=>!r.querySelector('[data-npc-tag]')), charRows.length);
 
 // ---- changement de campagne : initiative et PNJ propres à la campagne
-const me=await fetch(BASE + '/api/me',{headers:{Authorization:`Bearer ${authData.token}`}}).then(r=>r.json());
+// Le navigateur a rafraîchi la session : son jeton courant est le seul valide
+// (la rotation change l'identifiant de session et révoque le jeton initial).
+const me=await fetch(BASE + '/api/me',{headers:{Authorization:`Bearer ${browserSession.token || authData.token}`}}).then(r=>r.json());
 const catCampaign=(me.campaigns||[]).find(c=>/Ronceval/.test(c.title||''));
 check('Campagne D&C disponible pour le test', !!catCampaign, JSON.stringify((me.campaigns||[]).map(c=>c.title)));
 if(catCampaign){

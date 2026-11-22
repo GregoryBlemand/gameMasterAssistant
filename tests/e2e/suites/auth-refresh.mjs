@@ -16,7 +16,14 @@ async function loginClient() {
     method: 'POST',
     body: { email: 'mj@exemple.test', password: 'motdepasse' }
   });
-  return { client, data: response.data, cookie: client.cookie };
+  // `cookie` doit rester un getter : la jar du client évolue à chaque rotation.
+  return {
+    client,
+    data: response.data,
+    get cookie() {
+      return client.cookie;
+    }
+  };
 }
 
 // ---- émission

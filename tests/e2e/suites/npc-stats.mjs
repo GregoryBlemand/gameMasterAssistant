@@ -82,7 +82,9 @@ check('Immunités en badges', /charmé/.test(card?.querySelector('[data-npc-immu
 check('Capacités listées sur la carte', /Résistance à la magie/.test(card?.querySelector('[data-npc-abilities]')?.textContent||'') && /Avantage aux jets/.test(card?.querySelector('[data-npc-abilities]')?.textContent||''), card?.querySelector('[data-npc-abilities]')?.textContent);
 
 // ---- relecture via l'API
-const token=authData.token;
+// Le navigateur a rafraîchi la session : utiliser son jeton courant, sinon le
+// jeton initial est rejeté (rotation = nouvel identifiant de session).
+const token=browserSession.token || authData.token;
 const list=await fetch(BASE + '/api/npcs?campaignId=1',{headers:{Authorization:`Bearer ${token}`}}).then(r=>r.json());
 const npc=(list.member||[]).find(n=>n.name==='PNJ Stats UI');
 check('PNJ retrouvé par l\'API', !!npc);
