@@ -9,6 +9,7 @@ use App\Entity\Campaign;
 use App\Entity\CampaignInvitation;
 use App\Entity\CampaignMembership;
 use App\Entity\Character;
+use App\Entity\Illustration;
 use App\Entity\Note;
 use App\Entity\Npc;
 use App\Entity\Quest;
@@ -273,6 +274,7 @@ final class SeedCommandTest extends TestCase
             'DELETE FROM ' . CampaignInvitation::class,
             'DELETE FROM ' . CampaignMembership::class,
             'DELETE FROM ' . Character::class,
+            'DELETE FROM ' . Illustration::class,
             'DELETE FROM ' . Npc::class,
             'DELETE FROM ' . Scene::class,
             'DELETE FROM ' . Quest::class,

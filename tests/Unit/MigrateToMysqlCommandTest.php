@@ -39,6 +39,7 @@ final class MigrateToMysqlCommandTest extends TestCase
             'npcs',
             'scenes',
             'scenes_npcs',
+            'illustrations',
             'quests',
             'session_notes',
             'campaign_invitations',
@@ -114,13 +115,14 @@ final class MigrateToMysqlCommandTest extends TestCase
         self::assertStringContainsString('MYSQL_DATABASE_URL', $tester->getDisplay());
     }
 
-    public function testLegacyMigrationsAreNeutralisedOnMysqlAndBaselineIsPresent(): void
+    public function testMigrationsKeepTheirPlatformGuards(): void
     {
         $migrations = glob(\dirname(__DIR__, 2) . '/migrations/Version*.php');
         self::assertIsArray($migrations);
         self::assertNotEmpty($migrations);
 
         $baseline = 0;
+        $crossPlatform = 0;
         foreach ($migrations as $migration) {
             $source = (string) file_get_contents($migration);
             if (str_contains($migration, 'Version20261123110000.php')) {
@@ -130,9 +132,18 @@ final class MigrateToMysqlCommandTest extends TestCase
                 continue;
             }
 
+            if (str_contains($migration, 'Version20261123120000.php')) {
+                ++$crossPlatform;
+                self::assertStringContainsString('AbstractMySQLPlatform', $source);
+                self::assertStringContainsString('SQLitePlatform', $source);
+                self::assertStringContainsString('CREATE TABLE illustrations', $source);
+                continue;
+            }
+
             self::assertStringContainsString('extends SqliteOnlyMigration', $source, $migration);
         }
 
         self::assertSame(1, $baseline);
+        self::assertSame(1, $crossPlatform);
     }
 }

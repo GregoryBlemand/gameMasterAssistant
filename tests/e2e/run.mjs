@@ -45,6 +45,7 @@ const SUITES = [
   { file: 'cyberpunk.mjs', seed: ['--cyberpunk'] },
   { file: 'auth-refresh.mjs', seed: ['--dnd'] },
   { file: 'npc-stats.mjs', seed: ['--dnd'] },
+  { file: 'illustrations.mjs', seed: [] },
   { file: 'flows-auth.mjs', seed: ['--dnd'] },
   { file: 'members.mjs', seed: [] },
   { file: 'two-factor.mjs', seed: ['--dnd'], clearMail: true },
