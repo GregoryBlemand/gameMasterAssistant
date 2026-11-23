@@ -19,12 +19,36 @@ services:
     init: true
     stdin_open: true
     tty: true
+    depends_on:
+      mysql:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 180s
+
+  # Développement uniquement : les mots de passe ci-dessous sont des valeurs
+  # locales, jamais utilisées en production (compose.prod.yaml).
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-gamemaster}
+      MYSQL_USER: ${MYSQL_USER:-gma}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-gma_dev_only}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-gma_root_dev_only}
+    ports:
+      - "${MYSQL_HOST_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    init: true
 
   frontend:
     image: node:26.13.1-alpine
@@ -44,3 +68,4 @@ services:
 
 volumes:
   frontend_node_modules:
+  mysql_data:

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DoctrineMigrations;
 
 use Doctrine\DBAL\Schema\Schema;
-use Doctrine\Migrations\AbstractMigration;
+use App\Migrations\SqliteOnlyMigration;
 
 /**
  * Double authentification TOTP (phase 8).
@@ -14,7 +14,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Les codes de récupération sont stockés séparément, sous forme d'empreintes
  * SHA-256, avec un index sur l'utilisateur pour la génération/révocation.
  */
-final class Version20261122193000 extends AbstractMigration
+final class Version20261122193000 extends SqliteOnlyMigration
 {
     public function getDescription(): string
     {

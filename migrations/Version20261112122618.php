@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace DoctrineMigrations;
 
 use Doctrine\DBAL\Schema\Schema;
-use Doctrine\Migrations\AbstractMigration;
+use App\Migrations\SqliteOnlyMigration;
 
-final class Version20261112122618 extends AbstractMigration
+final class Version20261112122618 extends SqliteOnlyMigration
 {
     public function getDescription(): string
     {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DoctrineMigrations;
 
 use Doctrine\DBAL\Schema\Schema;
-use Doctrine\Migrations\AbstractMigration;
+use App\Migrations\SqliteOnlyMigration;
 
 /**
  * Indexes de lecture pour les endpoints les plus appelés (T-PROD-11).
@@ -16,7 +16,7 @@ use Doctrine\Migrations\AbstractMigration;
  * L'index sur `users.email_verification_token_hash` accélère la vérification
  * d'email, qui recherche par jeton et non par identifiant.
  */
-final class Version20261122183000 extends AbstractMigration
+final class Version20261122183000 extends SqliteOnlyMigration
 {
     public function getDescription(): string
     {
