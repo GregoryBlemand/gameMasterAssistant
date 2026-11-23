@@ -7,9 +7,12 @@ namespace App\Tests\Unit;
 use ApiPlatform\Validator\Exception\ValidationException;
 use App\Entity\Campaign;
 use App\Entity\Character;
+use App\Entity\Npc;
 use App\EventSubscriber\GameSystemValidationSubscriber;
 use App\GameSystem\CatsSystem;
+use App\GameSystem\CyberpunkSystem;
 use App\GameSystem\Dnd5eSystem;
+use App\GameSystem\GameSystemInterface;
 use App\GameSystem\GameSystemRegistry;
 use App\Tests\Support\DoctrineEventArgsTrait;
 use Doctrine\ORM\EntityManagerInterface;
@@ -154,8 +157,76 @@ final class GameSystemValidationSubscriberTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
-    private function subscriber(): GameSystemValidationSubscriber
+    public function testNpcWithoutCampaignIsRejected(): void
     {
+        $exception = $this->catchValidation(fn () => $this->subscriber()->prePersist($this->persistArgs(new Npc())));
+
+        $this->assertViolations($exception, 'campaign', ['Le PNJ doit être rattaché à une campagne.']);
+    }
+
+    public function testNpcPartialSheetPassesEvenWithMissingDefaults(): void
+    {
+        $npc = (new Npc())->setName('Fixer');
+        $npc->setCampaign((new Campaign())->setSystem('cyberpunk'));
+        $npc->setSystemData(['body' => 4]);
+
+        $this->subscriber(new CyberpunkSystem())->prePersist($this->persistArgs($npc));
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testNpcSheetIsValidatedByItsCampaignRulepack(): void
+    {
+        $npc = (new Npc())->setName('Chat');
+        $npc->setCampaign((new Campaign())->setSystem('cats'));
+        $npc->setSystemData(['costaud' => 9, 'talents' => [42]]);
+        $changeSet = ['name' => ['A', 'B']];
+
+        $exception = $this->catchValidation(fn () => $this->subscriber()->preUpdate(
+            new PreUpdateEventArgs($npc, $this->createStub(EntityManagerInterface::class), $changeSet)
+        ));
+
+        $this->assertViolations($exception, 'system_data', [
+            'La qualité « Costaud » doit être un entier entre 1 et 5.',
+            'Chaque talent doit être un nom non vide.',
+        ]);
+    }
+
+    public function testSystemChangeIsRejectedWhenAnNpcHasSheetData(): void
+    {
+        $campaign = (new Campaign())->setSystem('dnd5e');
+        $npc = (new Npc())->setName('Aldric');
+        $npc->setSystemData(['level' => 3]);
+        $campaign->getNpcs()->add($npc);
+        $changeSet = ['system' => ['dnd5e', 'cats']];
+
+        $exception = $this->catchValidation(fn () => $this->subscriber()->preUpdate(
+            new PreUpdateEventArgs($campaign, $this->createStub(EntityManagerInterface::class), $changeSet)
+        ));
+
+        $this->assertViolations($exception, 'system', [
+            'Le système de jeu ne peut plus être modifié : 1 PNJ ont des données système dans cette campagne.',
+        ]);
+    }
+
+    public function testSystemChangeIsAllowedWithNpcsWithoutSheetData(): void
+    {
+        $campaign = (new Campaign())->setSystem('dnd5e');
+        $campaign->getNpcs()->add((new Npc())->setName('Aldric'));
+        $changeSet = ['system' => ['dnd5e', 'cats']];
+
+        $this->subscriber()->preUpdate(
+            new PreUpdateEventArgs($campaign, $this->createStub(EntityManagerInterface::class), $changeSet)
+        );
+
+        $this->addToAssertionCount(1);
+    }
+
+    private function subscriber(?GameSystemInterface $system = null): GameSystemValidationSubscriber
+    {
+        if (null !== $system) {
+            return new GameSystemValidationSubscriber(new GameSystemRegistry([$system]));
+        }
         return new GameSystemValidationSubscriber(new GameSystemRegistry([
             new Dnd5eSystem(),
             new CatsSystem(),

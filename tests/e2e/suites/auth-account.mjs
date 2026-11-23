@@ -247,7 +247,9 @@ function submit(window, doc) {
   window.location.hash = `#/verify-email/${token}`;
   window.eval(bundle);
   await waitFor(
-    () => window.location.hash === '#/campaigns' || !!doc.querySelector('.form-error')
+    () =>
+      (window.location.hash === '#/campaigns' && !!doc.querySelector('#campaign-select')) ||
+      !!doc.querySelector('.form-error')
   );
   check('Lien email : session ouverte', !!doc.querySelector('#campaign-select') && !window.localStorage.getItem('gamemaster.token'), window.location.hash);
   check('Hash de redirection après vérification', window.location.hash === '#/campaigns', window.location.hash);
@@ -289,7 +291,7 @@ function submit(window, doc) {
   fill(window, '#reset-password', 'encoreunpass');
   fill(window, '#reset-confirm', 'encoreunpass');
   submit(window, doc);
-  await waitFor(() => window.location.hash === '#/campaigns');
+  await waitFor(() => window.location.hash === '#/campaigns' && !!doc.querySelector('#campaign-select'));
   check('Réinitialisation : session ouverte', !!doc.querySelector('#campaign-select') && !window.localStorage.getItem('gamemaster.token'));
   check('Réinitialisation : redirection', window.location.hash === '#/campaigns', window.location.hash);
   check('Réinitialisation : aucune erreur JavaScript', errors.length === 0, errors.join(' | '));

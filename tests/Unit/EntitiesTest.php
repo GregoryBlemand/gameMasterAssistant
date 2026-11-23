@@ -171,6 +171,30 @@ final class EntitiesTest extends TestCase
         self::assertCount(0, $validator->validate((new Npc())->setName('Ombre')));
     }
 
+    public function testNpcSheetFieldsStayOptional(): void
+    {
+        $validator = Validation::createValidatorBuilder()->enableAttributeMapping()->getValidator();
+        $npc = (new Npc())->setName('Aubergiste');
+
+        self::assertCount(0, $validator->validate($npc), 'Le nom reste le seul champ obligatoire.');
+        self::assertSame([], $npc->getSystemData());
+        self::assertNull($npc->getArmorClass());
+        self::assertNull($npc->getInitiativeBonus());
+        self::assertSame('dnd5e', $npc->getSystem());
+
+        $npc->setCampaign((new Campaign())->setSystem('cyberpunk'))
+            ->setSystemData(['body' => 7, 'role' => 'Solo'])
+            ->setArmorClass(12)
+            ->setInitiativeBonus(3);
+
+        self::assertSame('cyberpunk', $npc->getSystem());
+        self::assertSame(['body' => 7, 'role' => 'Solo'], $npc->getSystemData());
+        self::assertSame(12, $npc->getArmorClass());
+        self::assertSame(3, $npc->getInitiativeBonus());
+        self::assertSame([], $npc->setSystemData(null)->getSystemData());
+        self::assertCount(0, $validator->validate($npc));
+    }
+
     public function testNpcAndSceneRelationshipsStayInSync(): void
     {
         $campaign = new Campaign();

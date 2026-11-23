@@ -334,4 +334,34 @@ final class GameSystemsTest extends TestCase
             'used' => false,
         ], $abilities[1]);
     }
+
+    public function testPartialDataDoesNotInjectCharacterDefaults(): void
+    {
+        $dnd = new Dnd5eSystem();
+        self::assertSame([], $dnd->validatePartialData(['level' => 3, 'dex' => 14]));
+        self::assertSame(
+            ['Le niveau doit être un entier entre 1 et 20.', 'La caractéristique « dex » doit être un entier entre 1 et 30.'],
+            $dnd->validatePartialData(['level' => 0, 'dex' => 99])
+        );
+
+        $cats = new CatsSystem();
+        // Avec le validateur PJ, {costaud: 1} serait rejeté (cœur par défaut 6 > 4).
+        self::assertSame([], $cats->validatePartialData(['costaud' => 1]));
+        self::assertSame([], $cats->validatePartialData(['heart_current' => 12]));
+        self::assertSame(
+            ['La qualité « Costaud » doit être un entier entre 1 et 5.', 'Chaque talent doit être un nom non vide.'],
+            $cats->validatePartialData(['costaud' => 9, 'talents' => [42]])
+        );
+        self::assertSame([], $cats->validateCharacterData([]));
+
+        $cyberpunk = new CyberpunkSystem();
+        // Avec le validateur PJ, {body: 4} serait rejeté (PV par défaut 25 > 20).
+        self::assertSame([], $cyberpunk->validatePartialData(['body' => 4]));
+        self::assertSame([], $cyberpunk->validatePartialData(['hp_current' => 999]));
+        self::assertSame(
+            ['La caractéristique « Réflexes » doit être un entier entre 1 et 10.', 'Le rôle doit être l’un des rôles Cyberpunk RED proposés.'],
+            $cyberpunk->validatePartialData(['ref' => 42, 'role' => 'Inconnu'])
+        );
+        self::assertSame([], $cyberpunk->validateCharacterData([]));
+    }
 }

@@ -50,6 +50,12 @@ check('Champ résistances présent', !!doc.querySelector('#n-resistances'));
 check('Champ immunités présent', !!doc.querySelector('#n-immunities'));
 check('Bouton ajout de capacité présent', !!doc.querySelector('[data-add="abilities"]'));
 check('Répéteur de capacités vide au départ', count('[data-rep="abilities"] .repeater-row')===0);
+check('Section fiche système optionnelle présente', !!doc.querySelector('[data-form-section="npc-system"]'));
+check('Champ système D&D niveau présent', !!doc.querySelector('#npc-sys-level'));
+check('Champ système D&D dextérité présent', !!doc.querySelector('#npc-sys-dex'));
+check('Classe d’armure first-class présente', !!doc.querySelector('#n-armor-class'));
+check('Bonus d’initiative first-class présent', !!doc.querySelector('#n-initiative-bonus'));
+check('Aucune valeur par défaut injectée dans la fiche', doc.querySelector('#npc-sys-level').value==='' && doc.querySelector('#npc-sys-dex').value==='');
 
 setVal('#n-name','PNJ Stats UI');
 setVal('#n-role','Capitaine renégat');
@@ -58,6 +64,10 @@ setVal('#n-max-hp','30');
 setVal('#n-current-hp','18');
 setVal('#n-resistances','feu, poison');
 setVal('#n-immunities','charmé');
+setVal('#n-armor-class','15');
+setVal('#n-initiative-bonus','2');
+setVal('#npc-sys-level','3');
+setVal('#npc-sys-dex','14');
 
 doc.querySelector('[data-add="abilities"]').click();
 await waitFor(()=>count('[data-rep="abilities"] .repeater-row')===1);
@@ -80,6 +90,9 @@ check('Barre de PV proportionnelle (18/30 = 60%)', card?.querySelector('[data-np
 check('Résistances en badges', /feu/.test(card?.querySelector('[data-npc-resistances]')?.textContent||'') && /poison/.test(card?.querySelector('[data-npc-resistances]')?.textContent||''), card?.querySelector('[data-npc-resistances]')?.textContent);
 check('Immunités en badges', /charmé/.test(card?.querySelector('[data-npc-immunities]')?.textContent||''), card?.querySelector('[data-npc-immunities]')?.textContent);
 check('Capacités listées sur la carte', /Résistance à la magie/.test(card?.querySelector('[data-npc-abilities]')?.textContent||'') && /Avantage aux jets/.test(card?.querySelector('[data-npc-abilities]')?.textContent||''), card?.querySelector('[data-npc-abilities]')?.textContent);
+const sheetText=card?.querySelector('[data-npc-sheet]')?.textContent||'';
+check('Résumé de fiche partielle affiché', /Niveau : 3/.test(sheetText) && /Dextérité : 14/.test(sheetText), sheetText);
+check('Résumé inclut les champs first-class renseignés', /Classe d'armure : 15/.test(sheetText) && /Initiative : \+2/.test(sheetText), sheetText);
 
 // ---- relecture via l'API
 // Le navigateur a rafraîchi la session : utiliser son jeton courant, sinon le
@@ -94,6 +107,10 @@ check('Résistances persistées', JSON.stringify(npc?.resistances)===JSON.string
 check('Immunités persistées', JSON.stringify(npc?.immunities)===JSON.stringify(['charmé']), JSON.stringify(npc?.immunities));
 check('Deux capacités persistées', npc?.abilities?.length===2, npc?.abilities?.length);
 check('Première capacité complète', npc?.abilities?.[0]?.name==='Résistance à la magie' && /Avantage/.test(npc?.abilities?.[0]?.description||''), JSON.stringify(npc?.abilities?.[0]));
+check('Données système partielles persistées', npc?.system_data?.level===3 && npc?.system_data?.dex===14 && Object.keys(npc?.system_data||{}).length===2, JSON.stringify(npc?.system_data));
+check('Classe d’armure persistée', npc?.armor_class===15, npc?.armor_class);
+check('Bonus d’initiative persisté', npc?.initiative_bonus===2, npc?.initiative_bonus);
+check('Système hérité de la campagne exposé', npc?.system==='dnd5e', npc?.system);
 
 // ---- réédition : les valeurs sont rechargées
 const editBtn=[...doc.querySelectorAll('[data-npc-edit]')].find(b=>b.dataset.npcEdit===String(npc.id));
@@ -102,6 +119,7 @@ await waitFor(()=>!!doc.querySelector('#npc-form'));
 check('Formulaire d\'édition ouvert', !!doc.querySelector('#npc-form'));
 check('PV maximum rechargés', doc.querySelector('#n-max-hp').value==='30', doc.querySelector('#n-max-hp').value);
 check('PV actuels rechargés', doc.querySelector('#n-current-hp').value==='18', doc.querySelector('#n-current-hp').value);
+check('Fiche partielle rechargée', doc.querySelector('#npc-sys-level').value==='3' && doc.querySelector('#npc-sys-dex').value==='14', [doc.querySelector('#npc-sys-level').value, doc.querySelector('#npc-sys-dex').value].join(' | '));
 check('Résistances rechargées', doc.querySelector('#n-resistances').value==='feu, poison', doc.querySelector('#n-resistances').value);
 check('Immunités rechargées', doc.querySelector('#n-immunities').value==='charmé', doc.querySelector('#n-immunities').value);
 check('Deux lignes de capacités rechargées', count('[data-rep="abilities"] .repeater-row')===2, count('[data-rep="abilities"] .repeater-row'));
@@ -110,6 +128,7 @@ check('Noms de capacités rechargés', editRows[0]?.querySelector('[data-ability
 
 // ---- modification : vider un champ optionnel et retirer une capacité
 setVal('#n-current-hp','');
+setVal('#npc-sys-dex','');
 [...doc.querySelectorAll('[data-rep="abilities"] [data-remove]')][1].click();
 await waitFor(()=>count('[data-rep="abilities"] .repeater-row')===1);
 doc.querySelector('.modal [data-act="save"]').click();
@@ -122,6 +141,7 @@ for(let i=0;i<50;i++){
 }
 check('PV actuels effacés (null)', updatedNpc?.current_hp == null, JSON.stringify(updatedNpc?.current_hp));
 check('Capacité retirée', (updatedNpc?.abilities||[]).length===1, JSON.stringify(updatedNpc?.abilities));
+check('Clé de fiche vidée supprimée', updatedNpc?.system_data?.level===3 && !('dex' in (updatedNpc?.system_data||{})), JSON.stringify(updatedNpc?.system_data));
 const updatedCard=[...doc.querySelectorAll('.npc-card')].find(c=>/PNJ Stats UI/.test(c.textContent));
 check('PV non suivis affichés au maximum', /30 \/ 30/.test(updatedCard?.querySelector('[data-npc-hp]')?.textContent||''), updatedCard?.querySelector('[data-npc-hp]')?.textContent);
 

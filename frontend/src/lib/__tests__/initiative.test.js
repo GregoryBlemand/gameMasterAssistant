@@ -118,6 +118,18 @@ test('buildNpcCombatant distingue PV non suivis et détecte un PNJ déjà ajout�
   assert.equal(isNpcAlreadyAdded(state, 8), false);
 });
 
+test('buildNpcCombatant utilise la fiche système et le bonus d’initiative', () => {
+  const rng = () => 0.5;
+  const idFactory = () => 'n1';
+  const roll = (npc, systemId) => buildNpcCombatant({ npc, rng, idFactory, systemId }).initiative;
+
+  assert.equal(roll({ id: 1, name: 'Bob', system_data: { dex: 14 } }, 'dnd5e'), 25);
+  assert.equal(roll({ id: 2, name: 'Vex', system_data: { ref: 8 } }, 'cyberpunk'), 14);
+  assert.equal(roll({ id: 3, name: 'Fix', initiative_bonus: 3, system_data: { ref: 8 } }, 'cyberpunk'), 9);
+  assert.equal(roll({ id: 4, name: 'Chat', system_data: { costaud: 5 } }, 'cats'), 11);
+  assert.equal(roll({ id: 5, name: 'Nul', initiative_bonus: null, system_data: null }, 'dnd5e'), 11);
+});
+
 test('advanceTurn saute les combattants hors combat et incrémente le round', () => {
   const combatants = [
     { id: 'a', name: 'A', initiative: 20, down: false },
