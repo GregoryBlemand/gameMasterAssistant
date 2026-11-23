@@ -88,6 +88,12 @@ Comptes : `mj@exemple.test` (propriétaire des 4 campagnes) et `pj@exemple.test`
 - **Attendu :** sidebar, topbar, crayons et éditeurs masqués ; fond blanc et cartes sans ombre ; bouton `[data-act="print"]` présent sur les trois vues de fiche ; aucun débordement mobile.
 - **Statut :** `OK` — `print.mjs`, trois vues `CharactersView`.
 
+## R11 — Fiches système optionnelles des PNJ
+
+- **Étapes :** dans une campagne D&D, créer un PNJ avec le nom seul puis l'éditer en renseignant uniquement niveau et dextérité, classe d'armure et bonus d'initiative ; vider la dextérité et enregistrer ; recommencer avec un PNJ D&C (`costaud: 1`) et un PNJ Cyberpunk (`body: 4`, rôle `Solo`) ; tenter une valeur hors bornes ; changer le système d'une campagne contenant un PNJ sans fiche puis un PNJ avec fiche ; ajouter les PNJ au suivi d'initiative.
+- **Attendu :** aucun champ supplémentaire n'est obligatoire ; seules les clés renseignées apparaissent et sont validées par le rulepack ; aucune valeur par défaut de PJ n'est injectée ; la classe d'armure et l'initiative first-class priment sur la fiche ; le jet PNJ reste un d20 nu sans bonus, puis utilise le bonus renseigné (d10 Cyberpunk) ; le secret MJ n'est jamais exposé à un PJ ; le système n'est verrouillé que par une fiche PNJ non vide ; les PNJ seedés sans fiche restent inchangés.
+- **Statut :** `OK` — `EntitiesTest`, `GameSystemsTest`, `GameSystemValidationSubscriberTest`, `npc-stats.mjs`, `npc-system-data.mjs`.
+
 ## Réserves et divergences connues
 
 1. **Healthcheck** : ne teste pas la base ; la supervision DB est documentée dans `docs/runbook-prod.md`.

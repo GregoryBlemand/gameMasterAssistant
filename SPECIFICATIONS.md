@@ -103,7 +103,8 @@ src/GameSystem/
 | `getAbilityKinds()` | types d'entrées de la vue agrégée (`feature`/`spell`, `talent`/`spell`, `role_ability`/`cyberware`) |
 | `getCharacterDefaults()` | valeurs par défaut des données système |
 | `getCharacterSchema()` | schéma déclaratif de la fiche |
-| `validateCharacterData(array $data)` | validation métier, retourne une liste de messages |
+| `validateCharacterData(array $data)` | validation métier complète d'une fiche PJ, retourne une liste de messages |
+| `validatePartialData(array $data)` | validation des seules clés présentes, pour une fiche PNJ optionnelle (aucune valeur par défaut injectée) |
 | `collectAbilities(Character $character)` | extraction des capacités pour `/abilities` |
 | `toArray()` | sérialisation pour `/api/game-systems` |
 
@@ -113,7 +114,8 @@ Le registre est injecté par autoconfiguration Symfony (`GameSystemInterface`), 
 
 - refuse un système de campagne inconnu ;
 - valide `Character::systemData` avec le rulepack de la campagne ;
-- refuse le changement de système d'une campagne dès qu'elle contient au moins un personnage.
+- valide `Npc::systemData` avec `validatePartialData()` du même rulepack ;
+- refuse le changement de système d'une campagne dès qu'elle contient au moins un personnage, ou au moins un PNJ avec des données système.
 
 Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.js`, `dnd5e.js`, `cats.js`, `cyberpunk.js`) pour adapter la navigation, les libellés et les formulaires sans aller-retour API à chaque rendu. Les métadonnées complètes restent servies par l'API.
 
@@ -190,7 +192,7 @@ Un abonné Doctrine (`CampaignTouchSubscriber`, événement `onFlush`) rafraîch
 
 `owner` est le MJ propriétaire de la campagne. Il reçoit automatiquement une membership `gm` ; il peut modifier et supprimer la campagne et gérer les membres. Un membre promu `gm` (co-MJ) peut modifier la campagne et inviter, mais ne peut ni la supprimer ni gérer les membres.
 
-`system` identifie le rulepack de la campagne (`dnd5e`, `cats` ou `cyberpunk`). Il est validé par le registre et verrouillé dès qu'un personnage existe.
+`system` identifie le rulepack de la campagne (`dnd5e`, `cats` ou `cyberpunk`). Il est validé par le registre et verrouillé dès qu'un personnage existe, ou dès qu'un PNJ porte des données système.
 
 Relations : `owner` (`ManyToOne`), `characters`, `npcs`, `scenes`, `quests`, `notes`, `memberships`, `invitations` en `OneToMany`, avec `cascade: ['remove']` et `orphanRemoval: true`. La suppression d'une campagne supprime donc ses données liées **et** ses adhésions et invitations : SQLite n'applique pas les clés étrangères (`ON DELETE CASCADE` inopérant), la purge est assurée par l'ORM. Sans cette cascade, une adhésion orpheline faisait échouer la sérialisation de `GET /api/me` et de la connexion (`EntityNotFoundException`).
 
@@ -275,11 +277,17 @@ Règles métier :
 | `abilities` | JSON `[{ name, description }]` | `abilities` | `[]` |
 | `resistances` | JSON `string[]` | `resistances` | `[]` |
 | `immunities` | JSON `string[]` | `immunities` | `[]` |
+| `system_data` | JSON objet (clés optionnelles) | `system_data` | `[]` (tableau vide sérialisé) |
+| `armor_class` | integer nullable | `armor_class` | `null` |
+| `initiative_bonus` | integer nullable | `initiative_bonus` | `null` |
+| `system` | string calculé depuis la campagne (lecture seule) | `system` | `dnd5e` |
 | `scene_ids` | ManyToMany `Scene` (côté inverse) | `scene_ids` | `[]` |
 
 Un PNJ est rattaché à une campagne et peut être **assigné à plusieurs scènes** de cette campagne. La relation `ManyToMany` est portée par `Scene::$npcs` (côté propriétaire, table de jointure `scenes_npcs`) ; `Npc` expose le côté inverse via `scene_ids`, une liste d'identifiants en lecture seule (groupe `npc:read`).
 
 Les attributs de combat sont **optionnels** : `max_hp` et `current_hp` valent `null` pour un PNJ non combattant ou dont les PV ne sont pas suivis. `abilities` contient des objets `{ name, description }`, `resistances` et `immunities` des libellés libres (types de dégâts ou états, ex. « feu », « charmé »). Les listes sont nettoyées à l'écriture (espaces superflus retirés, entrées vides ignorées). Si `current_hp` est `null` alors que `max_hp` est renseigné, l'interface affiche les PV courants au maximum.
+
+La fiche système est alignée sur `Character` sans devenir obligatoire : **seul `name` est requis**. `system_data` est un objet dont chaque clé est facultative et validée par le rulepack de la campagne via `validatePartialData()` : les clés absentes ne sont ni contrôlées ni complétées par les valeurs par défaut du PJ. `armor_class` et `initiative_bonus` sont des colonnes first-class nullable qui prévalent sur les clés équivalentes de `system_data` pour l'affichage et l'initiative. L'UI n'affiche que les valeurs renseignées et n'injecte aucun tiret ni zéro artificiel. Le secret MJ reste protégé en profondeur par `ApiProperty(security: "object == null or is_granted('CAMPAIGN_EDIT', object.getCampaign())")`. Le système d'une campagne ne peut plus changer dès qu'un PNJ porte des données système (comme dès qu'un PJ existe) ; un PNJ sans fiche ne bloque pas ce changement. Les seeds historiques, sans ces clés, restent valides.
 
 ### 4.5 `Scene` (table `scenes`)
 
@@ -559,7 +567,7 @@ Règles d'écriture :
 - `Campaign` : création par tout utilisateur authentifié (il devient owner) ; modification par le propriétaire ou un co-MJ ; suppression par le propriétaire uniquement.
 - `Character` : création par le MJ/co-MJ ou par un PJ pour lui-même ; modification par le MJ/co-MJ ou par le `player` ; suppression par le MJ/co-MJ. L'interface réserve l'édition des sections au MJ/co-MJ ; le PJ ne dispose que de l'édition de `player_notes`.
 - `Npc`, `Scene`, `Quest`, `Note` : MJ propriétaire ou co-MJ.
-- `Npc` (attributs de combat) : `max_hp` et `current_hp` sont des entiers positifs ou nuls ; une valeur négative renvoie `422` sur le champ concerné. Si les deux sont renseignés, `current_hp` ne peut pas dépasser `max_hp` (`422` sur `current_hp`). `abilities`, `resistances` et `immunities` s'écrivent en JSON et sont nettoyées côté entité. Comme pour toute propriété `null`, API Platform omet `max_hp` et `current_hp` de la réponse lorsqu'ils valent `null`.
+- `Npc` (attributs de combat) : `max_hp`, `current_hp` et `armor_class` sont des entiers positifs ou nuls ; une valeur négative renvoie `422` sur le champ concerné. `initiative_bonus` est un entier signé. Si les deux PV sont renseignés, `current_hp` ne peut pas dépasser `max_hp` (`422` sur `current_hp`). `abilities`, `resistances`, `immunities` et `system_data` s'écrivent en JSON et sont nettoyées/validées côté entité et par le rulepack. Comme pour toute propriété `null`, API Platform omet `max_hp`, `current_hp`, `armor_class` et `initiative_bonus` de la réponse lorsqu'ils valent `null`.
 - `Scene::$npcs` : la relation s'écrit sous la clé `npcs`, avec une liste d'IRI JSON-LD (`"npcs": ["/api/npcs/5", "/api/npcs/7"]`), comme toute relation API Platform. Un tableau vide (`"npcs": []`) retire toutes les assignations ; l'omettre laisse la relation inchangée. Si un PNJ référencé appartient à une autre campagne, la requête est rejetée en `422` avec une violation sur la propriété `npcs` (`Le PNJ « … » n'appartient pas à la même campagne que la scène.`).
 - Les changements de `player` ou de `proposedTo` sont réservés au MJ/co-MJ (ou via les endpoints d'acceptation/refus et d'assignation pour les cas prévus).
 
@@ -852,7 +860,7 @@ Acceptation : crée une `CampaignMembership` `player` si elle n'existe pas, incr
 - 4 personnages : Elara, Thorin, Lyra, Kael ;
 - 5 PNJ, 6 scènes, 4 quêtes et 2 notes de session ;
 - les scènes peuvent assigner des PNJ via leur clé `npcs` (liste de noms de PNJ de la même campagne), ce qui alimente la table de jointure `scenes_npcs` ;
-- les PNJ peuvent porter des attributs de combat optionnels (`max_hp`, `current_hp`, `abilities`, `resistances`, `immunities`) ; certains profils restent volontairement sans PV ;
+- les PNJ peuvent porter des attributs de combat optionnels (`max_hp`, `current_hp`, `abilities`, `resistances`, `immunities`) et une fiche système partielle (`system_data`, `armor_class`, `initiative_bonus`) ; certains profils restent volontairement sans PV ni fiche ;
 - une campagne Donjons & Chatons : « Sur les toits de Ronceval » (`system: "cats"`) ;
 - 3 chatons avec leurs qualités, cœurs, amitié, talents, sorts et objets ;
 - 3 PNJ, 4 scènes, 3 quêtes et 2 notes ;
@@ -972,7 +980,7 @@ Le rendu dépend du système de la campagne :
 - Refresh token : cookie `HttpOnly` `gma_refresh`, envoyé automatiquement sur `/api/auth/refresh` et `/api/auth/logout`. Sur `401`, le frontend appelle le refresh (une seule requête même en cas d'appels parallèles), puis rejoue la requête initiale.
 - Utilisateur courant : chargé via `GET /api/me` au démarrage, conservé en mémoire (contexte React).
 - Campagne sélectionnée : `localStorage["gamemaster.campaignId"]`, revalidée parmi les campagnes accessibles à l'utilisateur.
-- État d'initiative : conservé par campagne dans le navigateur (`localStorage["gamemaster.initiative.{campaignId}"]`), y compris les PNJ ajoutés (`kind: "npc"`, `npcId`, nom, PV, `hpTracked`). Changer de campagne charge l'initiative de la campagne cible et ne propose que ses PNJ. Le MJ peut corriger un score (jets réalisés hors application) ; la correction est persistée dans le même état.
+- État d'initiative : conservé par campagne dans le navigateur (`localStorage["gamemaster.initiative.{campaignId}"]`), y compris les PNJ ajoutés (`kind: "npc"`, `npcId`, nom, PV, `hpTracked`). Changer de campagne charge l'initiative de la campagne cible et ne propose que ses PNJ. Le MJ peut corriger un score (jets réalisés hors application) ; la correction est persistée dans le même état. Le jet d'un PNJ est un d20 nu par défaut, puis `initiative_bonus` (prioritaire), puis `system_data.dex` (D&D) ou `system_data.ref`/`dex` (Cyberpunk) ; le dé reste un d10 en Cyberpunk.
 - Déconnexion : révocation serveur de la session, effacement du cookie par l'API, vidage du jeton en mémoire et de la campagne sélectionnée, retour à `#/login`.
 - Réponse `401` : tentative de rafraîchissement via le cookie ; en cas d'échec, vidage du jeton en mémoire et redirection vers `#/login`. Réponse `403` : message d'accès refusé sans fuite de données ; le code `email_not_verified` affiche le bouton de renvoi de l'email de vérification.
 - Vérification d'email : le jeton est consommé une seule fois (garde `useRef` contre la double exécution de `StrictMode`) ; la paire de jetons renvoyée est stockée puis l'utilisateur est redirigé vers `#/campaigns`.
@@ -996,7 +1004,7 @@ Le rendu dépend du système de la campagne :
 - `frontend/src/lib/api.js` : client HTTP JSON-LD authentifié.
 - `frontend/src/lib/hash.js` : routage par fragment.
 - `frontend/src/lib/labels.js` et `utils.js` : libellés métier et calculs D&D.
-- `frontend/src/lib/dice.js` et `initiative.js` : helpers purs des jets (D&D, D&C, Cyberpunk) et de l'initiative (tri, tours, pondération PJ/PNJ) ; `frontend/src/lib/__tests__/` contient leurs 23 tests `node:test`.
+- `frontend/src/lib/dice.js` et `initiative.js` : helpers purs des jets (D&D, D&C, Cyberpunk) et de l'initiative (tri, tours, pondération PJ/PNJ, bonus PNJ issu de la fiche) ; `frontend/src/lib/__tests__/` contient leurs 24 tests `node:test`.
 - `frontend/src/styles.css` : feuille de style de l'application, y compris les composants D&C et les écrans d'authentification.
 
 Le build Vite produit `public/build/app.js` et `public/build/app.css`, chargés par `public/index.html`.
@@ -1037,7 +1045,7 @@ Identifiants utilisés par les tests et les formulaires :
 - outils Cyberpunk : `#cp-roll-char`, `#cp-roll-skill`, `#cp-roll-stat`, `#cp-roll-skill-level`, `#cp-roll-dv`, `#cp-roll`, `#cp-roll-result` ;
 - aventure : `[data-tab]`, `[data-act="new-scene"]`, `[data-act="new-npc"]`, `[data-act="new-quest"]`, `[data-act="new-note"]`, `[data-scene-*]`, `[data-npc-*]`, `[data-quest-*]`, `[data-note-*]` ;
 - assignation PNJ ↔ scène : `#s-npcs` (sélecteur de PNJ du formulaire de scène), `[data-npc-option]` (case à cocher par PNJ, `value` = id), `[data-scene-npcs]` (pastille listant les PNJ assignés sur une carte de scène) ;
-- attributs de combat PNJ : `#n-max-hp`, `#n-current-hp`, `#n-resistances`, `#n-immunities`, `[data-add="abilities"]` (ajouter une capacité), `[data-rep="abilities"]` (conteneur du répéteur), `[data-ability-name]`, `[data-ability-description]`, `[data-remove]` (retirer une ligne) ; sur les cartes : `[data-npc-hp]` (PV courants / max et barre), `[data-npc-resistances]`, `[data-npc-immunities]`, `[data-npc-abilities]` ;
+- attributs de combat PNJ : `#n-max-hp`, `#n-current-hp`, `#n-armor-class`, `#n-initiative-bonus`, `#n-resistances`, `#n-immunities`, `[data-add="abilities"]` (ajouter une capacité), `[data-rep="abilities"]` (conteneur du répéteur), `[data-ability-name]`, `[data-ability-description]`, `[data-remove]` (retirer une ligne) ; section optionnelle `[data-form-section="npc-system"]` avec `#npc-sys-{clé}` et `[data-npc-rep]` pour les répéteurs ; sur les cartes : `[data-npc-hp]` (PV courants / max et barre), `[data-npc-resistances]`, `[data-npc-immunities]`, `[data-npc-abilities]`, `[data-npc-sheet]` / `[data-npc-sheet-field]` (résumé conditionnel) ;
 - outils : `#dice-count`, `#dice-mod`, `[data-die]`, `.dice-total`, `#cat-roll`, `.cats-die`, `#init-party`, `#init-next`, `.init-row`, `.init-row.turn` ;
 - édition des scores : `.init-val[data-init-edit]` (champ numérique par ligne ; validation sur Entrée ou perte de focus, Échap annule, valeur vide ou invalide ignorée) ;
 - initiative PNJ : `#init-npc` (`[data-npc-picker]`, sélection d'un PNJ), `#init-add-npc` (`[data-add-npc]`), `.init-row[data-kind="npc"]`, `[data-npc-tag]` (badge PNJ), `[data-hp-minus]` / `[data-hp-plus]` (désactivés si « PV non suivis ») ;
@@ -1094,11 +1102,12 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les onze suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (503 contrôles au total, rejoués le 23/11/2026). Une douzième suite, `prod-smoke.mjs` (22 contrôles), cible l'image de production et n'est pas lancée par défaut. Les calculs de jets et d'initiative sont par ailleurs couverts par 23 tests unitaires JS (`npm run test:unit:frontend`, harnais `node:test`) sur les helpers purs `frontend/src/lib/dice.js`, `initiative.js` et `__tests__/utils.test.js` :
+Les douze suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (543 contrôles au total, rejoués le 23/11/2026). Une treizième suite, `prod-smoke.mjs` (22 contrôles), cible l'image de production et n'est pas lancée par défaut. Les calculs de jets et d'initiative sont par ailleurs couverts par 24 tests unitaires JS (`npm run test:unit:frontend`, harnais `node:test`) sur les helpers purs `frontend/src/lib/dice.js`, `initiative.js` et `__tests__/utils.test.js` :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
-| `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités), cas limites (sans PV, PV au maximum) | 38 |
+| `npc-stats.mjs` | attributs de combat PNJ : formulaire (PV, capacités, résistances, immunités, fiche système optionnelle), persistance API, relecture à l'édition, affichage sur les cartes (barre de PV, badges, capacités, résumé de fiche), cas limites (sans PV, PV au maximum, clé vidée) | 52 |
+| `npc-system-data.mjs` | fiches partielles D&D/D&C/Cyberpunk : nom seul requis, absence de défaut PJ, bornes des clés présentes, champs first-class, secrets MJ préservés, verrouillage du système, secret et droits PJ | 26 |
 | `initiative.mjs` | initiative : sélection et ajout d'un PNJ (PV, badge, doublon, PV non suivis), édition des scores (Entrée, perte de focus, Échap, valeur vide ou non numérique, décimales, négatifs), re-tri et tour courant, persistance au rechargement, isolation par campagne | 41 |
 | `cats-schema.mjs` | formulaire D&C généré depuis `character_schema` : sections et champs par type, `min`/`max`, sélection multiple, répéteurs, `max_formula` recalculé en direct (cœurs, amitié), création complète et persistance des `system_data` | 46 |
 | `cyberpunk.mjs` | rulepack Cyberpunk RED : descripteur et métadonnées, validation des `system_data`, formulaire généré (sections, bornes, répéteurs, formules de PV et d'humanité), création et persistance, fiche détaillée, capacités et cyberware, jet d10 + caractéristique + compétence, tableau de bord, outils et espace PJ | 82 |
