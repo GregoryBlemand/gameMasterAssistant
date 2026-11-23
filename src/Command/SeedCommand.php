@@ -8,6 +8,7 @@ use App\Entity\Campaign;
 use App\Entity\CampaignInvitation;
 use App\Entity\CampaignMembership;
 use App\Entity\Character;
+use App\Entity\Illustration;
 use App\Entity\Note;
 use App\Entity\Npc;
 use App\Entity\Quest;
@@ -155,6 +156,7 @@ final class SeedCommand extends Command
                 CampaignInvitation::class,
                 CampaignMembership::class,
                 Character::class,
+                Illustration::class,
                 Npc::class,
                 Scene::class,
                 Quest::class,

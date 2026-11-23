@@ -84,10 +84,19 @@ class Scene extends BaseEntity implements CampaignScopedInterface
     #[Groups(['scene:read', 'scene:write'])]
     private int $orderIndex = 0;
 
+    /**
+     * Illustrations multiples de la scène (lieux, PNJ, objets, autres).
+     *
+     * @var Collection<int, Illustration>
+     */
+    #[ORM\OneToMany(mappedBy: 'scene', targetEntity: Illustration::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $illustrations;
+
     public function __construct()
     {
         parent::__construct();
         $this->npcs = new ArrayCollection();
+        $this->illustrations = new ArrayCollection();
     }
 
     public function getCampaign(): ?Campaign
@@ -178,6 +187,12 @@ class Scene extends BaseEntity implements CampaignScopedInterface
     public function getNpcs(): Collection
     {
         return $this->npcs;
+    }
+
+    /** @return Collection<int, Illustration> */
+    public function getIllustrations(): Collection
+    {
+        return $this->illustrations;
     }
 
     /** @return list<int> identifiants des PNJ assignés à la scène */

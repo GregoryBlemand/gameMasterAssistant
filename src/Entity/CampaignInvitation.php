@@ -12,7 +12,7 @@ use Symfony\Component\Serializer\Attribute\SerializedName;
 #[ORM\UniqueConstraint(name: 'uniq_invitation_token', columns: ['token'])]
 class CampaignInvitation extends BaseEntity
 {
-    #[ORM\ManyToOne(targetEntity: Campaign::class)]
+    #[ORM\ManyToOne(targetEntity: Campaign::class, inversedBy: 'invitations')]
     #[ORM\JoinColumn(name: 'campaign_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Campaign $campaign = null;
 

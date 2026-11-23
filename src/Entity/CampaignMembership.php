@@ -15,7 +15,7 @@ class CampaignMembership extends BaseEntity
     public const ROLE_GM = 'gm';
     public const ROLE_PLAYER = 'player';
 
-    #[ORM\ManyToOne(targetEntity: Campaign::class)]
+    #[ORM\ManyToOne(targetEntity: Campaign::class, inversedBy: 'memberships')]
     #[ORM\JoinColumn(name: 'campaign_id', referencedColumnName: 'id', nullable: false, onDelete: 'CASCADE')]
     private ?Campaign $campaign = null;
 

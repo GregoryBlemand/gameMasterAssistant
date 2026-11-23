@@ -12,6 +12,7 @@ use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\Persistence\Event\LifecycleEventArgs;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Serializer\Attribute\SerializedName;
@@ -19,6 +20,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity(repositoryClass: \App\Repository\NpcRepository::class)]
+#[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'npcs')]
 #[ORM\Index(name: 'idx_npcs_campaign_name', columns: ['campaign_id', 'name'])]
 #[ApiResource(
@@ -122,10 +124,39 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     #[Groups(['npc:read', 'npc:write'])]
     private array $immunities = [];
 
+    /**
+     * Illustrations qui référencent ce PNJ. SQLite n'appliquant pas les clés
+     * étrangères dans ce projet, le preRemove détache explicitement la liaison.
+     *
+     * @var Collection<int, Illustration>
+     */
+    #[ORM\OneToMany(mappedBy: 'npc', targetEntity: Illustration::class)]
+    private Collection $illustrations;
+
     public function __construct()
     {
         parent::__construct();
         $this->scenes = new ArrayCollection();
+        $this->illustrations = new ArrayCollection();
+    }
+
+    /**
+     * SQLite n'applique pas les clés étrangères dans ce projet : la liaison
+     * `npc_id` est donc purgée en SQL avant la suppression, puis synchronisée
+     * en mémoire pour les entités déjà chargées. Le fichier reste attaché à la
+     * scène et n'est pas supprimé.
+     */
+    #[ORM\PreRemove]
+    public function detachIllustrations(LifecycleEventArgs $args): void
+    {
+        $args->getObjectManager()
+            ->createQuery('UPDATE App\Entity\Illustration i SET i.npc = NULL WHERE i.npc = :npc')
+            ->setParameter('npc', $this)
+            ->execute();
+
+        foreach ($this->illustrations->toArray() as $illustration) {
+            $illustration->setNpc(null);
+        }
     }
 
     public function getCampaign(): ?Campaign
@@ -320,6 +351,12 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     public function getScenes(): Collection
     {
         return $this->scenes;
+    }
+
+    /** @return Collection<int, Illustration> */
+    public function getIllustrations(): Collection
+    {
+        return $this->illustrations;
     }
 
     /** @return list<int> identifiants des scènes où le PNJ apparaît */

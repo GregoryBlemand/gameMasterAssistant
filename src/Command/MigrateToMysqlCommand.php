@@ -38,6 +38,7 @@ final class MigrateToMysqlCommand extends Command
         'npcs',
         'scenes',
         'scenes_npcs',
+        'illustrations',
         'quests',
         'session_notes',
         'campaign_invitations',

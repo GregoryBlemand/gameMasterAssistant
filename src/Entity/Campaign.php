@@ -84,6 +84,15 @@ class Campaign extends BaseEntity
     private Collection $notes;
 
     /**
+     * Illustrations des scènes de la campagne, purgées avec elle pour éviter
+     * tout fichier orphelin après suppression (nettoyage disque en service).
+     *
+     * @var Collection<int, Illustration>
+     */
+    #[ORM\OneToMany(mappedBy: 'campaign', targetEntity: Illustration::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $illustrations;
+
+    /**
      * Adhésions des utilisateurs à la campagne. En cascade pour purger les lignes
      * de jointure à la suppression (SQLite n'applique pas les clés étrangères).
      *
@@ -108,6 +117,7 @@ class Campaign extends BaseEntity
         $this->scenes = new ArrayCollection();
         $this->quests = new ArrayCollection();
         $this->notes = new ArrayCollection();
+        $this->illustrations = new ArrayCollection();
         $this->memberships = new ArrayCollection();
         $this->invitations = new ArrayCollection();
     }
@@ -224,6 +234,12 @@ class Campaign extends BaseEntity
     public function getNotes(): Collection
     {
         return $this->notes;
+    }
+
+    /** @return Collection<int, Illustration> */
+    public function getIllustrations(): Collection
+    {
+        return $this->illustrations;
     }
 
     /** @return Collection<int, CampaignMembership> */
