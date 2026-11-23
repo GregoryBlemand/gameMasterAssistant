@@ -99,6 +99,6 @@ Les réserves liées aux helpers de jets/initiative et à l'assistant de campagn
 
 - 10 suites e2e locales : **477/477 contrôles**.
 - `prod-smoke.mjs` : **22/22** contre l’image de production.
-- PHPUnit : **271 tests / 1196 assertions** sur trois suites (`composer test:all`).
+- PHPUnit : **275 tests / 1231 assertions** sur trois suites (`composer test:all`).
 - Tests unitaires frontend : **23/23** (`node:test`, `npm run test:unit:frontend`).
 - Détail des preuves : `docs/checklist-livraison.md`.

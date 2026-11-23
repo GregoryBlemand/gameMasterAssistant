@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `LIV-01` | Migrations à jour | `bin/php bin/console doctrine:migrations:status` ; `ls migrations/` | 10 migrations appliquées, `GET /api/health` en 200 | `OK` — 22/11/2026, rejeu T-FIX-01 | P9 |
 | `LIV-02` | Seeds rejouables | `composer setup` ; `app:seed --force` sur base de recette ; `SeedCommandTest` + `SeedCommandIdempotenceTest` | 4 campagnes, 2 comptes, idempotence et `--force` conformes | `OK` — 23/11/2026, 13 + 3 tests verts | P9 |
-| `LIV-03` | PHPUnit vert | `composer test`, `composer test:unit`, `composer test:smoke`, `composer test:integration`, `composer test:all` | 265/1159 Unit + 3/13 Smoke + 3/24 Intégration = **271 tests / 1196 assertions** | `OK` — 23/11/2026 (Intégration exécutée dans le conteneur PHP 8.5 + `pdo_sqlite`) | P9 |
+| `LIV-03` | PHPUnit vert | `composer test`, `composer test:unit`, `composer test:smoke`, `composer test:integration`, `composer test:all` | 265/1159 Unit + 3/13 Smoke + 7/59 Intégration = **275 tests / 1231 assertions** | `OK` — 23/11/2026 (Intégration exécutée dans le conteneur PHP 8.5 + `pdo_sqlite`) | P9 |
 | `LIV-04` | `npm test` vert | `npm install`, `npm run test:e2e:build`, `npm test`, `npm run test:prod-smoke`, `npm run test:load` | 10 suites locales **477/477**, `prod-smoke` **22/22**, 11 suites au total | `OK` — 23/11/2026, rejeu T-FIX-06 (assistant campagne, sections MJ/PJ) | P9 |
 | `LIV-05` | Build frontend | `composer build:frontend:check` ; artefacts `public/build/app.js`, `app.css` | Bundle présent, servi en 200 | `OK` — 22/11/2026, Node 26.13.1 | P9 |
 | `LIV-06` | Variables d’environnement documentées | Matrice dans `README.md`, `.env.prod.example`, `.env.test`, `docker/check-prod-env.sh` | Variables requises contrôlées ; valeurs de dev refusées en prod | `OK` — 23/11/2026, `ProdEnvCheckTest` (4 tests) | P9 |
@@ -15,7 +15,7 @@
 | `LIV-09` | Documentation cohérente | `README.md`, `SPECIFICATIONS.md`, `Backlog.md`, `docs/runbook-prod.md`, `docs/*.md`, `/api/docs` | Backlog structuré, revue datée, recette et checklist présentes, liens valides | `OK` — 23/11/2026 | P9 |
 | `LIV-10` | Prod smoke / runbook | `bin/smoke-prod`, `bin/backup-db --json`, `docs/runbook-prod.md` | Smoke vert ; alertes 5xx/429 et sauvegarde documentées | `OK` — 22/11/2026, rejeu T-FIX-01 | P9 |
 | `LIV-11` | Tests unitaires frontend | `npm run test:unit:frontend` (Node 26, `node:test`) | 23/23 sur `dice.js`, `initiative.js` et les utilitaires ; aucun lockfile modifié | `OK` — 23/11/2026, helpers extraits de `ToolsView` | P9 |
-| `LIV-12` | Signature finale | Date, auteur, commit, environnement, verdict | DoD §7 entièrement cochée en `T-FIX-08` | `OK` — 23/11/2026, G. B., Linux / PHP 8.5.13 / Node 26.13.1 / Docker 5.3.1, verdict vert : PHP 271/1196, JS 23/23, e2e 477/477, prod 22/22, build Node 26 | P9 |
+| `LIV-12` | Signature finale | Date, auteur, commit, environnement, verdict | DoD §7 entièrement cochée en `T-FIX-08` | `OK` — 23/11/2026, G. B., Linux / PHP 8.5.13 / Node 26.13.1 / Docker 5.3.1, verdict vert : PHP 275/1231, JS 23/23, e2e 477/477, prod 22/22, build Node 26 | P9 |
 
 ## Consignes d’exécution
 

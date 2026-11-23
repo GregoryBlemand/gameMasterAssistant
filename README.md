@@ -833,7 +833,7 @@ PHPUnit 13 est installé en dépendance de développement. Trois suites sont sé
 composer test                       # Unit + Smoke (défaut, sans base)
 composer test:unit                  # 265 tests / 1159 assertions
 composer test:smoke                 # 3 tests / 13 assertions (kernel sans base)
-composer test:integration           # 3 tests / 24 assertions (SQLite dédié)
+composer test:integration           # 7 tests / 59 assertions (SQLite dédié)
 composer test:all                   # les trois suites
 bin/php vendor/bin/phpunit --testsuite Unit --testdox
 ```
@@ -847,12 +847,13 @@ docker-compose exec -T -e APP_ENV=test app composer test:integration
 
 Elle utilise `data/gamemaster_test<TEST_TOKEN>.db` (jamais `data/gamemaster.db`), applique les migrations au début de la classe, isole chaque test par transaction rollback et supprime ses fichiers `.db`/`-wal`/`-shm` à la fin. `TEST_TOKEN` permet de paralléliser. Les factories et doubles partagés sont dans `tests/Support` (`EntityIdsTrait`, `ControllerTestTrait`, `DoctrineMockTrait`, `DoctrineEventArgsTrait`).
 
-Les suites couvrent au total **271 tests / 1196 assertions** :
+Les suites couvrent au total **275 tests / 1231 assertions** :
 
 - `TwoFactorServiceTest`, `TwoFactorChallengeTest`, `TwoFactorRecoveryCodeTest` et `TwoFactorRateLimiterTest` : vecteurs RFC 6238, fenêtre ±30 s, anti-rejeux, chiffrement AES-256-GCM, challenges opaques à usage unique, codes de secours et limitation 5/5 min ;
 - `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
 - `SeedCommandTest` : incompatibilité `--prod`/`--force` et des options de sélection, propriétaire requis/vérifié, absence de comptes démo en `--prod`, idempotence du second passage, ordre des `DELETE` et reset de `sqlite_sequence` en `--force` ;
 - `SeedCommandIdempotenceTest` (intégration) : deux runs sans `--force` sans changement de comptages ni de séquences, `--force` qui reconstruit la baseline, sélection partielle qui conserve les autres campagnes ;
+- `CampaignMembershipRepositoryIntegrationTest` (intégration) : rôles et adhésions sur SQLite réel (propriétaire, co-MJ, joueur, étranger), création automatique de l'adhésion GM du propriétaire, isolement et ordre de `findByCampaign`, requêtes de campagnes filtrées par propriétaire ou adhésion ;
 - `HealthControllerTest` et `HealthWiringTest` : contrat JSON de `/api/health`, route publique enregistrée, réponse sans base et registre `dnd5e`/`cats`/`cyberpunk` câblé par les tags de services ;
 - `ProdArtifactsTest` : présence de `public/build/app.{js,css}`, références dans `public/index.html`, versions figées du `Dockerfile.prod` ;
 - `ProdEntrypointTest` : exécution de l'entrypoint avec des commandes factices, ordre des étapes, absence de `app:seed`, arrêt immédiat sur configuration invalide ;
