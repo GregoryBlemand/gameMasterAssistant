@@ -14,7 +14,7 @@ Systèmes pris en charge :
 - **Donjons & Chatons** (`cats`) — système 3D6, qualités, cœurs, amitié, talents et miagie ;
 - **Cyberpunk RED** (`cyberpunk`) — rôles, compétences, jets de d10 explosifs, humanité et cyberware.
 
-Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Quatre campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons), « La Boîte de découverte » (Donjons & Chatons) et « Nuit rouge à Night City » (Cyberpunk RED), avec des comptes de démonstration.
+Les données sont enregistrées dans une base SQLite locale (`data/gamemaster.db`) ; un conteneur MySQL de développement est également disponible pour migrer la base (phase P10). L'application est **multi-utilisateurs** : chaque compte se connecte par email et mot de passe, et accède à un espace adapté à son rôle **dans chaque campagne**. Quatre campagnes d'exemple complètes sont fournies : « Les Ombres de Valmore » (D&D 5e), « Sur les toits de Ronceval » (Donjons & Chatons), « La Boîte de découverte » (Donjons & Chatons) et « Nuit rouge à Night City » (Cyberpunk RED), avec des comptes de démonstration.
 
 ![D&D 5e](https://img.shields.io/badge/D%26D-5e-c9a227) ![Donjons %26 Chatons](https://img.shields.io/badge/Donjons%20%26%20Chatons-3D6-e8a33d) ![Cyberpunk RED](https://img.shields.io/badge/Cyberpunk-RED-e2231a) ![Symfony](https://img.shields.io/badge/Symfony-7.4-000000) ![API Platform](https://img.shields.io/badge/API%20Platform-4.1-38a3d1) ![PHP](https://img.shields.io/badge/PHP-8.5-777bb4) ![React](https://img.shields.io/badge/React-19-61dafb) ![Vite](https://img.shields.io/badge/Vite-8-646cff) ![Node](https://img.shields.io/badge/Node-26.13.1-339933)
 
@@ -150,12 +150,13 @@ php -m | grep -E 'pdo_sqlite|sqlite3|xml|dom|curl'
 
 Le projet fournit une stack de développement dans `compose.yaml` :
 
-- PHP 8.5 CLI avec les extensions nécessaires (`pdo_sqlite`, `sqlite3`, `xml`, `curl`, `mbstring`, `opcache`) ;
+- PHP 8.5 CLI avec les extensions nécessaires (`pdo_sqlite`, `pdo_mysql`, `sqlite3`, `xml`, `curl`, `mbstring`, `opcache`) ;
 - Composer ;
 - serveur PHP intégré sur le port `8000` ;
 - service Node 26.13.1 avec Vite sur le port `5173` ;
+- service MySQL 8.4 optionnel, volume persistant `mysql_data`, port hôte `${MYSQL_HOST_PORT:-3306}` ;
 - code source monté depuis l'hôte ;
-- base SQLite persistée dans `data/gamemaster.db`.
+- base SQLite persistée dans `data/gamemaster.db` (par défaut).
 
 ### Démarrage
 
@@ -175,6 +176,34 @@ Le service `frontend` installe les dépendances npm puis démarre le serveur Vit
 
 Ouvrez ensuite **http://127.0.0.1:5173** pour le serveur de développement React (proxy `/api` vers le backend).
 L'adresse **http://127.0.0.1:8000** sert le build compilé depuis `public/build` ; il faut l'avoir généré au préalable (voir ci-dessous).
+
+### MySQL de développement (P10 / `T-DB-01` → `T-DB-UT-01`)
+
+Le service `mysql` (`mysql:8.4`) démarre avec la stack mais reste **optionnel** : sans surcharge, l'application continue d'utiliser SQLite. Les identifiants par défaut sont réservés au développement (`gma` / `gma_dev_only`) et peuvent être remplacés via `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD` et `MYSQL_HOST_PORT` dans `.env` ou l'environnement. Aucune valeur de production n'est versionnée.
+
+Pour activer MySQL côté `app`, ajoutez cette ligne dans `.env.local` (fichier ignoré par Git) puis relancez `docker compose up -d --build` afin d'embarquer `pdo_mysql` :
+
+```dotenv
+DATABASE_URL="mysql://gma:gma_dev_only@mysql:3306/gamemaster?serverVersion=8.4&charset=utf8mb4"
+```
+
+Au premier démarrage sur une base MySQL vide :
+
+1. les dix migrations historiques générées pour SQLite sont **ignorées** (`SqliteOnlyMigration`) ;
+2. la baseline `Version20261123110000` crée le schéma MySQL complet depuis les métadonnées Doctrine ;
+3. l'entrypoint rejoue `app:seed` **sans `--force`** (idempotent). Posez `GMA_SKIP_SEED=1` pour démarrer avec une base volontairement vide.
+
+Pour importer le contenu de la base SQLite existante vers cette base MySQL (qui doit être vide) :
+
+```bash
+docker compose exec app php bin/console doctrine:migrations:migrate --no-interaction
+docker compose exec app php bin/console app:db:migrate-to-mysql \
+  --to 'mysql://gma:gma_dev_only@mysql:3306/gamemaster?serverVersion=8.4&charset=utf8mb4'
+```
+
+La commande copie les 13 tables dans l'ordre des clés étrangères, préserve les identifiants, vérifie les comptages et annule la transaction en cas d'erreur. Elle n'écrit jamais le mot de passe dans les logs. Pour repartir de zéro : `docker compose down -v` (supprime aussi le volume `mysql_data`).
+
+> `doctrine:schema:validate` signale quatre écarts de `DEFAULT` sur les colonnes JSON (`system_data`, `abilities`, `resistances`, `immunities`) : MySQL 8.4 interdit les valeurs par défaut sur `JSON`. Les tableaux vides sont fournis par les entités Doctrine et par la commande de migration ; cet écart est attendu en développement MySQL et n'affecte pas les données.
 
 Pour compiler le frontend et le servir depuis le port `8000` :
 
@@ -730,7 +759,7 @@ gameMasterAssistant/
 │   ├── recette-v1.md          # Recette manuelle (4 campagnes, 3 systèmes)
 │   ├── revue-securite.md      # Revue sécurité/exploitation datée
 │   └── runbook-prod.md        # Exploitation, alertes, sauvegardes
-├── compose.yaml               # Stack Docker de développement (app + frontend)
+├── compose.yaml               # Stack Docker de développement (app + frontend + MySQL de dev)
 ├── compose.prod.yaml          # Stack de production (FPM + Nginx + TLS optionnel)
 ├── Dockerfile                 # Image de développement PHP 8.5
 ├── Dockerfile.prod            # Image multi-stage Node → Composer → FPM/Nginx
@@ -766,27 +795,28 @@ gameMasterAssistant/
 │   ├── index.html             # Coquille HTML du build React
 │   └── build/                 # app.js + app.css générés par Vite (non versionnés)
 ├── src/
-│   ├── Command/               # SeedCommand (app:seed, --dnd, --cats, --cats-box, --cyberpunk)
+│   ├── Command/               # SeedCommand + MigrateToMysqlCommand (app:db:migrate-to-mysql)
 │   ├── Controller/            # Accueil, santé, auth, invitations, statistiques...
 │   ├── Doctrine/              # Filtre campaignId + portée utilisateur
 │   ├── Entity/                # Campaign, Character, Npc, Scene, Quest, Note, User, TwoFactorRecoveryCode
 │   ├── EventSubscriber/       # Validation des systèmes et verrouillage
 │   ├── GameSystem/            # Interface, registre, Dnd5eSystem, CatsSystem, CyberpunkSystem
+│   ├── Migrations/            # Migrations historiques SQLite neutralisées sur MySQL
 │   ├── Repository/            # Dont TwoFactorRecoveryCodeRepository
 │   └── Security/              # JWT, refresh, rate limits, 2FA (TOTP/challenges/codes), voters
 ├── templates/                 # Templates Twig (Swagger UI)
 ├── tests/
-│   ├── Integration/           # Base SQLite isolée, idempotence du seed
+│   ├── Integration/           # Base SQLite isolée, idempotence du seed, repositories
 │   ├── Smoke/                 # Kernel, route health, wiring des services
 │   ├── Support/               # Traits et helpers partagés
-│   ├── Unit/                  # Tests sans kernel ni base
+│   ├── Unit/                  # Tests sans kernel ni base (dont validation migration MySQL)
 │   └── e2e/                   # 11 suites Node (dont prod-smoke)
 └── var/                       # Cache et logs
 ```
 
 ## Données et sauvegarde
 
-- Base de données : `data/gamemaster.db` (SQLite, journal WAL en production).
+- Base de données : `data/gamemaster.db` (SQLite par défaut, journal WAL en production) ou MySQL 8.4 en développement optionnel (voir ci-dessus).
 - **Ne copiez jamais seulement le fichier `.db`** pendant que l'application tourne : les transactions en cours peuvent résider dans le `-wal`. Utilisez `bin/backup-db`, qui produit un instantané cohérent, vérifié et horodaté.
 - Restauration : `bin/restore-db <sauvegarde> --force` après arrêt de l'application (voir [procédure production](#sauvegarde-et-restauration-sqlite-t-prod-08) et [`docs/runbook-prod.md`](docs/runbook-prod.md)).
 - Les sauvegardes sont ignorées par Git et stockées dans `data/backups/`, hors du document root.
@@ -825,13 +855,13 @@ Le seed crée aussi les comptes de démonstration `mj@exemple.test` et `pj@exemp
 
 ## Vérifications et tests
 
-### Tests PHP (`T-PROD-UT-01`, `T-FIX-05`)
+### Tests PHP (`T-PROD-UT-01`, `T-FIX-05`, `T-DB-UT-01`)
 
 PHPUnit 13 est installé en dépendance de développement. Trois suites sont séparées :
 
 ```bash
 composer test                       # Unit + Smoke (défaut, sans base)
-composer test:unit                  # 265 tests / 1159 assertions
+composer test:unit                  # 275 tests / 1193 assertions
 composer test:smoke                 # 3 tests / 13 assertions (kernel sans base)
 composer test:integration           # 7 tests / 59 assertions (SQLite dédié)
 composer test:all                   # les trois suites
@@ -847,13 +877,14 @@ docker-compose exec -T -e APP_ENV=test app composer test:integration
 
 Elle utilise `data/gamemaster_test<TEST_TOKEN>.db` (jamais `data/gamemaster.db`), applique les migrations au début de la classe, isole chaque test par transaction rollback et supprime ses fichiers `.db`/`-wal`/`-shm` à la fin. `TEST_TOKEN` permet de paralléliser. Les factories et doubles partagés sont dans `tests/Support` (`EntityIdsTrait`, `ControllerTestTrait`, `DoctrineMockTrait`, `DoctrineEventArgsTrait`).
 
-Les suites couvrent au total **275 tests / 1231 assertions** :
+Les suites couvrent au total **285 tests / 1265 assertions** :
 
 - `TwoFactorServiceTest`, `TwoFactorChallengeTest`, `TwoFactorRecoveryCodeTest` et `TwoFactorRateLimiterTest` : vecteurs RFC 6238, fenêtre ±30 s, anti-rejeux, chiffrement AES-256-GCM, challenges opaques à usage unique, codes de secours et limitation 5/5 min ;
 - `ProdEnvCheckTest` : variables requises, refus des valeurs de développement et d'exemple (DSN, secrets, URLs), et fait que `ALLOW_INSECURE_SECRETS=1` n'assouplit que la longueur des secrets ;
 - `SeedCommandTest` : incompatibilité `--prod`/`--force` et des options de sélection, propriétaire requis/vérifié, absence de comptes démo en `--prod`, idempotence du second passage, ordre des `DELETE` et reset de `sqlite_sequence` en `--force` ;
 - `SeedCommandIdempotenceTest` (intégration) : deux runs sans `--force` sans changement de comptages ni de séquences, `--force` qui reconstruit la baseline, sélection partielle qui conserve les autres campagnes ;
 - `CampaignMembershipRepositoryIntegrationTest` (intégration) : rôles et adhésions sur SQLite réel (propriétaire, co-MJ, joueur, étranger), création automatique de l'adhésion GM du propriétaire, isolement et ordre de `findByCampaign`, requêtes de campagnes filtrées par propriétaire ou adhésion ;
+- `MigrateToMysqlCommandTest` : ordre de copie des 13 tables (parents avant jointure), validation des URLs SQLite → MySQL/MariaDB, refus d'une cible non MySQL et présence de la baseline ;
 - `HealthControllerTest` et `HealthWiringTest` : contrat JSON de `/api/health`, route publique enregistrée, réponse sans base et registre `dnd5e`/`cats`/`cyberpunk` câblé par les tags de services ;
 - `ProdArtifactsTest` : présence de `public/build/app.{js,css}`, références dans `public/index.html`, versions figées du `Dockerfile.prod` ;
 - `ProdEntrypointTest` : exécution de l'entrypoint avec des commandes factices, ordre des étapes, absence de `app:seed`, arrêt immédiat sur configuration invalide ;

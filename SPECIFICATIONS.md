@@ -24,7 +24,7 @@ Le backend a été migré de Node.js/Express vers **Symfony 7.4 LTS + API Platfo
 Contraintes :
 
 - fonctionnement 100 % local, avec authentification JWT obligatoire ;
-- base SQLite unique : `data/gamemaster.db` ;
+- base SQLite unique par défaut : `data/gamemaster.db` ; un conteneur MySQL 8.4 de développement est disponible depuis la phase P10 pour migrer les données ;
 - conservation des données et de la sémantique de l'ancienne application Node pour D&D 5e ;
 - build frontend obligatoire pour être servi par Symfony sur `/` ; le développement utilise le serveur Vite avec proxy `/api` ;
 - architecture extensible : noyau commun + rulepacks (`App\GameSystem`), afin d'ajouter d'autres systèmes sans modifier le cœur ;
@@ -38,7 +38,7 @@ Contraintes :
 | Framework | Symfony 7.4 LTS |
 | API | API Platform 4.1 |
 | ORM | Doctrine ORM 3.7 |
-| Base | SQLite |
+| Base | SQLite (défaut et production) ; MySQL 8.4 optionnel en dev (P10) |
 | Frontend | React 19, Vite 8, CSS existant |
 | Node | Node 26.13.1 en Docker et pour le build ; 20.19+ ou 22.12+ en local |
 | Authentification | Symfony Security + service JWT HS256 maison (`src/Security/JwtService.php`) + sessions de rafraîchissement persistées (`RefreshTokenService`) |
