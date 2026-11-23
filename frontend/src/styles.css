@@ -353,6 +353,15 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
     box-shadow: 0 0 0 1px transparent;
   }
 }
+.form-hint { color: var(--muted); font-size: 12px; margin: -6px 0 12px; }
+.npc-schema-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.npc-schema-group { padding: 12px; border: 1px solid var(--border-soft); border-radius: 10px; background: var(--panel-2); }
+.npc-schema-group h4 { margin: 0 0 10px; font-family: var(--font-display); font-size: 14px; color: var(--gold); }
+.npc-schema-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.npc-schema-fields .field:has(textarea) { grid-column: span 2; }
+.npc-schema-fields .talent-picker { grid-column: span 2; max-height: 160px; overflow-y: auto; }
+.npc-schema-fields [data-npc-rep] { grid-column: span 2; }
+
 .form-section-title {
   font-family: var(--font-display);
   font-size: 16px;
@@ -1108,6 +1117,23 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .npc-abilities ul { margin: 0; padding-left: 16px; }
 .npc-abilities li { font-size: 12.5px; color: var(--text-soft); line-height: 1.45; }
 .npc-abilities li strong { color: var(--text); }
+
+.npc-sheet-summary {
+  margin: 10px 0 2px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(111, 158, 201, 0.06);
+  border: 1px solid rgba(111, 158, 201, 0.18);
+}
+.npc-sheet-summary .lbl {
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--blue);
+  font-weight: 800;
+  margin-bottom: 5px;
+}
+.npc-sheet-values { display: flex; flex-wrap: wrap; gap: 5px; }
 
 .quest-card {
   padding: 16px;

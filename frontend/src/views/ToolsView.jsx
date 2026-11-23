@@ -214,7 +214,7 @@ export function ToolsView() {
       return;
     }
 
-    const combatant = buildNpcCombatant({ npc, rng: Math.random, idFactory: newId });
+    const combatant = buildNpcCombatant({ npc, rng: Math.random, idFactory: newId, systemId: system?.id });
     applyInitiative(addCombatants(initiative, [combatant]));
     setNpcSelection('');
   };

@@ -534,7 +534,62 @@ function IllustrationImage({ item }) {
   );
 }
 
+const NPC_COLUMN_KEYS = new Set(['max_hp', 'current_hp', 'armor_class', 'role']);
+
+function formatSheetValue(value) {
+  if (Array.isArray(value)) {
+    if (!value.length) return '';
+    return value
+      .map((item) => (item && typeof item === 'object' ? item.name || JSON.stringify(item) : item))
+      .filter(Boolean)
+      .join(', ');
+  }
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+/** N'affiche que les valeurs renseignées : aucun tiret ni zéro artificiel. */
+function NpcSheetSummary({ npc, schema }) {
+  const data = npc.system_data && typeof npc.system_data === 'object' ? npc.system_data || {} : {};
+  const entries = [];
+
+  for (const field of schema) {
+    if (NPC_COLUMN_KEYS.has(field.key)) continue;
+    const display = formatSheetValue(data[field.key]);
+    if (display === '') continue;
+    entries.push({ key: field.key, label: field.label, display });
+  }
+  if (npc.armor_class !== null && npc.armor_class !== undefined) {
+    entries.unshift({ key: 'armor_class', label: "Classe d'armure", display: String(npc.armor_class) });
+  }
+  if (npc.initiative_bonus !== null && npc.initiative_bonus !== undefined) {
+    const bonus = Number(npc.initiative_bonus);
+    entries.unshift({
+      key: 'initiative_bonus',
+      label: 'Initiative',
+      display: `${bonus > 0 ? '+' : ''}${bonus}`
+    });
+  }
+  if (!entries.length) return null;
+
+  return (
+    <div className="npc-sheet-summary" data-npc-sheet={npc.id}>
+      <div className="lbl">Fiche {npc.system || ''}</div>
+      <div className="npc-sheet-values">
+        {entries.map((entry) => (
+          <span className="pill tiny" key={entry.key} data-npc-sheet-field={entry.key}>
+            {entry.label} : {entry.display}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Npcs({ npcs, onNew, onEdit, onDelete }) {
+  const { system } = useApp();
+  const schema = Array.isArray(system?.character_schema) ? system.character_schema : [];
+
   if (!npcs.length) {
     return (
       <EmptyPanel
@@ -603,6 +658,7 @@ function Npcs({ npcs, onNew, onEdit, onDelete }) {
                 ) : null}
               </div>
             ) : null}
+            <NpcSheetSummary npc={npc} schema={schema} />
             {npc.description ? <p>{npc.description}</p> : null}
             {abilities.length ? (
               <div className="npc-abilities" data-npc-abilities={npc.id}>

@@ -93,7 +93,7 @@ export function groupSchemaFields(schema) {
   return groups;
 }
 
-export function SchemaField({ field, value, liveValues = {}, nested = false, id, onChange }) {
+export function SchemaField({ field, value, liveValues = {}, nested = false, id, onChange, emptyDefault = false }) {
   const baseProps = {
     id,
     name: nested ? undefined : field.key,
@@ -123,7 +123,7 @@ export function SchemaField({ field, value, liveValues = {}, nested = false, id,
   if (field.type === 'select') {
     const options = field.options || [];
     return (
-      <select {...baseProps} defaultValue={value ?? (nested ? options[0] ?? '' : '')} onChange={handleChange}>
+      <select {...baseProps} defaultValue={value ?? (emptyDefault ? '' : nested ? options[0] ?? '' : '')} onChange={handleChange}>
         {!nested ? <option value="">— Choisir —</option> : null}
         {options.map((option) => (
           <option key={String(option)} value={option}>
@@ -140,7 +140,7 @@ export function SchemaField({ field, value, liveValues = {}, nested = false, id,
       <input
         {...baseProps}
         type="number"
-        defaultValue={value ?? field.min ?? 0}
+        defaultValue={value ?? (emptyDefault ? '' : field.min ?? 0)}
         min={field.min}
         max={max ?? undefined}
         onChange={handleChange}

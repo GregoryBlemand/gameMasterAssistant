@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Modal } from '../components/Modal.jsx';
+import { SchemaCollection, SchemaField, groupSchemaFields } from '../components/CharacterSchemaFields.jsx';
 import { useConfirm } from '../components/DialogProvider.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { useApp } from '../lib/app-context.js';
@@ -274,6 +275,38 @@ export function SceneForm({ scene = null, npcs = [], orderCount = 0, onClose, on
 }
 
 let abilityKeyCounter = 0;
+let npcRowCounter = 0;
+
+const npcRowKey = () => `npc-sheet-${++npcRowCounter}`;
+
+// Ces propriétés existent déjà en colonnes dédiées sur Npc : elles ne sont pas
+// dupliquées dans system_data (source unique pour l'initiative et les PV).
+// `role` est également une colonne first-class : en Cyberpunk la fiche
+// sélectionne un rôle dans system_data, mais l'affichage utilise npc.role.
+const NPC_COLUMN_FIELDS = new Set(['max_hp', 'current_hp', 'armor_class', 'role']);
+
+function withNpcKeys(items) {
+  return (items || []).map((item) => ({ ...item, __key: npcRowKey() }));
+}
+
+function collectNpcCollection(form, field) {
+  const container = form.querySelector(`[data-npc-rep="${field.key}"]`);
+  if (!container) return [];
+
+  return [...container.querySelectorAll('.repeater-row')]
+    .map((row) => {
+      const item = {};
+      (field.fields || []).forEach((subField) => {
+        const input = row.querySelector(`[data-field="${subField.key}"]`);
+        if (!input) return;
+        if (subField.type === 'boolean' || input.type === 'checkbox') item[subField.key] = input.checked;
+        else if (subField.type === 'integer') item[subField.key] = input.value === '' ? null : Number(input.value);
+        else item[subField.key] = input.value;
+      });
+      return item;
+    })
+    .filter((item) => String(item.name ?? '').trim() !== '');
+}
 
 function AbilityRow({ ability, onChange, onRemove }) {
   return (
@@ -308,7 +341,7 @@ function AbilityRow({ ability, onChange, onRemove }) {
 }
 
 export function NpcForm({ npc = null, onClose, onSaved }) {
-  const { api, campaignId } = useApp();
+  const { api, campaignId, system } = useApp();
   const n = npc || {
     name: '',
     role: '',
@@ -320,8 +353,20 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
     current_hp: null,
     abilities: [],
     resistances: [],
-    immunities: []
+    immunities: [],
+    armor_class: null,
+    initiative_bonus: null,
+    system_data: {}
   };
+  const fullSchema = Array.isArray(system?.character_schema) ? system.character_schema : [];
+  const roleField = fullSchema.find((field) => field.key === 'role');
+  const schema = fullSchema.filter((field) => !NPC_COLUMN_FIELDS.has(field.key));
+  const sheet = n.system_data && typeof n.system_data === 'object' ? n.system_data : {};
+  const collectionFields = schema.filter((field) => field.type === 'collection');
+  const [sheetRows, setSheetRows] = useState(() =>
+    Object.fromEntries(collectionFields.map((field) => [field.key, withNpcKeys(sheet[field.key])]))
+  );
+  const [liveValues, setLiveValues] = useState(() => ({ ...sheet }));
   const [abilities, setAbilities] = useState(() =>
     (n.abilities || []).map((ability) => ({
       key: `ability-${++abilityKeyCounter}`,
@@ -359,6 +404,57 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
       .map((item) => item.trim())
       .filter(Boolean);
 
+  /**
+   * Collecte les champs de fiche système. En mode optionnel, un champ vidé est
+   * retiré de l'objet : le PATCH remplace system_data en entier, ce qui permet
+   * d'effacer une valeur sans envoyer de valeur par défaut.
+   */
+  const collectNpcSystemData = (form) => {
+    const collected = { ...sheet };
+
+    for (const field of schema) {
+      if (field.type === 'collection') {
+        collected[field.key] = collectNpcCollection(form, field);
+        continue;
+      }
+
+      if (field.type === 'multi_select') {
+        const container = form.querySelector(`[data-schema-key="sys_${field.key}"]`);
+        collected[field.key] = container
+          ? [...container.querySelectorAll('input[type="checkbox"]')]
+              .filter((input) => input.checked)
+              .map((input) => input.value)
+          : [...(collected[field.key] || [])];
+        continue;
+      }
+
+      const input = form.querySelector(`[name="sys_${field.key}"]`);
+      if (!input) continue;
+
+      if (input.value === '') {
+        delete collected[field.key];
+        continue;
+      }
+      if (field.type === 'integer') {
+        const parsed = Number(input.value);
+        if (Number.isFinite(parsed)) collected[field.key] = parsed;
+        else delete collected[field.key];
+      } else {
+        collected[field.key] = input.value;
+      }
+    }
+
+    // Le rôle Cyberpunk est saisi dans le champ first-class mais validé par le
+    // rulepack comme une clé de system_data.
+    if (system?.id === 'cyberpunk') {
+      const role = form.querySelector('[name="role"]')?.value || '';
+      if (role) collected.role = role;
+      else delete collected.role;
+    }
+
+    return collected;
+  };
+
   const helper = useEntityForm({
     entity: npc,
     create: (payload) => api.createNpc(campaignId, payload),
@@ -375,6 +471,9 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
       secret: data.secret,
       max_hp: toNullableInt(data.max_hp),
       current_hp: toNullableInt(data.current_hp),
+      armor_class: toNullableInt(data.armor_class),
+      initiative_bonus: toNullableInt(data.initiative_bonus),
+      system_data: collectNpcSystemData(formRef.current),
       abilities: abilities
         .map((ability) => ({ name: ability.name.trim(), description: ability.description.trim() }))
         .filter((ability) => ability.name !== '' || ability.description !== ''),
@@ -413,7 +512,16 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
           </div>
           <div className="field">
             <label htmlFor="n-role">Rôle / fonction</label>
-            <input id="n-role" name="role" defaultValue={n.role || ''} placeholder="Bourgmestre" />
+            {roleField?.options?.length ? (
+              <select id="n-role" name="role" defaultValue={n.role || ''}>
+                <option value="">— Choisir —</option>
+                {roleField.options.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            ) : (
+              <input id="n-role" name="role" defaultValue={n.role || ''} placeholder="Bourgmestre" />
+            )}
           </div>
           <div className="field">
             <label htmlFor="n-attitude">Attitude</label>
@@ -434,6 +542,14 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
           <div className="field">
             <label htmlFor="n-current-hp">PV actuels</label>
             <input id="n-current-hp" name="current_hp" type="number" min="0" defaultValue={n.current_hp ?? ''} placeholder="Vide = non suivi" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-armor-class">Classe d'armure</label>
+            <input id="n-armor-class" name="armor_class" type="number" min="0" defaultValue={n.armor_class ?? ''} placeholder="Optionnel" />
+          </div>
+          <div className="field">
+            <label htmlFor="n-initiative-bonus">Bonus d'initiative</label>
+            <input id="n-initiative-bonus" name="initiative_bonus" type="number" defaultValue={n.initiative_bonus ?? ''} placeholder="Vide = jet nu" />
           </div>
           <div className="field">
             <label htmlFor="n-resistances">Résistances</label>
@@ -461,6 +577,73 @@ export function NpcForm({ npc = null, onClose, onSaved }) {
               ))}
             </div>
           </div>
+          {schema.length ? (
+            <div className="form-section span-2" data-form-section="npc-system">
+              <div className="form-section-title">
+                Données de fiche {system?.short_label ? `(${system.short_label})` : ''} — optionnelles
+              </div>
+              <p className="form-hint">Laissez vide ce que vous ne connaissez pas : seul le nom est obligatoire.</p>
+              <div className="npc-schema-groups">
+                {groupSchemaFields(schema).map((group) => (
+                  <div className="npc-schema-group" key={group.name} data-npc-schema-group={group.name}>
+                    <h4>{group.name}</h4>
+                    <div className="npc-schema-fields">
+                      {group.fields.map((field) => (
+                        <div className="field" key={field.key} data-npc-field={field.key}>
+                          {field.type === 'collection' ? null : (
+                            <label htmlFor={`npc-sys-${field.key}`}>{field.label}</label>
+                          )}
+                          {field.type === 'collection' ? (
+                            <>
+                              <button
+                                className="btn btn-ghost btn-sm"
+                                type="button"
+                                data-add-npc-sheet={field.key}
+                                onClick={() =>
+                                  setSheetRows((current) => ({
+                                    ...current,
+                                    [field.key]: [...(current[field.key] || []), { __key: npcRowKey() }]
+                                  }))
+                                }
+                              >
+                                ＋ Ajouter
+                              </button>
+                              <div data-npc-rep={field.key}>
+                                <SchemaCollection
+                                  field={field}
+                                  rows={sheetRows[field.key] || []}
+                                  onRemove={(rowKey) =>
+                                    setSheetRows((current) => ({
+                                      ...current,
+                                      [field.key]: (current[field.key] || []).filter((row) => row.__key !== rowKey)
+                                    }))
+                                  }
+                                />
+                              </div>
+                            </>
+                          ) : (
+                            <SchemaField
+                              field={{ ...field, key: `sys_${field.key}`, max_formula: undefined }}
+                              value={sheet[field.key]}
+                              liveValues={liveValues}
+                              emptyDefault
+                              id={`npc-sys-${field.key}`}
+                              onChange={(value) =>
+                                setLiveValues((current) => ({
+                                  ...current,
+                                  [field.key]: field.type === 'integer' ? Number(value) : value
+                                }))
+                              }
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <div className="field span-2">
             <label htmlFor="n-description">Description</label>
             <textarea id="n-description" name="description" rows="3" defaultValue={n.description || ''} placeholder="Apparence, personnalité, ce que voient les joueurs…" />

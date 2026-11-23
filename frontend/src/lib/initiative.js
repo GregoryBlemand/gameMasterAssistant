@@ -71,15 +71,22 @@ export function buildPartyCombatants({ characters, systemId, rng, idFactory, exi
   return combatants;
 }
 
-export function buildNpcCombatant({ npc, rng, idFactory }) {
+export function buildNpcCombatant({ npc, rng, idFactory, systemId = 'dnd5e' }) {
   const hpSource = npc.current_hp ?? npc.max_hp ?? null;
   const hpTracked = hpSource !== null && hpSource !== undefined;
+  const sheet = npc.system_data && typeof npc.system_data === 'object' ? npc.system_data : {};
+  const sheetBonus = Number(
+    systemId === 'cyberpunk' ? sheet.ref ?? sheet.dex ?? 0 : systemId === 'dnd5e' ? sheet.dex ?? 0 : 0
+  );
+  const bonus = Number.isFinite(npc.initiative_bonus) ? Number(npc.initiative_bonus) : Number.isFinite(sheetBonus) ? sheetBonus : 0;
+  const die = systemId === 'cyberpunk' ? 10 : 20;
+
   return {
     id: idFactory(),
     kind: 'npc',
     npcId: npc.id,
     name: npc.name,
-    initiative: 1 + Math.floor(rng() * 20),
+    initiative: 1 + Math.floor(rng() * die) + bonus,
     hp: hpTracked ? Number(hpSource) || 0 : 0,
     hpTracked,
     down: false
