@@ -47,6 +47,17 @@ abstract class AbstractGameSystem implements GameSystemInterface
         return [];
     }
 
+    /**
+     * Par défaut, un système sans règles spécifiques accepte les données
+     * partielles : les rulepacks qui imposent des bornes surchargent cette méthode.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function validatePartialData(array $data): array
+    {
+        return [];
+    }
+
     /** @return list<array<string, mixed>> */
     public function collectAbilities(Character $character): array
     {

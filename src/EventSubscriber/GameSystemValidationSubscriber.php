@@ -7,6 +7,7 @@ namespace App\EventSubscriber;
 use ApiPlatform\Validator\Exception\ValidationException;
 use App\Entity\Campaign;
 use App\Entity\Character;
+use App\Entity\Npc;
 use App\GameSystem\GameSystemRegistry;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\PrePersistEventArgs;
@@ -16,8 +17,9 @@ use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 
 /**
- * Valide le système de jeu d’une campagne et les données système d’un personnage
- * avant leur enregistrement, et verrouille le système dès qu’un personnage existe.
+ * Valide le système de jeu d’une campagne et les données système des personnages
+ * et PNJ avant leur enregistrement, et verrouille le système dès qu'une fiche
+ * (personnage ou PNJ avec données système) existe.
  */
 #[AsDoctrineListener(event: Events::prePersist)]
 #[AsDoctrineListener(event: Events::preUpdate)]
@@ -35,6 +37,8 @@ final class GameSystemValidationSubscriber
             $this->validateCampaign($entity);
         } elseif ($entity instanceof Character) {
             $this->validateCharacter($entity);
+        } elseif ($entity instanceof Npc) {
+            $this->validateNpc($entity);
         }
     }
 
@@ -46,6 +50,8 @@ final class GameSystemValidationSubscriber
             $this->validateCampaign($entity, $args);
         } elseif ($entity instanceof Character) {
             $this->validateCharacter($entity);
+        } elseif ($entity instanceof Npc) {
+            $this->validateNpc($entity);
         }
     }
 
@@ -65,11 +71,27 @@ final class GameSystemValidationSubscriber
             $oldSystem = (string) $args->getOldValue('system');
             $newSystem = (string) $args->getNewValue('system');
 
-            if ($oldSystem !== $newSystem && $campaign->getCharacters()->count() > 0) {
-                $errors[] = sprintf(
-                    'Le système de jeu ne peut plus être modifié : %d personnage(s) existent déjà dans cette campagne.',
-                    $campaign->getCharacters()->count()
-                );
+            if ($oldSystem !== $newSystem) {
+                $characters = $campaign->getCharacters()->count();
+                if ($characters > 0) {
+                    $errors[] = sprintf(
+                        'Le système de jeu ne peut plus être modifié : %d personnage(s) existent déjà dans cette campagne.',
+                        $characters
+                    );
+                }
+
+                $npcsWithData = 0;
+                foreach ($campaign->getNpcs() as $npc) {
+                    if ([] !== $npc->getSystemData()) {
+                        ++$npcsWithData;
+                    }
+                }
+                if ($npcsWithData > 0) {
+                    $errors[] = sprintf(
+                        'Le système de jeu ne peut plus être modifié : %d PNJ ont des données système dans cette campagne.',
+                        $npcsWithData
+                    );
+                }
             }
         }
 
@@ -103,6 +125,37 @@ final class GameSystemValidationSubscriber
 
         $errors = $this->systems->get($systemId)->validateCharacterData($character->getSystemData());
         $this->throwIfErrors($errors, $character, 'system_data');
+    }
+
+    private function validateNpc(Npc $npc): void
+    {
+        $campaign = $npc->getCampaign();
+
+        if (null === $campaign) {
+            $this->throwIfErrors(
+                ['Le PNJ doit être rattaché à une campagne.'],
+                $npc,
+                'campaign'
+            );
+
+            return;
+        }
+
+        $systemId = $campaign->getSystem();
+        if (!$this->systems->has($systemId)) {
+            $this->throwIfErrors(
+                [sprintf('Système de jeu inconnu : « %s ».', $systemId)],
+                $npc,
+                'system_data'
+            );
+
+            return;
+        }
+
+        // Un PNJ peut ne renseigner qu'une partie de la fiche : les valeurs par
+        // défaut du personnage ne doivent jamais être injectées ici.
+        $errors = $this->systems->get($systemId)->validatePartialData($npc->getSystemData());
+        $this->throwIfErrors($errors, $npc, 'system_data');
     }
 
     /** @param list<string> $errors */

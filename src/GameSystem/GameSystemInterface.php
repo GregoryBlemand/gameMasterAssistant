@@ -37,6 +37,18 @@ interface GameSystemInterface
     public function validateCharacterData(array $data): array;
 
     /**
+     * Valide des données système partielles, sans injecter les valeurs par défaut.
+     *
+     * Utilisé pour les PNJ : seules les clés effectivement renseignées sont
+     * contrôlées, afin qu'un PNJ léger reste valide.
+     *
+     * @param array<string, mixed> $data
+     *
+     * @return list<string> Messages d'erreur, tableau vide si tout est valide.
+     */
+    public function validatePartialData(array $data): array;
+
+    /**
      * Extrait les capacités d'un personnage pour la vue agrégée.
      *
      * @return list<array<string, mixed>>

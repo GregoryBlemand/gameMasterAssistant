@@ -229,15 +229,37 @@ final class CatsSystem extends AbstractGameSystem
     /** @param array<string, mixed> $data */
     public function validateCharacterData(array $data): array
     {
+        return $this->validateData($data, false);
+    }
+
+    /** @param array<string, mixed> $data */
+    public function validatePartialData(array $data): array
+    {
+        return $this->validateData($data, true);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @return list<string>
+     */
+    private function validateData(array $data, bool $partial): array
+    {
         if ([] === $data) {
             return [];
         }
 
         $errors = [];
         $defaults = $this->getCharacterDefaults();
-        $qualities = [];
+        // Les valeurs par défaut servent uniquement de repli pour les formules
+        // de bornes ; en mode partiel elles ne sont jamais validées ni exposées.
+        $qualities = array_intersect_key($defaults, array_flip(array_keys(self::QUALITIES)));
 
         foreach (array_keys(self::QUALITIES) as $key) {
+            if ($partial && !\array_key_exists($key, $data)) {
+                continue;
+            }
+
             $value = $data[$key] ?? $defaults[$key];
             if (!is_int($value) || $value < 1 || $value > 5) {
                 $errors[] = sprintf('La qualité « %s » doit être un entier entre 1 et 5.', self::QUALITIES[$key]['label']);
@@ -247,15 +269,22 @@ final class CatsSystem extends AbstractGameSystem
 
         $heartMax = $qualities['costaud'] + $qualities['malin'];
         $friendshipMax = $qualities['mignon'];
+        // En mode partiel, une borne haute dépendant de qualités absentes n'est pas contrôlée.
+        $heartMaxKnown = !$partial || (\array_key_exists('costaud', $data) && \array_key_exists('malin', $data));
+        $friendshipMaxKnown = !$partial || \array_key_exists('mignon', $data);
 
-        $heart = $data['heart_current'] ?? $defaults['heart_current'];
-        if (!is_int($heart) || $heart < 0 || $heart > $heartMax) {
-            $errors[] = sprintf('Les points de cœur doivent être un entier entre 0 et %d.', $heartMax);
+        if (!$partial || \array_key_exists('heart_current', $data)) {
+            $heart = $data['heart_current'] ?? $defaults['heart_current'];
+            if (!is_int($heart) || $heart < 0 || ($heartMaxKnown && $heart > $heartMax)) {
+                $errors[] = sprintf('Les points de cœur doivent être un entier entre 0 et %d.', $heartMax);
+            }
         }
 
-        $friendship = $data['friendship_current'] ?? $defaults['friendship_current'];
-        if (!is_int($friendship) || $friendship < 0 || $friendship > $friendshipMax) {
-            $errors[] = sprintf('Les points d’amitié doivent être un entier entre 0 et %d.', $friendshipMax);
+        if (!$partial || \array_key_exists('friendship_current', $data)) {
+            $friendship = $data['friendship_current'] ?? $defaults['friendship_current'];
+            if (!is_int($friendship) || $friendship < 0 || ($friendshipMaxKnown && $friendship > $friendshipMax)) {
+                $errors[] = sprintf('Les points d’amitié doivent être un entier entre 0 et %d.', $friendshipMax);
+            }
         }
 
         foreach (['childhood', 'gift', 'trait'] as $key) {

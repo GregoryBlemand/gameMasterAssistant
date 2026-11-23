@@ -279,6 +279,10 @@ final class SeedCommand extends Command
             $npc->setAbilities($row['abilities'] ?? []);
             $npc->setResistances($row['resistances'] ?? []);
             $npc->setImmunities($row['immunities'] ?? []);
+            // Clé absente des seeds historiques : reste un tableau vide, jamais obligatoire.
+            $npc->setSystemData(\is_array($row['system_data'] ?? null) ? $row['system_data'] : []);
+            $npc->setArmorClass(isset($row['armor_class']) ? (int) $row['armor_class'] : null);
+            $npc->setInitiativeBonus(isset($row['initiative_bonus']) ? (int) $row['initiative_bonus'] : null);
             $this->entityManager->persist($npc);
             $npcsByName[$npc->getName()] = $npc;
         }

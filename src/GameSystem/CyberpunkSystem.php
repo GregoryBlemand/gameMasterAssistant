@@ -305,15 +305,37 @@ final class CyberpunkSystem extends AbstractGameSystem
     /** @param array<string, mixed> $data */
     public function validateCharacterData(array $data): array
     {
+        return $this->validateData($data, false);
+    }
+
+    /** @param array<string, mixed> $data */
+    public function validatePartialData(array $data): array
+    {
+        return $this->validateData($data, true);
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @return list<string>
+     */
+    private function validateData(array $data, bool $partial): array
+    {
         if ([] === $data) {
             return [];
         }
 
         $errors = [];
         $defaults = $this->getCharacterDefaults();
-        $stats = [];
+        // Repli pour les formules de bornes uniquement ; en mode partiel les
+        // caractéristiques absentes ne sont ni validées ni exposées.
+        $stats = array_intersect_key($defaults, array_flip(array_keys(self::STATS)));
 
         foreach (array_keys(self::STATS) as $key) {
+            if ($partial && !\array_key_exists($key, $data)) {
+                continue;
+            }
+
             $value = $data[$key] ?? $defaults[$key];
             if (!is_int($value) || $value < 1 || $value > 10) {
                 $errors[] = sprintf('La caractéristique « %s » doit être un entier entre 1 et 10.', self::STATS[$key]['label']);
@@ -322,32 +344,45 @@ final class CyberpunkSystem extends AbstractGameSystem
         }
 
         $hpMax = $this->hpMax($stats['body']);
-        $hp = $data['hp_current'] ?? $defaults['hp_current'];
-        if (!is_int($hp) || $hp < 0 || $hp > $hpMax) {
-            $errors[] = sprintf('Les points de vie doivent être un entier entre 0 et %d.', $hpMax);
+        $hpMaxKnown = !$partial || \array_key_exists('body', $data);
+        if (!$partial || \array_key_exists('hp_current', $data)) {
+            $hp = $data['hp_current'] ?? $defaults['hp_current'];
+            if (!is_int($hp) || $hp < 0 || ($hpMaxKnown && $hp > $hpMax)) {
+                $errors[] = sprintf('Les points de vie doivent être un entier entre 0 et %d.', $hpMax);
+            }
         }
 
         $humanityMax = $stats['emp'] * 10;
-        $humanity = $data['humanity_current'] ?? $defaults['humanity_current'];
-        if (!is_int($humanity) || $humanity < 0 || $humanity > $humanityMax) {
-            $errors[] = sprintf('L’humanité doit être un entier entre 0 et %d.', $humanityMax);
+        $humanityMaxKnown = !$partial || \array_key_exists('emp', $data);
+        if (!$partial || \array_key_exists('humanity_current', $data)) {
+            $humanity = $data['humanity_current'] ?? $defaults['humanity_current'];
+            if (!is_int($humanity) || $humanity < 0 || ($humanityMaxKnown && $humanity > $humanityMax)) {
+                $errors[] = sprintf('L’humanité doit être un entier entre 0 et %d.', $humanityMax);
+            }
         }
 
-        $armor = $data['armor'] ?? $defaults['armor'];
-        if (!is_int($armor) || $armor < 0 || $armor > 20) {
-            $errors[] = 'L’armure doit être un entier entre 0 et 20.';
+        if (!$partial || \array_key_exists('armor', $data)) {
+            $armor = $data['armor'] ?? $defaults['armor'];
+            if (!is_int($armor) || $armor < 0 || $armor > 20) {
+                $errors[] = 'L’armure doit être un entier entre 0 et 20.';
+            }
         }
 
         foreach (['eurobucks', 'improvement_points'] as $key) {
+            if ($partial && !\array_key_exists($key, $data)) {
+                continue;
+            }
             $value = $data[$key] ?? $defaults[$key];
             if (!is_int($value) || $value < 0) {
                 $errors[] = sprintf('Le champ « %s » doit être un entier positif.', $key);
             }
         }
 
-        $role = $data['role'] ?? $defaults['role'];
-        if (!is_string($role) || !array_key_exists($role, self::ROLES)) {
-            $errors[] = 'Le rôle doit être l’un des rôles Cyberpunk RED proposés.';
+        if (!$partial || \array_key_exists('role', $data)) {
+            $role = $data['role'] ?? $defaults['role'];
+            if (!is_string($role) || !array_key_exists($role, self::ROLES)) {
+                $errors[] = 'Le rôle doit être l’un des rôles Cyberpunk RED proposés.';
+            }
         }
 
         if (isset($data['role_ability_notes']) && !is_string($data['role_ability_notes'])) {

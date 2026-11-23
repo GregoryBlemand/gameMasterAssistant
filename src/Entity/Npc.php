@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -64,7 +65,11 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     #[Groups(['npc:read', 'npc:write'])]
     private string $description = '';
 
+    /**
+     * Secret MJ : jamais exposé si les PNJ deviennent un jour lisibles par les PJ.
+     */
     #[ORM\Column(type: 'text')]
+    #[ApiProperty(security: "object == null or is_granted('CAMPAIGN_EDIT', object.getCampaign())")]
     #[Groups(['npc:read', 'npc:write'])]
     private string $secret = '';
 
@@ -123,6 +128,35 @@ class Npc extends BaseEntity implements CampaignScopedInterface
     #[Assert\Type(type: 'array', message: 'Les immunités doivent être une liste.')]
     #[Groups(['npc:read', 'npc:write'])]
     private array $immunities = [];
+
+    /**
+     * Données de la fiche système (D&D, D&C, Cyberpunk) : chaque clé est
+     * optionnelle, un PNJ léger reste donc valide avec un tableau vide.
+     *
+     * @var array<string, mixed>
+     */
+    #[ORM\Column(name: 'system_data', type: 'json', options: ['default' => '[]'])]
+    #[Assert\Type(type: 'array', message: 'Les données système doivent être un objet.')]
+    #[SerializedName('system_data')]
+    #[Groups(['npc:read', 'npc:write'])]
+    private array $systemData = [];
+
+    /**
+     * Classe d'armure de la fiche PJ, null = non renseignée.
+     */
+    #[ORM\Column(type: 'integer', nullable: true)]
+    #[Assert\PositiveOrZero(message: 'La classe d’armure doit être positive ou nulle.')]
+    #[Groups(['npc:read', 'npc:write'])]
+    #[SerializedName('armor_class')]
+    private ?int $armorClass = null;
+
+    /**
+     * Bonus d'initiative du PNJ, null = jet nu.
+     */
+    #[ORM\Column(type: 'integer', nullable: true)]
+    #[Groups(['npc:read', 'npc:write'])]
+    #[SerializedName('initiative_bonus')]
+    private ?int $initiativeBonus = null;
 
     /**
      * Illustrations qui référencent ce PNJ. SQLite n'appliquant pas les clés
@@ -307,6 +341,51 @@ class Npc extends BaseEntity implements CampaignScopedInterface
         $this->immunities = self::normalizeTags($immunities);
 
         return $this;
+    }
+
+    /** @return array<string, mixed> */
+    public function getSystemData(): array
+    {
+        return $this->systemData;
+    }
+
+    /** @param array<string, mixed>|null $systemData */
+    public function setSystemData(?array $systemData): self
+    {
+        $this->systemData = $systemData ?? [];
+
+        return $this;
+    }
+
+    public function getArmorClass(): ?int
+    {
+        return $this->armorClass;
+    }
+
+    public function setArmorClass(?int $armorClass): self
+    {
+        $this->armorClass = $armorClass;
+
+        return $this;
+    }
+
+    public function getInitiativeBonus(): ?int
+    {
+        return $this->initiativeBonus;
+    }
+
+    public function setInitiativeBonus(?int $initiativeBonus): self
+    {
+        $this->initiativeBonus = $initiativeBonus;
+
+        return $this;
+    }
+
+    /** Système de jeu hérité de la campagne, comme sur une fiche joueur. */
+    #[Groups(['npc:read'])]
+    public function getSystem(): string
+    {
+        return $this->campaign?->getSystem() ?: 'dnd5e';
     }
 
     /**

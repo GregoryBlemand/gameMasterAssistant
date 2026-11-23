@@ -123,6 +123,7 @@ final class MigrateToMysqlCommandTest extends TestCase
 
         $baseline = 0;
         $crossPlatform = 0;
+        $npcSheet = 0;
         foreach ($migrations as $migration) {
             $source = (string) file_get_contents($migration);
             if (str_contains($migration, 'Version20261123110000.php')) {
@@ -140,10 +141,20 @@ final class MigrateToMysqlCommandTest extends TestCase
                 continue;
             }
 
+            if (str_contains($migration, 'Version20261123130000.php')) {
+                ++$npcSheet;
+                self::assertStringContainsString('AbstractMySQLPlatform', $source);
+                self::assertStringContainsString('SQLitePlatform', $source);
+                self::assertStringContainsString('ADD system_data', $source);
+                self::assertStringContainsString('ADD COLUMN system_data', $source);
+                continue;
+            }
+
             self::assertStringContainsString('extends SqliteOnlyMigration', $source, $migration);
         }
 
         self::assertSame(1, $baseline);
         self::assertSame(1, $crossPlatform);
+        self::assertSame(1, $npcSheet);
     }
 }

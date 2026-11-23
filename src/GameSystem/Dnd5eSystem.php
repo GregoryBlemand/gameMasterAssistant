@@ -80,6 +80,41 @@ final class Dnd5eSystem extends AbstractGameSystem
         ];
     }
 
+    /**
+     * Les PNJ D&D ne renseignent souvent que quelques caractéristiques : seules
+     * les clés présentes sont validées, sans application des valeurs par défaut du personnage.
+     *
+     * @param array<string, mixed> $data
+     *
+     * @return list<string>
+     */
+    public function validatePartialData(array $data): array
+    {
+        $errors = [];
+        $bounds = [
+            'level' => [1, 20, 'Le niveau doit être un entier entre 1 et 20.'],
+            'armor_class' => [0, null, "La classe d'armure doit être un entier positif ou nul."],
+            'max_hp' => [0, null, 'Les points de vie maximum doivent être un entier positif ou nul.'],
+            'current_hp' => [0, null, 'Les points de vie actuels doivent être un entier positif ou nul.'],
+        ];
+
+        foreach (['str', 'dex', 'con', 'int', 'wis', 'cha'] as $key) {
+            $bounds[$key] = [1, 30, sprintf('La caractéristique « %s » doit être un entier entre 1 et 30.', $key)];
+        }
+
+        foreach ($bounds as $key => [$min, $max, $message]) {
+            if (!\array_key_exists($key, $data)) {
+                continue;
+            }
+            $value = $data[$key];
+            if (!is_int($value) || $value < $min || (null !== $max && $value > $max)) {
+                $errors[] = $message;
+            }
+        }
+
+        return $errors;
+    }
+
     /** @return list<array<string, mixed>> */
     public function collectAbilities(Character $character): array
     {
