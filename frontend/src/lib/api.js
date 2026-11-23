@@ -90,15 +90,21 @@ async function refreshAccessToken() {
   }
 }
 
-async function request(path, { method = 'GET', body, collection = false, auth = true, retry = true } = {}) {
+async function request(path, { method = 'GET', body, collection = false, auth = true, retry = true, binary = false } = {}) {
   const options = {
     method,
     credentials: 'same-origin',
-    headers: { Accept: 'application/ld+json', 'X-Requested-With': 'XMLHttpRequest' }
+    headers: {
+      Accept: binary ? 'image/jpeg,image/png,image/webp,image/gif;q=0.9,*/*;q=0.8' : 'application/ld+json',
+      'X-Requested-With': 'XMLHttpRequest'
+    }
   };
   const token = getToken();
   if (auth && token) options.headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) {
+  if (body instanceof FormData) {
+    // Le navigateur fixe le boundary de multipart ; ne pas mettre de Content-Type.
+    options.body = body;
+  } else if (body !== undefined) {
     options.headers['Content-Type'] =
       method === 'PATCH' ? 'application/merge-patch+json' : 'application/ld+json';
     options.body = JSON.stringify(body);
@@ -114,6 +120,22 @@ async function request(path, { method = 'GET', body, collection = false, auth = 
   }
 
   if (response.status === 204) return null;
+
+  if (binary) {
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      if (response.status === 401 && auth && retry) {
+        if (await refreshAccessToken()) {
+          return request(path, { method, body, collection, auth, retry: false, binary });
+        }
+        clearToken();
+        window.dispatchEvent(new Event('auth:expired'));
+      }
+      throw makeError(data, response.status);
+    }
+
+    return response.blob();
+  }
 
   const text = await response.text();
   let data = null;
@@ -239,6 +261,15 @@ export const api = {
   updateScene: (id, body) => request(`/scenes/${id}`, { method: 'PATCH', body }),
   deleteScene: (id) => request(`/scenes/${id}`, { method: 'DELETE' }),
   reorderScenes: (order) => request('/scenes/reorder', { method: 'POST', body: { order } }),
+
+  illustrations: (sceneId) => request(`/scenes/${sceneId}/illustrations`, { collection: true }),
+  createIllustration: (sceneId, formData) =>
+    request(`/scenes/${sceneId}/illustrations`, { method: 'POST', body: formData }),
+  updateIllustration: (id, body) => request(`/illustrations/${id}`, { method: 'PATCH', body }),
+  replaceIllustrationFile: (id, formData) =>
+    request(`/illustrations/${id}/file`, { method: 'POST', body: formData }),
+  deleteIllustration: (id) => request(`/illustrations/${id}`, { method: 'DELETE' }),
+  illustrationFile: (id) => request(`/illustrations/${id}/file`, { binary: true }),
 
   quests: (campaignId) =>
     request(`/quests?campaignId=${encodeURIComponent(campaignId)}`, { collection: true }),

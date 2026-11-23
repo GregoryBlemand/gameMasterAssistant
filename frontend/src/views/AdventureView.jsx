@@ -3,8 +3,8 @@ import { useApp } from '../lib/app-context.js';
 import { useConfirm } from '../components/DialogProvider.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { formatDate, hpClass, hpPercent } from '../lib/utils.js';
-import { ATTITUDES, QUEST_STATUS, SCENE_STATUS } from '../lib/labels.js';
-import { NoteForm, NpcForm, QuestForm, SceneForm } from './AdventureForms.jsx';
+import { ATTITUDES, ILLUSTRATION_TYPES, QUEST_STATUS, SCENE_STATUS } from '../lib/labels.js';
+import { IllustrationForm, NoteForm, NpcForm, QuestForm, SceneForm } from './AdventureForms.jsx';
 
 const TABS = [
   { key: 'trame', label: 'Trame' },
@@ -28,6 +28,19 @@ export function AdventureView({ params = [] }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [form, setForm] = useState(null);
+  const [illustrations, setIllustrations] = useState({});
+  const [illustrationForm, setIllustrationForm] = useState(null);
+
+  const loadIllustrations = async (scenes) => {
+    try {
+      const entries = await Promise.all(
+        scenes.map(async (scene) => [scene.id, await api.illustrations(scene.id)])
+      );
+      setIllustrations(Object.fromEntries(entries));
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -43,6 +56,7 @@ export function AdventureView({ params = [] }) {
         ]);
         if (cancelled) return;
         setData({ scenes, npcs, quests, notes });
+        if (tab === 'trame') void loadIllustrations(scenes);
         const newAction = NEW_ACTIONS[tab];
         setHeader({
           title: 'Aventure',
@@ -69,12 +83,13 @@ export function AdventureView({ params = [] }) {
 
   const openNew = () => setForm({ type: NEW_ACTIONS[tab].type, entity: null });
 
-  const removeEntity = async ({ title, message, action, success }) => {
+  const removeEntity = async ({ title, message, action, success, after }) => {
     const ok = await confirm({ title, message, confirmLabel: 'Supprimer', danger: true });
     if (!ok) return;
     try {
       await action();
       toast(success);
+      if (after) await after();
       refresh();
     } catch (err) {
       toast(err.message, 'error');
@@ -176,6 +191,19 @@ export function AdventureView({ params = [] }) {
             }
             onStatus={setSceneStatus}
             onMove={moveScene}
+            illustrations={illustrations}
+            npcsFull={data.npcs}
+            onIllustrationAdd={(scene) => setIllustrationForm({ scene, illustration: null })}
+            onIllustrationEdit={(scene, illustration) => setIllustrationForm({ scene, illustration })}
+            onIllustrationDelete={(scene, illustration) =>
+              removeEntity({
+                title: 'Supprimer l’illustration',
+                message: `Supprimer « ${illustration.caption || illustration.original_name} » ?`,
+                action: () => api.deleteIllustration(illustration.id),
+                success: 'Illustration supprimée.',
+                after: () => loadIllustrations(data.scenes)
+              })
+            }
           />
         ) : null}
 
@@ -247,6 +275,18 @@ export function AdventureView({ params = [] }) {
       {form?.type === 'note' ? (
         <NoteForm note={form.entity} onClose={() => setForm(null)} onSaved={refresh} />
       ) : null}
+      {illustrationForm ? (
+        <IllustrationForm
+          scene={illustrationForm.scene}
+          illustration={illustrationForm.illustration}
+          npcs={data.npcs}
+          onClose={() => setIllustrationForm(null)}
+          onSaved={async () => {
+            setIllustrationForm(null);
+            await loadIllustrations(data.scenes);
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -266,7 +306,20 @@ function EmptyPanel({ icon, title, text, action, actionLabel, onAction }) {
   );
 }
 
-function Scenes({ scenes, npcs = [], onNew, onEdit, onDelete, onStatus, onMove }) {
+function Scenes({
+  scenes,
+  npcs = [],
+  onNew,
+  onEdit,
+  onDelete,
+  onStatus,
+  onMove,
+  illustrations = {},
+  npcsFull = [],
+  onIllustrationAdd,
+  onIllustrationEdit,
+  onIllustrationDelete
+}) {
   const npcNames = new Map(npcs.map((npc) => [Number(npc.id), npc.name]));
   if (!scenes.length) {
     return (
@@ -346,6 +399,15 @@ function Scenes({ scenes, npcs = [], onNew, onEdit, onDelete, onStatus, onMove }
                 </button>
                 <button
                   className="btn btn-ghost btn-sm"
+                  data-illustration-add={scene.id}
+                  type="button"
+                  title="Ajouter une illustration"
+                  onClick={() => onIllustrationAdd(scene)}
+                >
+                  🖼
+                </button>
+                <button
+                  className="btn btn-ghost btn-sm"
                   data-scene-delete={scene.id}
                   type="button"
                   title="Supprimer"
@@ -355,6 +417,13 @@ function Scenes({ scenes, npcs = [], onNew, onEdit, onDelete, onStatus, onMove }
                 </button>
               </div>
             </div>
+            <IllustrationGallery
+              items={illustrations[scene.id] || []}
+              npcs={npcsFull}
+              onAdd={() => onIllustrationAdd(scene)}
+              onEdit={(illustration) => onIllustrationEdit(scene, illustration)}
+              onDelete={(illustration) => onIllustrationDelete(scene, illustration)}
+            />
             {scene.content ? (
               <details className="scene-body">
                 <summary className="scene-toggle">Contenu de la scène</summary>
@@ -376,6 +445,92 @@ function Scenes({ scenes, npcs = [], onNew, onEdit, onDelete, onStatus, onMove }
         );
       })}
     </div>
+  );
+}
+
+function IllustrationGallery({ items, npcs, onAdd, onEdit, onDelete }) {
+  const [preview, setPreview] = useState(null);
+  const names = new Map(npcs.map((npc) => [Number(npc.id), npc.name]));
+  if (!items.length) {
+    return (
+      <div className="illustration-gallery empty-gallery">
+        <button className="btn btn-ghost btn-sm" type="button" onClick={onAdd}>
+          ＋ Ajouter une illustration
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="illustration-gallery" data-illustrations>
+      {items.map((item) => (
+        <figure className="illustration" key={item.id} data-illustration={item.id}>
+          <button
+            className="illustration-preview"
+            type="button"
+            title={item.caption || item.original_name}
+            onClick={() => setPreview(item)}
+          >
+            <IllustrationImage item={item} />
+          </button>
+          <figcaption>
+            <span className="pill">{ILLUSTRATION_TYPES[item.type] || item.type}</span>
+            {item.npc_id ? <span className="pill tiny">👤 {names.get(Number(item.npc_id)) || ''}</span> : null}
+            <span className="tiny muted">{item.caption || item.original_name}</span>
+          </figcaption>
+          <div className="row gap-sm">
+            <button className="btn btn-ghost btn-sm" type="button" data-illustration-edit={item.id} onClick={() => onEdit(item)}>
+              ✎
+            </button>
+            <button className="btn btn-ghost btn-sm" type="button" data-illustration-delete={item.id} onClick={() => onDelete(item)}>
+              🗑
+            </button>
+          </div>
+        </figure>
+      ))}
+      {preview ? (
+        <div className="illustration-lightbox" role="dialog" aria-modal="true" onClick={() => setPreview(null)}>
+          <IllustrationImage item={preview} />
+          <p>{preview.caption || preview.original_name}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Les vignettes sont chargées avec le token JWT : une balise <img> classique
+ * n'enverrait pas l'en-tête Authorization et recevrait un 401.
+ */
+function IllustrationImage({ item }) {
+  const { api } = useApp();
+  const [src, setSrc] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objectUrl = null;
+    setSrc(null);
+    api
+      .illustrationFile(item.id)
+      .then((blob) => {
+        if (cancelled || typeof URL.createObjectURL !== 'function') return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      if (objectUrl && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(objectUrl);
+    };
+  }, [api, item.id]);
+
+  return (
+    <img
+      data-illustration-image={item.id}
+      src={src || undefined}
+      alt={item.caption || item.original_name}
+      loading="lazy"
+    />
   );
 }
 

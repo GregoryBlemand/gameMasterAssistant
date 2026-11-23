@@ -32,6 +32,14 @@ export const SKILLS = [
 
 export const SKILL_BY_KEY = Object.fromEntries(SKILLS.map((s) => [s.key, s]));
 
+/** Doit rester aligné avec App\Entity\Illustration::TYPES. */
+export const ILLUSTRATION_TYPES = {
+  lieu: 'Lieu',
+  pnj: 'PNJ',
+  objet: 'Objet',
+  autre: 'Autre'
+};
+
 export const SCENE_STATUS = {
   planned: { label: 'À venir', css: 'blue' },
   active: { label: 'En cours', css: 'gold' },

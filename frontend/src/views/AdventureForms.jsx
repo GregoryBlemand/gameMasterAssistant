@@ -3,7 +3,7 @@ import { Modal } from '../components/Modal.jsx';
 import { useConfirm } from '../components/DialogProvider.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { useApp } from '../lib/app-context.js';
-import { ATTITUDES, QUEST_STATUS, SCENE_STATUS } from '../lib/labels.js';
+import { ATTITUDES, ILLUSTRATION_TYPES, QUEST_STATUS, SCENE_STATUS } from '../lib/labels.js';
 import { readForm } from '../lib/utils.js';
 
 function Footer({ isEdit, saveLabel, onCancel, onSave, onDelete, saving }) {
@@ -70,6 +70,95 @@ function useEntityForm({ entity, create, update, remove, onClose, onSaved, build
   };
 
   return { formRef, saving, isEdit, save, deleteEntity };
+}
+
+export function IllustrationForm({ scene, illustration = null, npcs = [], onClose, onSaved }) {
+  const { api } = useApp();
+  const toast = useToast();
+  const formRef = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const isEdit = Boolean(illustration?.id);
+
+  const save = async () => {
+    const form = formRef.current;
+    if (!form?.reportValidity()) return;
+    const file = form.elements.file.files[0];
+    if (!isEdit && !file) {
+      toast('Choisissez une image à importer.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = new FormData();
+      if (file) payload.append('file', file);
+      payload.append('type', form.elements.type.value);
+      payload.append('caption', form.elements.caption.value);
+      payload.append('npc_id', form.elements.npc_id.value);
+      if (isEdit) {
+        if (file) await api.replaceIllustrationFile(illustration.id, payload);
+        await api.updateIllustration(illustration.id, {
+          type: payload.get('type'),
+          caption: payload.get('caption'),
+          npc_id: payload.get('npc_id') || null
+        });
+      } else {
+        await api.createIllustration(scene.id, payload);
+      }
+      onClose();
+      toast(isEdit ? 'Illustration mise à jour.' : 'Illustration ajoutée.');
+      onSaved?.();
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={isEdit ? 'Modifier l’illustration' : 'Illustration de scène'}
+      subtitle={scene.title}
+      onClose={onClose}
+      footer={
+        <Footer
+          isEdit={false}
+          saveLabel={isEdit ? 'Enregistrer' : 'Importer'}
+          onCancel={onClose}
+          onSave={save}
+          saving={saving}
+        />
+      }
+    >
+      <form ref={formRef} className="form-stack" onSubmit={(event) => event.preventDefault()}>
+        <label>
+          Image {isEdit ? '(laisser vide pour conserver)' : ''}
+          <input name="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" required={!isEdit} data-act="file" />
+        </label>
+        <label>
+          Type
+          <select name="type" defaultValue={illustration?.type || 'lieu'}>
+            {Object.entries(ILLUSTRATION_TYPES).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Légende
+          <input name="caption" type="text" maxLength={255} defaultValue={illustration?.caption || ''} placeholder="Ex. : La tour penchée" />
+        </label>
+        <label>
+          PNJ associé
+          <select name="npc_id" defaultValue={illustration?.npc_id || ''}>
+            <option value="">Aucun</option>
+            {npcs.map((npc) => (
+              <option key={npc.id} value={npc.id}>{npc.name}</option>
+            ))}
+          </select>
+        </label>
+        <p className="tiny muted">JPEG, PNG, WebP ou GIF · 5 Mo maximum · 5000 px maximum.</p>
+      </form>
+    </Modal>
+  );
 }
 
 export function SceneForm({ scene = null, npcs = [], orderCount = 0, onClose, onSaved }) {
