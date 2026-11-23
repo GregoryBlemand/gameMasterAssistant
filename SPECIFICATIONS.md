@@ -151,7 +151,7 @@ Côté frontend, `frontend/src/systems/` duplique le catalogue minimal (`index.j
 
 ### 3.4 Environnement de production
 
-- `compose.prod.yaml` lance l'application (image `Dockerfile.prod`) derrière un reverse proxy Nginx, avec volumes nommés pour `data/`, `var/` et le cache Nginx.
+- `compose.prod.yaml` lance l'application (image `Dockerfile.prod`) derrière un reverse proxy Nginx, avec volumes nommés pour `data/`, `var/` (y compris `var/storage/illustrations`) et le cache Nginx.
 - Le profil `tls` active l'exposition HTTPS avec HSTS ; le proxy HTTP par défaut reste limité à `127.0.0.1`.
 - `docker/entrypoint-prod.sh` applique les migrations et régénère le cache, **sans lancer de seed**.
 - La configuration est fournie par `.env.prod` (modèle `.env.prod.example`, jamais versionné). `docker/check-prod-env.sh` valide au démarrage : `APP_ENV=prod`, `APP_DEBUG=0`, `APP_SECRET`/`JWT_SECRET` distincts d'au moins 64 caractères et sans valeur de dev, URL `APP_URL`/`DEFAULT_URI`, `MAIL_FROM`, `MAILER_DSN` SMTP sans valeur d'exemple et `DATABASE_URL` SQLite absolue.
@@ -297,7 +297,32 @@ Statuts utilisés par l'interface : `planned`, `active`, `done`.
 
 La relation `Scene::$npcs` (`ManyToMany`, table `scenes_npcs`, côté propriétaire) sérialise en lecture `npc_ids` (liste d'identifiants, groupe `scene:read`) et s'écrit via la clé `npcs` (liste d'IRI, groupe `scene:write`). Une scène peut référencer zéro ou plusieurs PNJ ; un même PNJ peut apparaître dans plusieurs scènes. Une contrainte `Assert\Callback` vérifie que tous les PNJ appartiennent à la même campagne que la scène et renvoie une erreur de validation unique (422) sinon. La suppression d'une scène purge ses lignes de jointure (SQLite n'applique pas les clés étrangères, la purge est faite par l'ORM).
 
-### 4.6 `Quest` (table `quests`)
+### 4.6 `Illustration` (table `illustrations`)
+
+| Champ | Type | Sérialisation | Défaut |
+| --- | --- | --- | --- |
+| `campaign` | ManyToOne `Campaign` | — | obligatoire |
+| `scene` | ManyToOne `Scene` | `scene_id` (lecture) | obligatoire |
+| `npc` | ManyToOne `Npc` nullable | `npc_id` (lecture) | `null` |
+| `type` | string(20) | `type` | `autre` |
+| `caption` | string(255) nullable | `caption` | `null` |
+| `originalName` | string(180) | `original_name` | — |
+| `fileName` | string(180) | **jamais exposé** | — |
+| `mimeType` | string(100) | `mime_type` | — |
+| `size`, `width`, `height` | integer | `size`, `width`, `height` | — |
+| `createdAt`, `updatedAt` | datetime | horodatages hérités | — |
+
+Types autorisés : `lieu`, `pnj`, `objet`, `autre`. Une scène accepte plusieurs illustrations ; la campagne est dupliquée par rapport à la scène pour accélérer les requêtes et les voters. Un `Assert\Callback` interdit toute référence croisée (scène ou PNJ d'une autre campagne), y compris sur une requête forgée.
+
+Règles de fichiers :
+
+- JPEG, PNG, WebP et GIF uniquement (SVG refusé), ≤ 5 Mo et ≤ 5000 px par côté ; le type est vérifié avec `fileinfo` **et** `getimagesize`, jamais avec l'extension fournie ;
+- nom opaque `32 hex + extension`, stockage dans `%kernel.project_dir%/var/storage/illustrations` (hors base, hors document root, volume `gma_var` en production) ; `file_name` n'est jamais sérialisé dans l'API ;
+- `CAMPAIGN_EDIT` est requis pour upload, remplacement, métadonnées et suppression ; `CAMPAIGN_VIEW` suffit pour le listing et le fichier, afin que les PJ lisent selon les règles de campagne ;
+- le remplacement et la suppression nettoient le fichier via `IllustrationFileSubscriber` après `postFlush` ; les cascades de campagne/scène suppriment les illustrations, la suppression d'un PNJ met seulement `npc_id` à `null` ;
+- les vignettes du frontend sont chargées avec `fetch` authentifié puis une URL d'objet : une balise `<img>` directe n'enverrait pas l'en-tête `Authorization` et recevrait un `401`.
+
+### 4.7 `Quest` (table `quests`)
 
 | Champ | Type | Sérialisation | Défaut |
 | --- | --- | --- | --- |
@@ -309,7 +334,7 @@ La relation `Scene::$npcs` (`ManyToMany`, table `scenes_npcs`, côté propriéta
 
 Statuts utilisés : `open`, `active`, `done`, `failed`.
 
-### 4.7 `Note` (table `session_notes`)
+### 4.8 `Note` (table `session_notes`)
 
 | Champ | Type | Sérialisation | Défaut |
 | --- | --- | --- | --- |
@@ -317,7 +342,7 @@ Statuts utilisés : `open`, `active`, `done`, `failed`.
 | `content` | text | `content` | `''` |
 | `sessionDate` | string(20) | `session_date` | `''` |
 
-### 4.8 `system_data` Donjons & Chatons
+### 4.9 `system_data` Donjons & Chatons
 
 Structure validée par `CatsSystem` :
 
@@ -340,7 +365,7 @@ Règles du système 3D6 :
 - la difficulté est un nombre de succès requis (1 à 4) ;
 - trois dés identiques déclenchent un **heureux imprévu**, que le jet réussisse ou non.
 
-### 4.9 `system_data` Cyberpunk RED
+### 4.10 `system_data` Cyberpunk RED
 
 Structure validée par `CyberpunkSystem` :
 
@@ -365,7 +390,7 @@ Règles du système :
 - les points de vie maximaux valent `10 + 5 × ceil(body / 2)` et l'humanité maximale `emp × 10` ; le cyberware réduit l'humanité ;
 - la vue agrégée expose la **capacité de rôle** (`role_ability`, source = rôle) et le **cyberware** (`cyberware`, avec `humanity_cost`).
 
-### 4.10 `User` (table `users`)
+### 4.11 `User` (table `users`)
 
 | Champ | Type | Sérialisation | Rôle |
 | --- | --- | --- | --- |
@@ -390,7 +415,7 @@ Règles :
 - l'activation, la désactivation, la régénération des codes de secours et la réinitialisation du mot de passe révoquent toutes les sessions ouvertes et envoient un email de sécurité ;
 - les rôles métier ne sont pas stockés sur `User` : ils dépendent de la campagne.
 
-### 4.11 `CampaignMembership` (table `campaign_memberships`)
+### 4.12 `CampaignMembership` (table `campaign_memberships`)
 
 | Champ | Type | Sérialisation | Rôle |
 | --- | --- | --- | --- |
@@ -410,7 +435,7 @@ Contraintes et règles :
 - l'acceptation est idempotente si l'utilisateur est déjà membre ;
 - une membership est supprimée avec la campagne ou le compte.
 
-### 4.12 `CampaignInvitation` (table `campaign_invitations`)
+### 4.13 `CampaignInvitation` (table `campaign_invitations`)
 
 | Champ | Type | Sérialisation | Rôle |
 | --- | --- | --- | --- |
@@ -430,7 +455,7 @@ Règles :
 - l'URL d'invitation est `{APP_URL}/#/invite/{token}` ;
 - l'aperçu public ne révèle que le titre, le système et le nom du MJ, jamais les données de campagne.
 
-### 4.13 `RefreshToken` (table `refresh_tokens`)
+### 4.14 `RefreshToken` (table `refresh_tokens`)
 
 | Champ | Type | Rôle |
 | --- | --- | --- |
@@ -448,7 +473,7 @@ Règles :
 - les jetons expirés ou révoqués depuis plus de 7 jours sont purgés à l'émission d'un nouveau jeton pour l'utilisateur ;
 - `revokeAllForUser` révoque toutes les sessions actives lors d'une réinitialisation de mot de passe.
 
-### 4.14 `PasswordResetToken` (table `password_reset_tokens`)
+### 4.15 `PasswordResetToken` (table `password_reset_tokens`)
 
 | Champ | Type | Rôle |
 | --- | --- | --- |
@@ -465,7 +490,7 @@ Règles :
 - un jeton expiré ou déjà utilisé est refusé (`400`) ;
 - la consommation réussie révoque toutes les sessions de l'utilisateur avant d'en ouvrir une nouvelle.
 
-### 4.15 `TwoFactorRecoveryCode` (table `two_factor_recovery_codes`)
+### 4.16 `TwoFactorRecoveryCode` (table `two_factor_recovery_codes`)
 
 | Champ | Type | Rôle |
 | --- | --- | --- |
@@ -720,6 +745,21 @@ Réservé au MJ propriétaire ou à un co-MJ. Corps :
 ```
 
 Chaque identifiant reçoit `order_index` selon sa position dans le tableau. Les campagnes concernées voient leur `updated_at` rafraîchi. Réponse : `{ "ok": true }`. Un corps invalide renvoie `400`.
+
+#### Illustrations de scène
+
+Ces routes sont définies par contrôleur dédié, et non par API Platform : `CampaignFilterExtension` refuserait sinon les collections `?campaignId=` aux PJ. Le listing et le fichier exigent `CAMPAIGN_VIEW`, toutes les mutations exigent `CAMPAIGN_EDIT`.
+
+| Méthode | Route | Corps / réponse | Accès |
+| --- | --- | --- | --- |
+| `GET` | `/api/scenes/{sceneId}/illustrations` | liste JSON-LD des illustrations de la scène | MJ, co-MJ ou PJ de la campagne |
+| `POST` | `/api/scenes/{sceneId}/illustrations` | multipart `file`, `type`, `caption`, `npc_id` ; `201` | MJ ou co-MJ |
+| `GET` | `/api/illustrations/{id}/file` | octets de l'image, `Content-Disposition: inline`, `Cache-Control: private` | lecteur de la campagne |
+| `PATCH` | `/api/illustrations/{id}` | `type`, `caption`, `npc_id` (merge-patch JSON) | MJ ou co-MJ |
+| `POST` | `/api/illustrations/{id}/file` | multipart `file` pour remplacer l'image | MJ ou co-MJ |
+| `DELETE` | `/api/illustrations/{id}` | `204`, fichier supprimé après flush | MJ ou co-MJ |
+
+Un fichier absent, invalide, trop volumineux ou trop grand renvoie `400` ; un type inconnu `400` ; un PNJ d'une autre campagne ou une violation du modèle `422` ; une scène/illustration introuvable `404`. Le nom de stockage n'est jamais renvoyé : le navigateur affiche les vignettes via un `fetch` authentifié transformé en URL d'objet.
 
 #### Membres de campagne
 
@@ -1054,7 +1094,7 @@ Le harnais jsdom des suites de référence est versionné dans `tests/e2e` (voir
 
 ### 8.2 Nouvelles suites
 
-Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (477 contrôles au total, rejoués le 23/11/2026). Une onzième suite, `prod-smoke.mjs`, cible l'image de production et n'est pas lancée par défaut. Les calculs de jets et d'initiative sont par ailleurs couverts par 23 tests unitaires JS (`npm run test:unit:frontend`, harnais `node:test`) sur les helpers purs `frontend/src/lib/dice.js`, `initiative.js` et `__tests__/utils.test.js` :
+Les onze suites locales suivantes sont **versionnées dans `tests/e2e/suites`** et lancées par `npm test` (503 contrôles au total, rejoués le 23/11/2026). Une douzième suite, `prod-smoke.mjs` (22 contrôles), cible l'image de production et n'est pas lancée par défaut. Les calculs de jets et d'initiative sont par ailleurs couverts par 23 tests unitaires JS (`npm run test:unit:frontend`, harnais `node:test`) sur les helpers purs `frontend/src/lib/dice.js`, `initiative.js` et `__tests__/utils.test.js` :
 
 | Suite | Couverture | Assertions |
 | --- | --- | --- |
@@ -1068,6 +1108,7 @@ Les dix suites locales suivantes sont **versionnées dans `tests/e2e/suites`** e
 | `flows-auth.mjs` | parcours complet authentifié : assistant de campagne en 2 étapes (choix du système, retour, `system` transmis), section MJ unique en liste, création d'une scène avec plusieurs PNJ, pastille d'assignation, conservation à la réédition, PNJ sur deux scènes, retrait, suppression de scène sans orphelin et de campagne | 34 |
 | `members.mjs` | membres et fiches : droits du propriétaire et du co-MJ, protection du propriétaire, assignation/libération, retrait d'un membre avec libération des fiches et propositions, suppression d'une fiche libre, cumul des rôles avec sections MJ/PJ et badge « Co-MJ », modale « Membres & fiches » | 58 |
 | `two-factor.mjs` | activation TOTP et QR, mauvais code, challenge à la connexion, code de secours, désactivation, rate limit, reset password | 55 |
+| `illustrations.mjs` | galerie d'aventure : upload multipart, types, vignette chargée avec le token, lecture PJ, promotion/rétrogradation co-MJ, métadonnées, remplacement, confirmation de suppression, fichier et cascade, non-régression du tri des scènes | 26 |
 | `prod-smoke.mjs` | image prod : proxy `/health`, `/api/health`, coquille et assets `/build/*`, `/api/docs` et `/api/me` anonymes en `401`, connexion d'un compte vérifié non-démo, cookie de refresh, absence des comptes `mj@exemple.test` / `pj@exemple.test` | 22 |
 
 Après une modification du frontend, reconstruire le bundle avant de lancer les tests. Les suites de référence sont versionnées dans `tests/e2e` : le runner démarre un serveur PHP sur un port libre, purge `cache.app`, applique le seed attendu par chaque suite puis exécute les fichiers de `tests/e2e/suites` séquentiellement.
